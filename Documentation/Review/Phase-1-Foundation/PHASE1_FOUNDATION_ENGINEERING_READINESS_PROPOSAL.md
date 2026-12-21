@@ -19,7 +19,7 @@ This document prepares the engineering blueprint required to begin Phase 1 Found
 - **Default deny:** unspecified permissions remain denied (D-03).
 - **Disabled unless approved workflows exist:** emergency access, support access, audit export, IP/UA collection.
 - **No implementation in this task:** no app scaffold/directories, no package install, no schema/migration creation, no production access, no deployment.
-- - **Baseline docs:** original 16 baseline documents (`Documentation/00-README.md` through `Documentation/15-GLOSSARY.md`) unchanged.
+- **Baseline docs:** original 16 baseline documents (`Documentation/00-README.md` through `Documentation/15-GLOSSARY.md`) unchanged.
 
 ## 2. Proposed monorepo directory structure (PROPOSAL — requires PO approval)
 

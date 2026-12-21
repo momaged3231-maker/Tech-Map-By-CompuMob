@@ -32,11 +32,12 @@
 | 14 | D-02 provider/stack confirmation | A | D-02 conditional on F-29; stack PENDING APPROVAL. | PO | PO stack/provider confirmation | Yes | Yes | Yes |
 | 15 | D26-A1 unauthenticated identifier mode | A | Privacy/security policy (raw/hashed/both). | PO | PO decision | Yes | Yes | Yes |
 | 16 | D26-A2 IP/User-Agent storage mode | A | Privacy/security policy. | PO | PO decision before enabling IP/UA collection (default: do not store) | Yes if collected | Yes | Yes |
-| 17 | D26-A3 support-access approver (if feature enabled) | A (or defer feature) | Access policy; D-26 principle requires explicit Owner/Admin approval. | PO | PO decision or explicit deferral of feature | Only if built | Yes if enabled | Yes |
-| 18 | D26-A4 emergency access allow/defer + eligibility/approver (if enabled) | A (or defer feature) | High-risk access policy. | PO | PO decision or explicit deferral | Only if built | Yes if enabled | Yes |
-| 19 | D26-A5 Pilot audit export scope (if feature enabled) | A (or defer feature) | Access/privacy policy linked to D-03/D-13. | PO | PO decision or defer feature | Only if built | Yes if enabled | Yes |
-| 20 | D-26 spec review disposition | A | Engineering spec PENDING PRODUCT OWNER REVIEW. | PO | Accept with decisions / request changes | Yes (security implementation start) | Yes | Yes |
-| 21 | App directory structure proposal | B | Monorepo approved; structure PENDING ENGINEERING PROPOSAL AND APPROVAL. | Eng/PO | Engineering proposal + PO approval | Yes | Yes | Yes |
+| 17 | D26-R1 support-access approver (Owner OR Tenant Admin) | Resolved (approved policy) | D-26 approved principle; previously approved policy. | PO | Recorded; do not reopen | No | No | No |
+| 18 | D26-R2 audit export permissions (Auditor audit-evidence; Owner full-tenant under policy) | Resolved (permissions approved) | D-03/D-26 approved permissions; implementation may be deferred. | PO | Recorded | No | No | No |
+| 19 | D26-A3 emergency access allow/defer + eligibility/approver (if enabled) | A (or defer feature) | High-risk access policy. | PO | PO decision or explicit deferral | Only if built | Yes if enabled | Yes |
+| 20 | D26-A4 audit export implementation package (if export feature enabled) | A (or defer feature) | Permissions approved; dataset/format/confirmation/delivery workflow unresolved. | PO | PO decision or defer feature | Only if built | Yes if enabled | Yes |
+| 21 | D-26 spec review disposition | A | Engineering spec PENDING PRODUCT OWNER REVIEW. | PO | Accept with decisions / request changes | Yes (security implementation start) | Yes | Yes |
+| 22 | App directory structure proposal | B | Monorepo approved; structure PENDING ENGINEERING PROPOSAL AND APPROVAL. | Eng/PO | Engineering proposal + PO approval | Yes | Yes | Yes |
 | 22 | Scaffold/app baseline after approval | B | No app source/config exists. | Eng | Approved scaffold commit | Yes | Yes | Yes |
 | 23 | CI and dev/test environments | B | PENDING. | Eng | CI + isolated dev/test env | Yes | Yes | Yes |
 | 24 | Tenant isolation implementation and evidence | B | PENDING (RLS/policies/server-side tests). | Eng | Implementation + tests | Yes | Yes | Yes |
@@ -68,11 +69,11 @@
 
 | Class | Count |
 |---|---:|
-| Resolved | 9 |
-| A (PO decision before Phase 1) | 11 (includes 3 "decide or explicitly defer feature") |
+| Resolved | 11 (includes D26-R1 support-access approver policy, D26-R2 export permissions) |
+| A (PO decision before Phase 1) | 9 (includes 2 "decide or explicitly defer feature") |
 | B (Engineering readiness before Phase 1) | 13 |
 | C (Pilot launch requirement) | 10 |
 | D (Pre-production requirement) | 3 |
 | E (Deferred) | 1 |
 
-**Note:** D26-A3/A4/A5 are required only if the related feature is enabled; PO may explicitly defer the feature to avoid blocking Phase 1. Default deny applies.
+**Note:** D26-A3/A4 are required only if the related feature is enabled; PO may explicitly defer the feature to avoid blocking Phase 1. Support-access approver policy and audit-export permissions are already RESOLVED; implementation may remain deferred. Default deny applies.

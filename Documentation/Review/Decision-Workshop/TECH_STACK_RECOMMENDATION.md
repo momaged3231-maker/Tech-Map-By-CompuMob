@@ -1,8 +1,10 @@
 # Tech Stack Recommendation
 
-**Date:** 2026-12-21
+**Date:** 2026-12-21 (consistency fix 2026-12-21)
 **Status:** Technical recommendation only — NOT a Product Owner decision. No scaffolding/install performed.
-**Inputs:** `02-PRD.md`, `03-ARCHITECTURE.md`, `04-DATA_MODEL.md`, `05-SECURITY_RBAC.md`, `07-OFFLINE_SYNC.md`, `09-TEST_STRATEGY.md`, `11-OPERATIONS_RELEASE.md`, D-02 (APPROVED WITH CONDITION), F-29 baseline.
+**Inputs:** `02-PRD.md`, `03-ARCHITECTURE.md`, `04-DATA_MODEL.md`, `05-SECURITY_RBAC.md`, `07-OFFLINE_SYNC.md`, `09-TEST_STRATEGY.md`, `11-OPERATIONS_RELEASE.md`, D-02 (APPROVED WITH CONDITION), F-29 repository identity/baseline.
+
+**F-29 status (corrected):** Repository strategy is **RESOLVED — Monorepo** (existing private `Tech-Map-By-CompuMob` repo contains both Documentation and application; separate application repository NOT REQUIRED). No application scaffold exists yet because stack and directory structure have not been approved. Stack/provider and deployment services remain **recommendations, not approvals**.
 
 ## 1. Recommendation summary
 
@@ -11,7 +13,7 @@
 | Frontend/app framework | **Next.js (React, TypeScript, App Router)** | Remix (React, TypeScript) |
 | Backend/API | **Next.js server-side route handlers/server actions + service layer** (modular monolith) | Same frontend with separate Node/TS API service (NestJS/Fastify) only if team scale requires |
 | Database | **PostgreSQL via Supabase managed Postgres** | Managed PostgreSQL (Neon/RDS/Azure PG) without Supabase |
-| Auth + mandatory MFA | **Supabase Auth** (managed) — confirms D-02 direction, subject to F-29/PO confirmation | Auth0 (managed) with PostgreSQL app DB |
+| Auth + mandatory MFA | **Supabase Auth** (managed) — confirms D-02 direction, subject to PO stack/provider confirmation (F-29 stack compatibility condition) | Auth0 (managed) with PostgreSQL app DB |
 | RLS / tenant isolation | **PostgreSQL RLS + server-side membership enforcement** (Supabase-native fit) | PostgreSQL RLS with custom app DB + custom auth integration |
 | Object storage | **Supabase Storage (private buckets, signed/server-mediated access)** | S3-compatible storage (AWS S3/Azure Blob/MinIO) with app-managed signed URLs |
 | Offline PWA / durable sync | **PWA (service worker + manifest) + IndexedDB outbox** (Dexie/idb) + server idempotency endpoints | Same pattern with Workbox + custom sync worker |
@@ -66,7 +68,7 @@
 ### D. Managed auth + mandatory MFA
 | Option | Fit | Security implications | Limitations | Lock-in/migration risk |
 |---|---|---|---|---|
-| **Supabase Auth (recommended, D-02 direction)** | Meets managed-auth requirement; MFA support to be confirmed for required roles/flows | Centralized session/MFA/recovery; must verify mandatory MFA for Tenant Owner/Admin in Pilot | Feature/config constraints depend on plan; exact fit subject to F-29 | Medium; auth migrations are sensitive |
+| **Supabase Auth (recommended, D-02 direction)** | Meets managed-auth requirement; MFA support to be confirmed for required roles/flows | Centralized session/MFA/recovery; must verify mandatory MFA for Tenant Owner/Admin in Pilot | Feature/config constraints depend on plan; exact fit subject to stack/provider confirmation (D-02 condition) | Medium; auth migrations are sensitive |
 | Auth0 | Mature enterprise MFA/auth | Strong MFA/policy features | Added cost/integration complexity | Medium-high vendor lock-in |
 
 ### E. RLS / tenant isolation
@@ -113,14 +115,16 @@
 - Supabase/Vercel convenience increases platform coupling (acceptable for Pilot if portability is managed).
 - Auth provider must be confirmed to satisfy mandatory MFA and session controls needed by D-02/D-26.
 - Offline sync/conflict resolution is product-complex, not just library-complex.
-- F-29 remains unresolved: no repo scaffold/baseline exists yet.
+- Monorepo direction is RESOLVED; no application scaffold exists yet because stack and directory structure have not been approved. Stack/provider and deployment services remain PENDING APPROVAL.
 
 ## 6. Technical recommendations vs Product Owner decisions
 
 **Technical recommendations (engineering):** Next.js+TS modular monolith; PostgreSQL+RLS; PWA/IndexedDB outbox pattern; Vitest/Playwright/GitHub Actions; service-layer contract enforcement.
 
-**Requires Product Owner decision/confirmation:** final auth provider confirmation under F-29 (D-02 condition), hosting/region/compliance constraints (D-14, pre-production), any budget/vendor constraints, acceptance of Pilot vendor lock-in tradeoff, and repo strategy (docs-only vs app repo) before scaffold.
+**Requires Product Owner decision/confirmation:** final auth provider confirmation (D-02 condition, stack compatibility), hosting/region/compliance constraints (D-14, pre-production), any budget/vendor constraints, and acceptance of Pilot vendor lock-in tradeoff. Repository strategy is already RESOLVED (Monorepo; separate app repo NOT REQUIRED).
+
+**Not a PO decision request:** repo strategy (already resolved) and internal engineering implementation details.
 
 ## 7. No implementation statement
 
-No packages installed. No scaffold created. No schema/migration/config changes made.
+No packages installed. No scaffold created. No schema/migration/config changes made. No application directories created.

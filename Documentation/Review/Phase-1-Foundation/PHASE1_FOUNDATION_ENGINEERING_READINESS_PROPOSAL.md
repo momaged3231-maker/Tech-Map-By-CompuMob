@@ -3,14 +3,14 @@
 **Date:** 2026-12-21  
 **Repository:** `momaged3231-maker/Tech-Map-By-CompuMob`  
 **Branch:** `master` (starting point: `74dc696`)  
-**Status:** Engineering proposal / readiness package only — **NOT implementation**. No scaffold, no packages, no migrations, no deploy, no production access.
+**Status:** PROPOSAL — AWAITING FINAL PRODUCT OWNER DIRECTORY STRUCTURE APPROVAL. Engineering proposal / readiness package only — not implementation. No scaffold, no packages, no migrations, no deploy, no production access.
 
 ## 1. Objective and constraints
 
 This document prepares the engineering blueprint required to begin Phase 1 Foundation implementation after Product Owner approval.
 
 ### Fixed constraints (do not reopen)
-- **P1 (provisionally approved Pilot stack):** Next.js + TypeScript; server-side modular monolith; Supabase PostgreSQL/Auth/Storage; PostgreSQL RLS + server-side authorization; PWA + IndexedDB durable outbox (planned offline architecture); Vercel/Supabase for Pilot (not final Production hosting approval); Vitest, Playwright, PostgreSQL integration tests, GitHub Actions.
+- **P1 (provisionally approved Pilot stack):** Recommended Pilot stack is provisionally approved as a whole: Next.js + TypeScript; server-side modular monolith; Supabase PostgreSQL/Auth/Storage; PostgreSQL RLS + server-side authorization; PWA + IndexedDB durable outbox (planned offline architecture); Vercel/Supabase for Pilot (not final Production hosting approval); Vitest, Playwright, PostgreSQL integration tests, GitHub Actions. **Supabase Auth provider selection remains subject to implementation-time technical confirmation** (MFA/assurance capability must be verified in configuration and tests); this does not reopen or unapprove P1.
 - **P2:** Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, Auditor only; cannot assign/revoke Tenant Admin or Tenant Owner; cannot self-promote; Tenant Owner controls Tenant Admin assignments.
 - **P3:** IT Manager cannot invite/revoke memberships or assign/change roles.
 - **P4:** Sole Owner Recovery approved as controlled Platform Operator process; no automatic ownership change merely because support was contacted; engineering workflow details must be defined before enabling the feature. Feature may remain disabled.
@@ -19,7 +19,7 @@ This document prepares the engineering blueprint required to begin Phase 1 Found
 - **Default deny:** unspecified permissions remain denied (D-03).
 - **Disabled unless approved workflows exist:** emergency access, support access, audit export, IP/UA collection.
 - **No implementation in this task:** no app scaffold/directories, no package install, no schema/migration creation, no production access, no deployment.
-- **Baseline docs:** original 16 `Documentation/00-README.md`?`15-GLOSSARY.md` unchanged.
+- - **Baseline docs:** original 16 baseline documents (`Documentation/00-README.md` through `Documentation/15-GLOSSARY.md`) unchanged.
 
 ## 2. Proposed monorepo directory structure (PROPOSAL — requires PO approval)
 
@@ -250,10 +250,15 @@ Phase 1 scope is **Foundation**: identity/tenancy/membership/RBAC/RLS/audit base
 Tenant Owner and Tenant Admin must not be able to operate without mandatory MFA. Provider capability alone is not evidence of compliance.
 
 ### Required provider configuration (implementation-time checklist)
-- Supabase Auth project MFA enabled for supported factor(s) chosen during implementation (TOTP/WebAuthn as supported; exact factor choice is implementation detail, must satisfy mandatory MFA).
+- Supabase Auth project MFA enabled for supported factor(s) chosen during implementation (TOTP/WebAuthn as supported; exact factor choice is implementation detail, must satisfy mandatory MFA). Supabase Auth provider selection remains subject to implementation-time technical confirmation.
 - Tenant Owner/Admin roles flagged in app-level policy and enforced server-side.
 - No bypass role, no "remember device" bypass unless explicitly approved later (none approved now).
-- Protected access for Tenant Owner/Admin requires a server-verifiable authenticated session that proves the required MFA assurance for the selected Supabase Auth flow. Implementation must identify and use the actual server-verifiable Supabase Auth assurance signal (e.g., server-side session/authenticator assurance data exposed by Supabase Auth APIs) during implementation; do not rely on client-controlled flags or UI-only state.
+- Protected access for Tenant Owner/Admin requires a server-verifiable authenticated session that proves the required MFA assurance.
+  - **`aal1` is insufficient** for Tenant Owner/Admin protected access.
+  - **`aal2` is required** for Tenant Owner/Admin protected access.
+  - The server must validate the authenticated session's assurance using a trusted server-side Supabase Auth mechanism or a verified JWT claim.
+  - **Client-controlled assurance flags are forbidden.**
+  - **Fail closed** when assurance cannot be verified.
 - Recovery/reset flows must not result in MFA-less privileged session.
 
 ### Enrollment and challenge flows
@@ -266,8 +271,8 @@ Tenant Owner and Tenant Admin must not be able to operate without mandatory MFA.
 - Server-side route protection (`app/(app)` layout/server guard).
 - API/route handler/service-layer authorization.
 - Sensitive admin actions (role/membership/tenant settings) re-verify active privileged session and required MFA assurance.
-- The server must **fail closed** if the authenticated session does not prove the required MFA assurance for Tenant Owner/Admin.
-- Mandatory MFA does **not** mean a fresh MFA challenge on every API request; it means access is denied unless the current server-verified session satisfies the required MFA assurance.
+- The server must **fail closed** if the authenticated session does not prove the required MFA assurance for Tenant Owner/Admin (`aal2` required; `aal1` insufficient).
+- Mandatory MFA does **not** mean a fresh MFA challenge on every API request; it means access is denied unless the current server-verified session satisfies the required MFA assurance (`aal2`).
 
 ### Recovery and session revocation considerations (no unapproved numeric policies)
 - Password recovery does not bypass MFA for Owner/Admin.
@@ -279,17 +284,17 @@ Tenant Owner and Tenant Admin must not be able to operate without mandatory MFA.
 ### Tests proving enforcement
 | ID | Test | Expected |
 |---|---|---|
-| MFA-01 | Owner login with password only | Access to protected app denied; MFA challenge/enrollment required |
-| MFA-02 | Admin login with password only | Denied until MFA satisfied |
-| MFA-03 | Owner completes MFA (server-verified assurance satisfied) | Access granted |
-| MFA-04 | Admin completes MFA | Access granted |
-| MFA-05 | Session without required MFA assurance used on protected route/API | 401/403 denied (fail closed) |
+| MFA-01 | Owner login with password only (`aal1`) | Access to protected app denied; MFA challenge/enrollment required |
+| MFA-02 | Admin login with password only (`aal1`) | Denied until MFA satisfied (`aal2` required) |
+| MFA-03 | Owner completes MFA (server-verified `aal2` assurance satisfied) | Access granted |
+| MFA-04 | Admin completes MFA (server-verified `aal2`) | Access granted |
+| MFA-05 | Session without required MFA assurance (`aal1` / unverifiable) used on protected route/API | 401/403 denied (fail closed) |
 | MFA-06 | Role downgraded from Admin to non-privileged | privileged session invalidated/rechecked per policy |
 | MFA-07 | Recovery flow attempts privileged access | MFA still required |
 | MFA-08 | Non-Owner/Admin user (if MFA not mandated by PO) | follows approved policy only; no accidental bypass for Owner/Admin |
 
 ### Negative bypass tests
-- Direct API call with valid password-auth session but no required MFA assurance.
+- Direct API call with valid password-auth session but no required MFA assurance (`aal1`).
 - Replay old pre-MFA session after MFA policy enforced.
 - Tampered client flag/claim/cookie indicating MFA completed.
 - Attempt to access admin route by role only without server-verified MFA assurance.

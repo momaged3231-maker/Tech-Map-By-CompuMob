@@ -1,4 +1,4 @@
-# Phase 0 Final Closure Matrix (Corrected)
+﻿# Phase 0 Final Closure Matrix (Corrected)
 
 **Date:** 2026-12-21 (consistency fix)
 **Status:** Reconciliation artifact (documentation only). No PO decisions invented.
@@ -32,7 +32,7 @@
 | 13 | D-03 IT Manager membership-management permission | A | Not explicitly granted by D-03. | PO | Explicit PO decision (yes/no) | Yes (authz matrix) | Yes | Yes |
 | 14 | D-03 sole-owner recovery minimum controlled rule or explicit deferral | A | Not defined. | PO | PO decision or explicit deferral | Yes (lockout prevention) | Yes | Yes |
 | 15 | D-02 provider/stack confirmation | A | D-02 conditional; stack PENDING APPROVAL. | PO | PO stack/provider confirmation | Yes | Yes | Yes |
-| 16 | D26-A1 unauthenticated identifier mode | A | Privacy/security policy. | PO | PO decision | Yes | Yes | Yes |
+| 16 | D26-A1 unauthenticated identifier mode (P5) | Resolved | P5 approved: BOTH raw identifier + salted hash. Safeguards: encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production. | PO | Recorded; do not reopen | No | No | No |
 | 17 | D-26 spec review disposition | A | Engineering spec PENDING PRODUCT OWNER REVIEW. | PO | Accept with decisions / request changes | Yes (security implementation start) | Yes | Yes |
 | 18 | D26-A3 emergency access allow/defer + eligibility/approver (if enabled) | A-cond | High-risk access policy. | PO | PO decision or explicit deferral; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
 | 19 | D26-A4 audit export implementation package (if enabled) | A-cond | Permissions approved; dataset/format/confirmation/delivery workflow unresolved. | PO | PO decision or defer feature; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
@@ -70,8 +70,8 @@
 
 | Class | Count | Rows |
 |---|---:|---|
-| Resolved | 11 | 1-11 |
-| A (PO decision before Phase 1) | 6 | 12-17 |
+| Resolved | 12 | 1-11, 16 |
+| A (PO decision before Phase 1) | 5 | 12-15, 17 |
 | A-cond (conditional on feature enablement; deferral/disabling = no Phase 1 block) | 2 | 18-19 |
 | B/C (deferred feature/default; not Phase 1 blocker) | 2 | 20-21 |
 | B (Engineering readiness before Phase 1) | 13 | 22-34 |
@@ -81,4 +81,4 @@
 
 **Total:** 48 rows.
 
-**Note:** A = 6 actual pre-Phase-1 PO decisions. A-cond = 2 decisions required only if Emergency Access (D26-A3) or Audit Export (D26-A4) is enabled; explicitly deferring/disabling those features does not block Phase 1. Ownership transfer permission is approved (defer mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.
+**Note:** A = 5 actual pre-Phase-1 PO decisions. A-cond = 2 decisions required only if Emergency Access (D26-A3) or Audit Export (D26-A4) is enabled; explicitly deferring/disabling those features does not block Phase 1. D26-A1 (unauthenticated identifier mode) is RESOLVED by P5 (BOTH raw+salted hash with safeguards). Ownership transfer permission is approved (defer mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.

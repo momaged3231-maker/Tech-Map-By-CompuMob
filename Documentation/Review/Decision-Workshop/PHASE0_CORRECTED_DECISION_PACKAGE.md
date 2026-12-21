@@ -1,4 +1,4 @@
-# Phase 0 Corrected Decision Package
+﻿# Phase 0 Corrected Decision Package
 
 **Date:** 2026-12-21 (consistency fix 2026-12-21)
 **Role:** Product Architect / Lead Engineer
@@ -29,8 +29,10 @@ Only genuine blockers/required policy decisions:
 | P2 | **D-03 Tenant Admin permitted-role assignment scope** | Needed for membership/role admin authz | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
 | P3 | **D-03 IT Manager membership-management permission (yes/no)** | Needed to avoid accidental privilege grant | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
 | P4 | **D-03 Sole-owner recovery: minimum controlled recovery rule or explicit deferral** | Prevents tenant lockout/unsafe recovery | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
-| P5 | **D26-A1 Unauthenticated identifier mode** (raw / salted hashed-only / both) | Material privacy/security policy for audit schema | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
-| P6 | **D-26 spec review disposition**: accept with decisions or request changes | D-26 engineering spec is PENDING PO REVIEW | `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md` |
+| P5 | **D-26 spec review disposition**: accept with decisions or request changes | D-26 engineering spec is PENDING PO REVIEW | `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md` |
+
+**Resolved (P6 alignment; not a Phase 1 blocker):**
+- **D26-A1 (P5) Unauthenticated identifier mode** — **RESOLVED.** Approved mode = **BOTH raw identifier and salted hash**. Safeguards: encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention and deletion policy before Production. Not awaiting PO approval.
 
 **Not a Phase 1 blocker (resolved/deferred with control):**
 - **D-03 Ownership transfer** — Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved**. Unresolved: eligibility rules, transfer mechanics, sole-owner recovery interaction. Feature may be explicitly deferred if mechanics are not ready; deferral does not block Foundation.
@@ -40,8 +42,8 @@ Only genuine blockers/required policy decisions:
 
 | # | Decision | Condition | Evidence |
 |---|---|---|---|
-| P7 | **D26-A3 Emergency access allow/defer + eligibility/approver** | Required only if emergency-access feature enabled in Pilot | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
-| P8 | **D26-A4 Audit export implementation package** (dataset boundaries/formats/confirmation/delivery workflow) | Required only if export feature enabled; permissions are already approved | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
+| P6-cond | **D26-A3 Emergency access allow/defer + eligibility/approver** | Required only if emergency-access feature enabled in Pilot | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
+| P7-cond | **D26-A4 Audit export implementation package** (dataset boundaries/formats/confirmation/delivery workflow) | Required only if export feature enabled; permissions are already approved | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
 
 Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Support-access scope/mandatory expiry/numeric max duration/auditable action granularity remain open workflow details; feature may remain disabled until complete workflow is approved and implemented.
 
@@ -79,14 +81,14 @@ Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Supp
 ## 6. Exact Phase 1 entry criteria
 
 ### A. Product Owner decisions required before Phase 1
-- P1–P6 recorded.
-- P7/P8 either decided or explicitly deferred as disabled features (only if those features are enabled).
+- P1–P5 recorded.
+- P6-cond/P7-cond either decided or explicitly deferred as disabled features (only if those features are enabled).
 
 ### B. Engineering readiness required before Phase 1
 - Monorepo strategy remains resolved (done) and PO approves app directory structure proposal.
 - Stack/provider confirmed (D-02 condition satisfied) and initial scaffold approved.
 - D-03 Phase 1 blockers resolved/deferred with default-deny (ownership-transfer feature may be deferred; permission already approved).
-- D-26 spec review disposition recorded; D26-A1 decided; **IP/User-Agent NOT COLLECTED by default** (PO approval required only before enabling collection).
+- D-26 spec review disposition recorded; D26-A1 (P5) resolved (BOTH raw identifier + salted hash with safeguards); **IP/User-Agent NOT COLLECTED by default** (PO approval required only before enabling collection).
 - CI + isolated dev/test environment ready; no production data.
 - Phase 1 vertical-slice plan approved (identity/tenancy/membership/RBAC/RLS/audit baseline).
 - Tenant isolation test strategy and testable authz rules prepared.
@@ -109,7 +111,6 @@ Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Supp
 | D-03 Tenant Admin permitted-role assignment scope undefined | D-03 OPEN for unspecified permissions | Unsafe role-admin implementation risk |
 | D-03 IT Manager membership-management permission undefined | Not explicitly granted | Privilege escalation ambiguity |
 | D-03 sole-owner recovery undefined (ownership transfer permission approved; mechanics may be deferred) | Recovery rule not defined | Tenant lockout/unsafe recovery risk; transfer feature may be deferred without blocking Foundation |
-| D26-A1 identifier mode undecided | D-26 spec PENDING PO REVIEW | Audit schema may over-collect PII |
 | D26-A2 IP/UA collection (default NOT COLLECTED) | D-26 spec PENDING PO REVIEW | No Phase 1 block; PO approval required only before enabling collection |
 | D-26 spec review not completed | PENDING PRODUCT OWNER REVIEW | Security implementation lacks reviewed spec baseline |
 | App directory structure not proposed/approved | Monorepo approved; structure pending | Cannot start scaffold |

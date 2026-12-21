@@ -1,6 +1,6 @@
-# D-26 Pilot-Minimum Decision Package (Corrected)
+﻿# D-26 Pilot-Minimum Decision Package (Corrected)
 
-**Date:** 2026-12-21 (corrected)
+**Date:** 2026-12-21 (corrected; P6 alignment 2026-12-21)
 **Status:** Decision-preparation only. D-26 = **Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW**. No new security policy approved.
 **Sources:** `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md`, `D26_PRODUCT_OWNER_DECISION_BRIEF.md`, PO-approved D-26 principles.
 
@@ -29,12 +29,12 @@
 |---|---|---|
 | D26-R1 | Ordinary Platform Operator support access approver = Tenant Owner **OR** Tenant Admin (explicit approval required). | **RESOLVED (approved policy).** |
 | D26-R2 | Auditor audit-evidence export within permitted scope is an approved permission; Tenant Owner may request full-tenant export under policy. Export implementation may be deferred, but permission is not unapproved. | **RESOLVED (approved permissions; implementation deferred if needed).** |
+| D26-R3 (P5) | Unauthenticated identifier mode = **BOTH raw identifier and salted hash**. Safeguards: encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention and deletion policy before Production. | **RESOLVED (approved P5).** |
 
 ## 4. Compact PO decision table (only A items)
 
 | ID | Exact PO question | Recommended default (NOT approved) | Security/privacy trade-off | If unresolved |
 |---|---|---|---|---|
-| D26-A1 | Unauthenticated actor attribution: store raw identifier, salted hashed fingerprint only, or both? | **Salted hashed fingerprint only**; no raw identifier in audit metadata. | Hashed-only reduces PII exposure; raw aids manual support correlation. Both increases exposure. | Blocks auth-audit schema decision; risk of over-collection. |
 | D26-A2 | IP/User-Agent storage mode: raw, masked/truncated, hashed, or do not store? (only before implementing/enabling collection) | **Engineering default: NOT COLLECTED.** Explicit PO approval required before implementing/enabling any collection. | More detail aids forensics/abuse detection; more data increases privacy/compliance risk. | If collection is enabled without PO decision, privacy risk. If not collected (default), no Phase 1 block. |
 | D26-A3 | Emergency access (if feature enabled): allow in Pilot or defer? If allowed, who is eligible and who approves? | **Defer emergency-access feature for Pilot** unless explicitly needed; if enabled, designated Compu Mob security/ops role only, approved by designated Compu Mob security lead/owner, mandatory post-incident review. | Enables incident response; weak controls create isolation bypass risk. | Feature remains disabled/deferred. |
 | D26-A4 | Audit export implementation package (only if export feature enabled): exact dataset boundaries, formats, confirmation, delivery workflow. What is approved for Pilot? | **Defer export feature until package approved.** If enabled: Auditor = audit-evidence dataset only (CSV); Tenant Owner = full-tenant export under explicit confirmation + audited delivery workflow; no other roles. | Limited scope reduces leakage; broader export increases handling risk. | Export feature remains disabled; no exposure of undefined export paths. |
@@ -53,6 +53,7 @@ These must comply with approved D-26 principles and must not invent business pol
 | D26-B6 | Audit schema/immutability mechanics | Append-only storage; no tenant-role update/delete path; controlled service insert path. |
 | D26-B7 | Notification retry mechanics | Retries/alerts allowed; notifications do not replace audit events; source audit event never rolled back. |
 | D26-B8 | Correlation IDs, hashing algorithm, queue/job mechanics | Engineering choices; no policy invention. |
+| D26-B9 | Raw-identifier protection mechanics (P5) | Encrypt raw identifier at rest; restrict access to authorized security personnel; never expose in ordinary Audit Log UI. Encryption/key-management implementation specifics OPEN (engineering-owned to propose). |
 
 ## 6. Pilot-launch decisions (C — do not block Phase 1)
 
@@ -65,13 +66,14 @@ These must comply with approved D-26 principles and must not invent business pol
 | D26-C5 | Pilot audit-log retention period | Before Pilot launch | Do not purge; define retention before Pilot launch. |
 | D26-C6 | Production retention/legal archival/purge/legal hold | Before Production | OPEN. |
 | D26-C7 | Tamper-evidence (hash chaining/signature) | Before Production (or earlier if PO requires) | Optional engineering enhancement, not approval. |
+| D26-C8 | Raw-identifier retention/deletion policy (P5 safeguard) | Before Production | OPEN. |
 
 ## 7. Minimum PO decisions to unblock D-26 for Phase 1
 
-**Required before Phase 1 security implementation starts:** D26-A1.
+**Required before Phase 1 security implementation starts:** none from D26-A1/A2 (A1 resolved by P5; A2 default NOT COLLECTED).
 
 **Not a Phase 1 blocker (engineering default applies):** D26-A2 — IP/User-Agent **NOT COLLECTED** by default. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved for any future collection.
 
 **Only if feature enabled (otherwise explicitly defer feature):** D26-A3 (emergency access), D26-A4 (export implementation package).
 
-Support-access approver is already RESOLVED (Owner OR Tenant Admin). Support-access/emergency/export features may remain disabled until complete workflow is approved and implemented; deferring implementation does not reverse approved policy/permissions.
+Support-access approver is already RESOLVED (Owner OR Tenant Admin). Unauthenticated identifier mode is already RESOLVED (P5: BOTH raw identifier + salted hash with safeguards). Support-access/emergency/export features may remain disabled until complete workflow is approved and implemented; deferring implementation does not reverse approved policy/permissions.

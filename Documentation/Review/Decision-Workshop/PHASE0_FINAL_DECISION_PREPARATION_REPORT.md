@@ -1,4 +1,4 @@
-# Phase 0 Final Decision Preparation Report (Corrected)
+﻿# Phase 0 Final Decision Preparation Report (Corrected)
 
 **Date:** 2026-12-21 (consistency fix)
 **Role:** Product Architect / Lead Engineer
@@ -33,7 +33,7 @@
 **Resolved (do not reopen):** D26-R1 ordinary support access approver = Tenant Owner OR Tenant Admin. D26-R2 audit export permissions approved (Auditor audit-evidence within permitted scope; Tenant Owner full-tenant export under policy) — implementation may be deferred.
 
 **PO policy decisions (A):**
-- **D26-A1** Unauthenticated identifier mode (raw / salted hashed-only / both) — **required before Phase 1**.
+- **D26-A1 (P5, RESOLVED)** Unauthenticated identifier mode = **BOTH raw identifier and salted hash** with safeguards (encrypt raw at rest; restrict to authorized security personnel; never expose in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production).
 - **D26-A2** IP/User-Agent storage mode (raw / masked-truncated / hashed / do not store) — **NOT a Phase 1 blocker**. Engineering default: **NOT COLLECTED**. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved.
 - **D26-A3** Emergency access allow/defer + eligibility/approver — only if feature enabled; else explicitly defer feature.
 - **D26-A4** Audit export implementation package (dataset boundaries/formats/confirmation/delivery workflow) — only if export feature enabled; permissions already approved.
@@ -64,7 +64,7 @@ See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 8 A; 13 B; 2 B/C 
 2. **D-03 Tenant Admin permitted-role assignment scope.**
 3. **D-03 IT Manager membership-management permission (yes/no).**
 4. **D-03 Sole-owner recovery:** minimum controlled recovery rule or explicit deferral.
-5. **D26-A1** Unauthenticated identifier mode.
+5. **D26-A1 (P5)** RESOLVED — BOTH raw identifier + salted hash with safeguards (not a Phase 1 decision).
 6. **D-26 spec review disposition** (accept with decisions / request changes).
 7. **Only if enabling features:** D26-A3 emergency access (or defer), D26-A4 export implementation package (or defer). Support-access approver already RESOLVED.
 

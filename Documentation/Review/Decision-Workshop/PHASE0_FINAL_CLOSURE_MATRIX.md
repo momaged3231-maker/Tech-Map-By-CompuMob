@@ -7,6 +7,7 @@
 ## Classification legend
 
 - **A.** Product Owner decision required before Phase 1.
+- **A-cond.** Conditional PO decision required only if the feature is enabled; explicitly deferring/disabling the feature does **not** block Phase 1.
 - **B.** Engineering readiness required before Phase 1.
 - **C.** Pilot launch requirement.
 - **D.** Pre-production requirement.
@@ -33,8 +34,8 @@
 | 15 | D-02 provider/stack confirmation | A | D-02 conditional; stack PENDING APPROVAL. | PO | PO stack/provider confirmation | Yes | Yes | Yes |
 | 16 | D26-A1 unauthenticated identifier mode | A | Privacy/security policy. | PO | PO decision | Yes | Yes | Yes |
 | 17 | D-26 spec review disposition | A | Engineering spec PENDING PRODUCT OWNER REVIEW. | PO | Accept with decisions / request changes | Yes (security implementation start) | Yes | Yes |
-| 18 | D26-A3 emergency access allow/defer + eligibility/approver (if enabled) | A (or defer feature) | High-risk access policy. | PO | PO decision or explicit deferral | Only if built | Yes if enabled | Yes |
-| 19 | D26-A4 audit export implementation package (if enabled) | A (or defer feature) | Permissions approved; dataset/format/confirmation/delivery workflow unresolved. | PO | PO decision or defer feature | Only if built | Yes if enabled | Yes |
+| 18 | D26-A3 emergency access allow/defer + eligibility/approver (if enabled) | A-cond | High-risk access policy. | PO | PO decision or explicit deferral; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
+| 19 | D26-A4 audit export implementation package (if enabled) | A-cond | Permissions approved; dataset/format/confirmation/delivery workflow unresolved. | PO | PO decision or defer feature; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
 | 20 | D-03 ownership transfer (approved permission) | B/C (feature deferral allowed) | Permission approved (explicit confirmation + immutable audit logging). Eligibility rules/transfer mechanics unresolved. | PO/Eng | Explicit deferral or mechanics approval before enabling | No (may defer) | No (may defer) | Yes if enabled |
 | 21 | D26-A2 IP/User-Agent storage mode | B/C (default NOT COLLECTED) | Engineering default NOT COLLECTED. PO approval required only before enabling collection. | PO/Eng | No Phase 1 decision; approval before enabling | No | No | Yes if enabled |
 | 22 | App directory structure proposal | B | Monorepo approved; structure PENDING ENGINEERING PROPOSAL AND APPROVAL. | Eng/PO | Engineering proposal + PO approval | Yes | Yes | Yes |
@@ -67,14 +68,17 @@
 
 ## Summary
 
-| Class | Count |
-|---|---:|
-| Resolved | 11 (includes D26-R1, D26-R2) |
-| A (PO decision before Phase 1) | 8 (includes 2 "decide or explicitly defer feature" only if feature enabled) |
-| B (Engineering readiness before Phase 1) | 13 |
-| B/C (deferred feature; not Phase 1 blocker) | 2 |
-| C (Pilot launch requirement) | 10 |
-| D (Pre-production requirement) | 3 |
-| E (Deferred) | 1 |
+| Class | Count | Rows |
+|---|---:|---|
+| Resolved | 11 | 1-11 |
+| A (PO decision before Phase 1) | 6 | 12-17 |
+| A-cond (conditional on feature enablement; deferral/disabling = no Phase 1 block) | 2 | 18-19 |
+| B/C (deferred feature/default; not Phase 1 blocker) | 2 | 20-21 |
+| B (Engineering readiness before Phase 1) | 13 | 22-34 |
+| C (Pilot launch requirement) | 10 | 35-44 |
+| D (Pre-production requirement) | 3 | 45-47 |
+| E (Deferred) | 1 | 48 |
 
-**Note:** Ownership transfer permission is approved (defer feature mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.
+**Total:** 48 rows.
+
+**Note:** A = 6 actual pre-Phase-1 PO decisions. A-cond = 2 decisions required only if Emergency Access (D26-A3) or Audit Export (D26-A4) is enabled; explicitly deferring/disabling those features does not block Phase 1. Ownership transfer permission is approved (defer mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.

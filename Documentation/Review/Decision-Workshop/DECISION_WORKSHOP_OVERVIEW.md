@@ -8,6 +8,9 @@
 
 ## 2026-12-21 consolidation status (explicit)
 
+**Repo strategy (F-29) — RESOLVED (PO decision):** Existing repository `Tech-Map-By-CompuMob` is the single Monorepo for both Documentation and application (Private). Separate application repository NOT REQUIRED. Stack/provider selection, app directory structure, CI/dev/test environments, and tenant-isolation implementation/evidence remain PENDING. Do not re-open repo-strategy question.
+
+
 | ID | Status | Notes |
 |---|---|---|
 | D-01 | APPROVED | Pilot one-Tenant-per-user policy; future multi-tenant extensibility required; `tenant_memberships`; `UNIQUE(tenant_id,user_id)`; no permanent global `UNIQUE(user_id)`. |

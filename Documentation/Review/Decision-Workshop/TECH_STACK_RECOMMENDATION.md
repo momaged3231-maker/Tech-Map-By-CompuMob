@@ -20,6 +20,21 @@
 
 **Recommended default (single stack):** Next.js + TypeScript + Supabase (Postgres + Auth + Storage + RLS) + PWA/IndexedDB outbox + Vercel/GitHub Actions.
 
+## 1.1 Focused comparison (evidence-based)
+
+| Concern | Recommended: Next.js + TS + Supabase | Alternative: Next.js/TS + Managed PG + Auth0 + S3-compatible |
+|---|---|---|
+| Mandatory MFA for Tenant Owner/Admin | Supabase Auth supports MFA capabilities, but **provider capability is not proof** our intended configuration satisfies the security requirement. Must be verified/configured and tested for Owner/Admin mandatory enforcement. | Auth0 has strong MFA/policy features, but same rule applies: configuration + test evidence required. |
+| Tenant isolation + PostgreSQL RLS | PostgreSQL RLS is native fit; Supabase integrates DB/Auth context. Still requires app-side membership enforcement and isolation tests. | PostgreSQL RLS also native; integration with Auth0/app context is manual. |
+| Server-side authorization | Next.js server boundaries support centralized enforcement; must not rely on UI checks. | Same with Next.js; separate API can make boundary explicit but adds ops. |
+| Storage isolation | Supabase Storage private buckets + signed/server-mediated access can fit; bucket policies must be verified. | S3-compatible private buckets/presigned URLs fit; policy/IAM must be verified. |
+| Offline PWA + durable sync | Same browser pattern (service worker + IndexedDB outbox + idempotent server). Not vendor-specific. | Same. |
+| Audit-event integrity | DB append-only design + service-controlled inserts required in both; not automatic by vendor choice. | Same. |
+| Operational complexity/deployment | Lower Pilot ops (managed integrated services). | Higher integration/ops overhead. |
+| Future Discovery Collector integration | Collector remains separate Windows service later; both options can expose authenticated ingestion APIs. No lock-in advantage decisive. | Same. |
+
+**Evidence rule:** vendor feature lists are not acceptance evidence. Security requirements are satisfied only by approved configuration + tests + audit evidence.
+
 ## 2. Why this fits TechMap
 
 - Matches existing architecture baseline (`03-ARCHITECTURE.md` §3 mentions Next.js/Supabase/PostgreSQL) and D-02 direction (managed auth such as Supabase Auth).

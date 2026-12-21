@@ -132,15 +132,14 @@ The following are **not explicitly approved** and must not be inferred:
 
 ## 6. Decisions that genuinely block Phase 1 authorization implementation
 
-Only these block **Phase 1** authz implementation (minimum):
+Only these D-03 blockers require PO decision before Phase 1 authz implementation:
 
-1. **Tenant Admin "permitted roles" scope** — needed to implement membership/role management safely (can Tenant Admin assign Admin/IT Manager/Engineer/etc., and can they revoke Admin?).
-2. **IT Manager membership management (yes/no)** — needed to avoid accidental privilege grant.
-3. **Ownership transfer minimum rule** — either explicitly defer transfer feature in Phase 1 with "not implemented" or define minimum eligible transferee + confirmation; current approval states it exists as capability but mechanism is undefined.
-4. **Sole-owner protection/recovery rule** — needed to prevent tenant lockout and unsafe recovery.
-5. **Support-access approval workflow minimum (D-26 A5/A6/A7)** — blocks Platform Operator support access implementation (can remain unimplemented in Phase 1 if feature not built, but then no support-access path may exist).
+1. **Tenant Admin permitted-role assignment scope** — which roles can Tenant Admin assign/revoke? (needed to implement membership/role management safely).
+2. **IT Manager membership-management permission (yes/no)** — not explicitly granted; must be denied unless PO approves.
+3. **Ownership transfer: minimum rule or explicit deferral** — approved as capability concept, mechanism unresolved; either define minimum eligible transferee + confirmation or explicitly defer feature.
+4. **Sole-owner recovery: minimum controlled recovery rule or explicit deferral** — needed to prevent tenant lockout/unsafe recovery.
 
-**Not Phase 1 blockers (can remain deferred with default deny):** Viewer export, Auditor broad business-record scope, full-tenant export dataset details (feature can be deferred), archive entity matrix details (archive/restore feature can be limited), IT Manager export detail beyond full-tenant denial, emergency-access numeric durations (if emergency feature not implemented).
+**Not D-03 Phase 1 blockers (default deny / defer):** Viewer export, Auditor broad business-record scope, full-tenant export dataset details, archive entity matrix details, IT Manager export beyond full-tenant denial, support-access feature details (D-26 policy; feature can remain disabled until decided), emergency-access details.
 
 ## 7. Safe Phase 1 implementation rule
 

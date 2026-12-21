@@ -1,49 +1,49 @@
 # F-29 — Repository Identity and Baseline
 
-**Date:** 2026-12-21
+**Date:** 2026-12-21 (corrected 2026-12-21)
 **Mode:** Read-only inspection. No packages installed, no files modified (except this report), no repo created, no stack selected.
 
-## 1. Repository identity
+## 1. Repository identity (verified)
 
-**Classification: A — Documentation-only repository.**
+**Current contents:** documentation-only baseline (35 `.md` files at inspection; no application source). No `package.json`, lockfiles, framework config, `src/`/`app/` code, migrations, `.env`, or CI/deploy config.
 
-Evidence:
-- Repository contains only Markdown documentation files (35 `.md` files total; no non-`.md` files outside `.git`).
-- No application source, no `package.json`, no lockfiles, no framework config, no `src/`/`app/` code, no migrations, no `.env`, no CI/deploy config.
-- Top-level contents: `.git/`, `Documentation/` only.
+**Repository strategy (PO decision): RESOLVED — Monorepo.** The existing repository `Tech-Map-By-CompuMob` will contain both Documentation and the application. This is the approved Monorepo direction.
 
-**Purpose (verified):** Phase 0 documentation baseline, review artifacts, and decision-preparation records for TechMap.
+## 2. Required status (correction)
 
-## 2. Intended application repository?
+| Item | Status |
+|---|---|
+| Repository strategy | **RESOLVED — Monorepo** |
+| Existing repository remains the single project repository | **YES (approved direction)** |
+| Repository visibility | **Private (remains Private)** |
+| Separate application repository | **NOT REQUIRED** |
+| Technology stack | **PENDING APPROVAL** |
+| Application directory structure | **PENDING ENGINEERING PROPOSAL AND APPROVAL** |
+| CI and development/test environments | **PENDING** |
+| Supabase/provider selection | **PENDING** (D-02 direction approved with condition; exact provider confirmation subject to F-29/stack compatibility) |
+| Tenant isolation implementation and evidence | **PENDING** |
 
-**Evidence indicates this is NOT an application repository scaffold.** It is a documentation baseline repository. There is no verified separate application repository referenced in the repository contents or git remotes.
-
-| Question | Evidence | Status |
-|---|---|---|
-| Separate application repo exists/referenced? | No reference found in repo files; only remote points to this repo | NOT PRESENT / UNKNOWN outside this repo |
-| This repo intended as app repo but not scaffolded? | No scaffold/config; name/content are documentation-only | NOT EVIDENCED (treat as documentation-only unless PO declares otherwise) |
-
-## 3. Git remote / branch / commit / working tree
+## 3. Git remote / branch / commit / working tree (verified)
 
 | Item | Verified value |
 |---|---|
 | Remote | `origin` = `https://github.com/momaged3231-maker/Tech-Map-By-CompuMob.git` (fetch/push) |
 | Branch | `master` |
-| Latest commit | `7b2c945` — `docs: add TechMap Phase 0 documentation and review artifacts` |
-| Commit history | 1 commit (root commit); no prior commits |
-| Working tree | Clean (`git status --short` empty) |
-| Staged/unstaged doc changes | None |
+| Latest verified baseline commit at prior inspection | `7b2c945` — `docs: add TechMap Phase 0 documentation and review artifacts` (subsequent doc commits may exist) |
+| Working tree at this correction pass | Verify with `git status` before next commit |
+| Staged/unstaged app changes | None (no app source exists) |
 
 ## 4. Application source existence
 
-**NOT PRESENT.** No application source files exist.
+**NOT PRESENT (current).** No application source files exist yet. This does not conflict with the approved Monorepo direction; application scaffold is pending engineering proposal/approval.
 
-## 5. F-29 impact
+## 5. F-29 impact (updated)
 
-- D-02 exact provider confirmation remains subject to F-29 stack compatibility confirmation (approved condition).
-- No verified framework/runtime/DB/auth/storage/deployment/test baseline exists in repo.
-- Before Phase 1 implementation, PO must confirm: (a) whether this repo remains docs-only and a separate app repo will be created, or (b) this repo will become the app repo after approved scaffold; and (c) stack selection.
+- Repository strategy is no longer an open PO question.
+- D-02 exact provider confirmation remains PENDING (subject to stack compatibility confirmation / F-29).
+- Stack, app directory structure, CI/dev/test environments, provider selection, and tenant-isolation implementation/evidence remain PENDING.
+- No application directories, packages, or application configuration were created.
 
 ## 6. Conclusion
 
-This repository is a **documentation-only baseline repo** with a configured GitHub remote, one clean commit on `master`, and no application source. F-29 technology baseline remains unresolved for implementation. No stack/repo-structure decision was made.
+Repository identity is verified and repository strategy is **RESOLVED — Monorepo**. The existing private `Tech-Map-By-CompuMob` repository remains the single project repository for both Documentation and future application code. F-29 is partially resolved (identity/strategy) and remains open for stack/provider/environment/isolation implementation evidence.

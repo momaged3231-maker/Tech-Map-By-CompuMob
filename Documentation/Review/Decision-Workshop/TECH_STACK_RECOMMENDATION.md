@@ -1,10 +1,12 @@
-# Tech Stack Recommendation
+﻿# Tech Stack Recommendation
 
-**Date:** 2026-12-21 (consistency fix 2026-12-21)
-**Status:** Technical recommendation only — NOT a Product Owner decision. No scaffolding/install performed.
+**Date:** 2026-12-21 (P1 synchronization 2026-12-21)
+**Status:** P1 — **PROVISIONALLY APPROVED (Pilot stack recommendation)** by Product Owner. Not final Production hosting approval. No scaffolding/install performed.
 **Inputs:** `02-PRD.md`, `03-ARCHITECTURE.md`, `04-DATA_MODEL.md`, `05-SECURITY_RBAC.md`, `07-OFFLINE_SYNC.md`, `09-TEST_STRATEGY.md`, `11-OPERATIONS_RELEASE.md`, D-02 (APPROVED WITH CONDITION), F-29 repository identity/baseline.
 
-**F-29 status (corrected):** Repository strategy is **RESOLVED — Monorepo** (existing private `Tech-Map-By-CompuMob` repo contains both Documentation and application; separate application repository NOT REQUIRED). No application scaffold exists yet because stack and directory structure have not been approved. Stack/provider and deployment services remain **recommendations, not approvals**.
+**F-29 status (corrected):** Repository strategy is **RESOLVED — Monorepo** (existing private `Tech-Map-By-CompuMob` repo contains both Documentation and application; separate application repository NOT REQUIRED). No application scaffold exists yet because stack and directory structure have not been approved.
+
+**P1 scope note:** Provisional approval applies to the recommended Pilot stack below. This is not final Production hosting approval. Mandatory MFA for Tenant Owner/Admin still requires configuration and test evidence (provider capability is not proof). Directory structure, CI/dev/test environments, and provider/hosting production decisions remain pending as specified.
 
 ## 1. Recommendation summary
 
@@ -115,7 +117,7 @@
 - Supabase/Vercel convenience increases platform coupling (acceptable for Pilot if portability is managed).
 - Auth provider must be confirmed to satisfy mandatory MFA and session controls needed by D-02/D-26.
 - Offline sync/conflict resolution is product-complex, not just library-complex.
-- Monorepo direction is RESOLVED; no application scaffold exists yet because stack and directory structure have not been approved. Stack/provider and deployment services remain PENDING APPROVAL.
+- Monorepo direction is RESOLVED. P1 provisionally approves the recommended Pilot stack (not final Production hosting approval). No application scaffold exists yet because directory structure is not approved. Provider configuration/MFA evidence and production hosting decisions remain pending.
 
 ## 6. Technical recommendations vs Product Owner decisions
 

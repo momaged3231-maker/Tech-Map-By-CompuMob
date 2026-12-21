@@ -1,7 +1,7 @@
 ﻿# D-26 Pilot-Minimum Decision Package (Corrected)
 
 **Date:** 2026-12-21 (corrected; P6 alignment 2026-12-21)
-**Status:** Decision-preparation only. D-26 = **Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW**. No new security policy approved.
+**Status:** Decision-preparation only. D-26 principles APPROVED; P6 **ACCEPTED WITH REQUIRED CORRECTIONS** (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. No new security policy approved. Remaining open/conditional items remain OPEN.
 **Sources:** `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md`, `D26_PRODUCT_OWNER_DECISION_BRIEF.md`, PO-approved D-26 principles.
 
 ## 1. PO-approved principles (fixed, not reopened)

@@ -1,7 +1,7 @@
 ﻿# D-26 Product Owner Decision Brief
 
 **Date:** 2026-12-21 (P6 alignment 2026-12-21)
-**Status:** Decision brief only. D-26 is **Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW**. P5/P6 approved corrections applied.
+**Status:** Decision brief only. D-26 principles APPROVED; P6 **ACCEPTED WITH REQUIRED CORRECTIONS** (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. Remaining open/conditional items remain OPEN.
 **Source:** `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md`.
 
 ## 1. How to read this brief
@@ -45,6 +45,6 @@
 
 **Production (before go-live/production gate):** PO-approved retention/legal archival/purge; raw-identifier retention/deletion policy; legal-hold process; numeric thresholds/windows/lockout; notification channel/retry/escalation SLAs; emergency approver/max-duration/runbook if enabled; support-access granularity defaults if enabled; export formats/scope if enabled; any tamper-evidence requirement.
 
-## 5. Recommendation for PO review
+## 5. Review disposition (P6)
 
-Review D-26 spec section-by-section and approve/reject/adjust remaining open items. Do **not** treat D-26 as fully approved until that review is explicitly recorded. P5/P6 approved corrections are already applied and must not be reopened.
+P6 disposition: **ACCEPTED WITH REQUIRED CORRECTIONS**; required corrections applied in `93af939`. The specification is accepted as a constrained Foundation/Phase 1 security baseline. Remaining open/conditional items in §3 are not approved by implication. P5/P6 approved corrections must not be reopened.

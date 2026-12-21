@@ -56,17 +56,15 @@ See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 8 A; 13 B; 2 B/C 
 
 ## 7. Verdict
 
-**READY FOR PRODUCT OWNER DECISIONS.**
+**NO remaining Product Owner Phase 1 decision blockers (P1–P6 resolved/synchronized).** Phase 1 remains blocked by Engineering readiness (Class B) items only.
 
-## 8. Exact minimum decisions I must make next
+## 8. Remaining actions before Phase 1
 
-1. **Stack/provider confirmation** (D-02 condition): approve recommended stack or alternative; confirm mandatory MFA for Tenant Owner/Admin in Pilot with config+test evidence.
-2. **D-03 Tenant Admin permitted-role assignment scope.**
-3. **D-03 IT Manager membership-management permission (yes/no).**
-4. **D-03 Sole-owner recovery:** minimum controlled recovery rule or explicit deferral.
-5. **D26-A1 (P5)** RESOLVED — BOTH raw identifier + salted hash with safeguards (not a Phase 1 decision).
-6. **D-26 spec review disposition** (accept with decisions / request changes).
-7. **Only if enabling features:** D26-A3 emergency access (or defer), D26-A4 export implementation package (or defer). Support-access approver already RESOLVED.
+**PO decisions required before Phase 1:** none (Class A = 0). P1–P6 resolved/synchronized.
+
+**Conditional (only if feature enabled; otherwise explicitly defer/disable):** D26-A3 Emergency Access; D26-A4 Audit Export implementation package.
+
+**Engineering readiness required before Phase 1 (Class B):** approve app directory structure proposal; produce scaffold after P1 provisional stack approval; produce MFA config+test evidence for Tenant Owner/Admin (D-02 mandatory; capability is not proof); establish CI + isolated dev/test environment; produce tenant-isolation implementation/evidence; prepare Phase 1 vertical-slice plan and tenant-isolation/authz test strategy; complete doc-control path for F-01/F-04/F-23.
 
 **Not required before Phase 1:** D26-A2 (IP/User-Agent NOT COLLECTED by default; PO approval required only before enabling collection). Ownership transfer feature mechanics (permission approved; may defer). Repo strategy RESOLVED (Monorepo).
 

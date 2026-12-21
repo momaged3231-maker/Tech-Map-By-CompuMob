@@ -1,8 +1,8 @@
-# Decision Workshop Overview
+﻿# Decision Workshop Overview
 
 **Product:** TechMap by Compu Mob
 **Purpose:** Prioritized, actionable decision plan to close Phase 0 and begin Phase 1 (Foundation) without unnecessarily blocking later phases.
-**Status:** Phase 0 consolidation updated (2026-12-21). Some decisions are now explicitly APPROVED/ACKNOWLEDGED/DEFERRED; remaining items stay OPEN/UNAPPROVED. D-26 engineering spec is ENGINEERING SPECIFIED pending PO review. **Phase 0 is not closed.**
+**Status:** Phase 0 consolidation updated (2026-12-21). Some decisions are now explicitly APPROVED/ACKNOWLEDGED/DEFERRED; remaining items stay OPEN/UNAPPROVED. D-26 P6 disposition: ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline; remaining open/conditional items remain OPEN. **Phase 0 is not closed.**
 **Date:** 2026-12-21 (consolidation)
 **Inputs reconciled:** `Documentation/00-README.md` through `15-GLOSSARY.md`; `Documentation/Review/INITIAL_ONBOARDING_REPORT.md`; `DOCUMENTATION_CONSISTENCY_AUDIT.md` (F-01…F-34); `OPEN_DECISIONS_REGISTER.md` (D-01…D-28); `MVP_IMPLEMENTATION_READINESS.md`; `PRODUCT_OWNER_DECISION_REGISTER.md`; `ADR_PHASE0_APPROVED_DECISIONS.md`.
 
@@ -20,7 +20,7 @@
 | D-15b | DEFERRED | Billing/subscriptions/quotas deferred. |
 | D-22 | ACKNOWLEDGED | No public API promise in MVP; internal transport/implementation engineering-owned; clear internal contracts/server-side validation required; future public API separate decision. |
 | D-24 | APPROVED. F-01 mapping application is a separate unresolved documentation issue. | Canonical `PRD-<AREA>-<NNN>`; stable IDs; maintain legacy-to-canonical mapping. |
-| D-26 | Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW | Principles approved 2026-12-21; see `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md`. Not fully approved. |
+| D-26 | Principles APPROVED; P6 ACCEPTED WITH REQUIRED CORRECTIONS (applied in `93af939`) — constrained Foundation/Phase 1 security baseline | P5 resolved (raw+salted hash with safeguards). P6 accepted with required corrections. Open/conditional items remain (see D26 spec/package). Not blanket approval of all optional features/unresolved Production values. |
 | D-04–D-14, D-16–D-21, D-23, D-25, D-27, D-28 | OPEN / UNAPPROVED | Except D-15b deferred. |
 
 ---
@@ -147,7 +147,7 @@ Phase 1 may begin **only** when the following are explicitly approved/acknowledg
 | D-15a provisioning slice: operator-controlled Pilot tenant provisioning + tenant lifecycle states for Pilot; billing/quotas explicitly deferred | Tenant creation/lifecycle is needed for Phase 1/Journey A; commercial billing is not | APPROVED (Pilot policy) / D-15b DEFERRED | D-28 onboarding details remain OPEN |
 | D-02 Auth provider + baseline auth policy | PRD-AUTH-001; Phase 1 gate requires auth/session lifecycle | APPROVED with condition | Exact provider selection conditional on F-29; session/recovery numeric policies OPEN; ordinary-user MFA OPEN |
 | D-03 Role-permission matrix | Server-side authorization cannot be implemented from role labels alone | APPROVED for explicitly reviewed permissions only; unspecified permissions remain OPEN | Unlisted permissions remain OPEN (must not be inferred) |
-| D-26 Auth/session audit event scope | Security-sensitive audit completeness; Phase 1 gate includes audit | APPROVED principles / ENGINEERING SPECIFIED pending PO review | Spec review pending; numeric retention/thresholds/notification values OPEN |
+| D-26 Auth/session audit event scope | Security-sensitive audit completeness; Phase 1 gate includes audit | APPROVED principles / P6 ACCEPTED WITH REQUIRED CORRECTIONS (applied `93af939`) | Baseline accepted; numeric retention/thresholds/notification values and other listed items remain OPEN/conditional |
 | D-24 Requirement ID scheme | F-01 contradiction blocks traceability evidence | APPROVED. F-01 mapping application is a separate unresolved documentation issue. | Mapping artifact created; source baseline docs unchanged. |
 | D-22 API contract boundary | Phase 1 needs a contract shape | ACKNOWLEDGED | Internal contract artifacts not yet created; no public API promise |
 

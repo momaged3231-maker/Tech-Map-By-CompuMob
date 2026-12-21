@@ -1,4 +1,4 @@
-# ADR — Phase 0 Approved Decisions (Consolidation)
+﻿# ADR — Phase 0 Approved Decisions (Consolidation)
 
 **Status:** Accepted (for the specific decisions listed below only)
 **Date:** 2026-12-21
@@ -47,9 +47,16 @@
 - **Consequences:** No public API commitment or versioning SLA in MVP. Internal API/transport choices remain engineering-owned within security/contract constraints.
 - **Open remainder:** Future public API decision.
 
-## ADR-P0-007 — D-26 Security Audit Events (Principles)
+## ADR-P0-007 — D-26 Security Audit Events (Principles + P6 Disposition)
 
-- **Status:** Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW (2026-12-21)
-- **Decision:** Approved principles: each failed login attempt is a separate event, with windowed aggregation for attack detection; never log passwords/tokens/secrets; mandatory event catalog approved; Platform Operators have no automatic standing access to tenant data; ordinary support access requires explicit Tenant Owner or Tenant Admin approval, purpose, scope, time limit, and audit logging; emergency access is separate path only for critical security incidents with documented justification, customer notification, and mandatory post-incident review; audit events are append-only and cannot be modified/deleted by tenant roles; exact retention periods and legal archival/purge processes remain open until specified before Production; Tenant Owner and Tenant Admin must be notified of ordinary/emergency support access, ownership transfers, sensitive role/permission changes, and tenant lifecycle changes; notifications do not replace audit events.
-- **Consequences:** D-26 is not fully approved. Engineering spec in `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md` is PENDING PRODUCT OWNER REVIEW. No numeric thresholds/retention windows are approved.
-- **Open remainder:** Retention/legal archival/purge, aggregation windows/thresholds, notification delivery mechanics, emergency access workflow details, support-access event granularity details.
+- **Status:** Principles APPROVED; P6 ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`) — accepted as constrained Foundation/Phase 1 security baseline (2026-12-21).
+- **Decision:** Approved principles as before. P5 resolved: unauthenticated identifier mode = BOTH raw identifier and salted hash with safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production). P6 disposition accepted with required corrections; corrections applied in `93af939`. Not blanket approval of every optional feature or unresolved Production value.
+- **Consequences:** Accepted as constrained Foundation/Phase 1 security baseline; remaining open/conditional items are not approved by implication.
+- **Open remainder:** Failed-login aggregation numeric thresholds/windows and automatic lockout values; retention durations/legal hold/archive/purge schedules; raw-identifier retention/deletion policy before Production; encryption/key-management engineering specifics; notification channels/retry counts/SLAs/escalation windows; Emergency Access eligibility/approvers/duration/enablement (may remain disabled); audit export dataset boundaries/formats/confirmation/delivery workflow before enabling (permissions already approved); any future IP/UA collection (default NOT COLLECTED); hash chaining/signature option; support-access action-level granularity details before enabling.
+
+## ADR-P0-008 — P1-P4 Canonical Decisions (2026-12-21)
+
+- **P1 — Tech Stack:** PROVISIONALLY APPROVED (Pilot). Recommended Pilot stack provisionally approved as in `TECH_STACK_RECOMMENDATION.md`. Not final Production hosting approval. Mandatory MFA for Tenant Owner/Admin still requires configuration and test evidence.
+- **P2 — Tenant Admin role assignment:** RESOLVED. Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only. Cannot assign/revoke Tenant Admin or Tenant Owner and cannot self-promote. Tenant Owner controls Tenant Admin assignments.
+- **P3 — IT Manager membership management:** RESOLVED. IT Manager cannot invite/revoke memberships or assign/change roles.
+- **P4 — Sole Owner Recovery:** RESOLVED (controlled Platform Operator process). (1) Formal request from an organization representative; (2) verify organization identity and requester authority; (3) documented internal review/approval; (4) assign replacement Tenant Owner; (5) full audit trail and notifications to relevant parties. No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature.

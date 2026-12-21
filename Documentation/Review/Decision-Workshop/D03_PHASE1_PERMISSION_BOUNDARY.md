@@ -1,8 +1,8 @@
-# D-03 Phase 1 Permission Boundary
+﻿# D-03 Phase 1 Permission Boundary
 
-**Date:** 2026-12-21
+**Date:** 2026-12-21 (P2/P3/P4 synchronization 2026-12-21)
 **Status:** Boundary clarification only. D-03 = **APPROVED for explicitly reviewed permissions only; unspecified permissions remain OPEN**. No permissions inferred.
-**Source:** `PRODUCT_OWNER_DECISION_REGISTER.md` (D-03, 2026-12-21), `ADR_PHASE0_APPROVED_DECISIONS.md`.
+**Source:** `PRODUCT_OWNER_DECISION_REGISTER.md` (D-03, P2, P3, P4), `ADR_PHASE0_APPROVED_DECISIONS.md`.
 
 ## 1. Default rule (binding for implementation planning)
 
@@ -16,10 +16,12 @@
 - Control tenant suspend/reactivate/deactivate (D-15a).
 - Exceptional support access only when limited, authorized, and audited.
 - No automatic standing access to tenant data (D-26 principle).
+- Sole Owner Recovery only through the approved controlled process (P4).
 
 ### Tenant Owner
 - All Tenant Admin permissions.
 - Appoint/revoke Tenant Admin.
+- Control Tenant Admin assignment/revocation (P2).
 - Manage memberships/roles.
 - View tenant data/reports/audit logs.
 - Request tenant-wide export under policy.
@@ -28,7 +30,8 @@
 - May restore (per approved cross-cutting rule).
 
 ### Tenant Admin
-- Manage memberships and permitted roles.
+- Manage memberships.
+- Assign/revoke **IT Manager, Engineer, Technician, Viewer, and Auditor only** (P2).
 - Manage tenant settings and allowed offline/sharing settings.
 - Manage tenant data/reports.
 - Access permitted security/administrative audit logs.
@@ -59,13 +62,15 @@
 
 ### Tenant Admin (explicitly cannot)
 - Cannot create/delete tenants.
-- Cannot promote self to Owner.
+- Cannot assign/revoke Tenant Admin or Tenant Owner (P2).
+- Cannot self-promote (P2).
 - Cannot manage Platform Operators.
 - Cannot cross tenant boundaries.
 - Cannot modify/delete audit logs.
 - Cannot bypass mandatory MFA.
 
 ### IT Manager (explicitly cannot)
+- Cannot invite/revoke memberships or assign/change roles (P3).
 - No tenant lifecycle.
 - No Platform Operator management.
 - No cross-tenant access.
@@ -102,18 +107,15 @@ The following are **not explicitly approved** and must not be inferred:
 
 | Area | Unspecified / OPEN permission question | Default until PO decides |
 |---|---|---|
-| Tenant Admin role scope | Exact meaning of "permitted roles" Tenant Admin may manage/assign (all except Owner? can assign Admin?) | Deny except clearly permitted membership/role management; cannot promote self to Owner. |
 | Tenant Admin audit scope | Exact "permitted security/administrative audit logs" subset | Deny access outside explicitly approved subset once defined; minimum safe default = no audit export, limited audit view TBD. |
 | Tenant Admin settings | Exact "allowed offline/sharing settings" scope | Deny settings not explicitly listed. |
-| IT Manager membership | Can IT Manager invite/manage memberships or only operational records? (not explicitly granted) | **Deny membership management.** |
 | IT Manager exports | Can IT Manager perform organization-wide export? (full-tenant export is Owner-only; other export scope unspecified) | Deny full-tenant/organization-wide export; allow only report views already explicitly covered if PO clarifies. |
 | Engineer export | Any export beyond ordinary report viewing? "No organization-wide export" explicit. | Deny organization-wide export; other export OPEN. |
 | Technician scope | "Assigned work orders" only vs site-wide field updates; exact record scope. | Deny beyond assigned work orders and explicitly authorized field updates. |
 | Viewer export | Can Viewer export reports? | Deny export. |
 | Auditor business-record scope | All tenant business records read-only, or audit-focused records plus supporting evidence? | Deny broad business-record access beyond audit evidence/supporting records until clarified. |
 | Auditor export scope | Audit-evidence export approved; formats/dataset scope unspecified. | Deny non-audit exports. |
-| Ownership transfer | Eligible transferee roles/conditions; confirmation mechanism; cooldown/safeguards. | Deny transfer workflow implementation until defined. |
-| Sole-owner recovery / break-glass | What happens when sole Owner unavailable? | Deny self-service recovery; require controlled Platform Operator process defined by PO. |
+| Ownership transfer eligibility/mechanics | Eligible transferee roles/conditions; confirmation mechanism; cooldown/safeguards for normal (non-recovery) ownership transfer. | Deny transfer workflow implementation until defined. |
 | Restore scope | Which archived entities can be restored by which role (all vs subset)? | Deny restore outside archive policy once entity scope defined; keep role limit (Owner/Admin/IT Manager). |
 | Archive scope | Which entities may be archived by IT Manager vs Admin vs Owner. | Deny ambiguous archive actions per entity until policy defined. |
 | Full-tenant export dataset | Exact dataset/content of "full-tenant export" and confirmation mechanism. | Deny implementation until defined. |
@@ -121,26 +123,26 @@ The following are **not explicitly approved** and must not be inferred:
 | Tenant creation by non-operator | Any non-Platform-Operator tenant creation path. | Deny (D-15a). |
 | Permanent delete/purge | Any role in Pilot. | Deny (D-15a/D-03). |
 
-## 5. Ownership transfer / recovery boundaries (unresolved)
+## 5. Ownership transfer / recovery boundaries
 
 | Boundary | Approved | Unresolved (OPEN) | Default |
 |---|---|---|---|
-| Ownership transfer | Tenant Owner may transfer ownership to another eligible user through explicit confirmation and immutable audit recording. **(Approved permission.)** | Eligibility rules, transfer mechanics, sole-owner recovery interaction. | May be explicitly deferred; do not implement transfer flow until mechanics approved. Deferral does not block Foundation. |
-| Sole-owner recovery | Not approved. | Who can recover if Owner is unavailable; evidence required; Platform Operator role; audit/notification. | No self-service recovery; escalate to PO-defined controlled process. |
-| Tenant Admin promotion to Owner | Explicitly denied for self-promotion. | Whether Owner can appoint Admin as new Owner via transfer only. | Transfer-only path if approved; no self-promotion. |
+| Ownership transfer (normal) | Tenant Owner may transfer ownership to another eligible user through explicit confirmation and immutable audit recording. **(Approved permission.)** | Eligibility rules, transfer mechanics, safeguards. | May be explicitly deferred; do not implement transfer flow until mechanics approved. Deferral does not block Foundation. |
+| Sole Owner Recovery (P4) | **APPROVED (controlled Platform Operator recovery process).** Steps: (1) formal request from an organization representative; (2) verify organization identity and requester authority; (3) documented internal review/approval; (4) assign replacement Tenant Owner; (5) full audit trail and notifications to relevant parties. No automatic ownership change merely because support was contacted. | Engineering workflow details before enabling the feature (request channel, evidence checklist, approver roles, SLA, notification templates, audit event payloads). | Feature may remain disabled until workflow details are defined; no automatic/self-service recovery. |
+| Tenant Admin promotion to Owner | Explicitly denied for self-promotion. | Whether Owner can appoint Admin as new Owner via normal transfer only. | Transfer-only path if approved; no self-promotion. |
 | Platform Operator tenant data access | No automatic standing access; exceptional support access limited/authorized/audited. | Approval workflow, scope, duration, break-glass details (D-26). | Deny by default. |
 
 ## 6. Decisions that genuinely block Phase 1 authorization implementation
 
-Only these D-03 blockers require PO decision before Phase 1 authz implementation:
+No D-03 permission-boundary PO blocker remains open for Phase 1 foundation.
 
-1. **Tenant Admin permitted-role assignment scope** — which roles can Tenant Admin assign/revoke? (needed to implement membership/role management safely).
-2. **IT Manager membership-management permission (yes/no)** — not explicitly granted; must be denied unless PO approves.
-3. **Sole-owner recovery: minimum controlled recovery rule or explicit deferral** — needed to prevent tenant lockout/unsafe recovery.
+- **P2 RESOLVED:** Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only. Cannot assign/revoke Tenant Admin or Tenant Owner and cannot self-promote. Tenant Owner controls Tenant Admin assignments.
+- **P3 RESOLVED:** IT Manager cannot invite/revoke memberships or assign/change roles.
+- **P4 RESOLVED:** Sole Owner Recovery approved as controlled Platform Operator process (formal request, identity/authority verification, documented internal review/approval, replacement Owner assignment, full audit trail and notifications). No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature.
 
-**Ownership transfer (approved permission, not a Phase 1 blocker):** Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved** (do not reopen). Unresolved: eligibility rules, transfer mechanics, and sole-owner recovery interaction. The feature may be explicitly deferred if mechanics are not ready; deferral does not block Foundation implementation.
+**Ownership transfer (approved permission, not a Phase 1 blocker):** Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit recording, is **already approved** (do not reopen). Unresolved: eligibility rules, transfer mechanics, and sole-owner recovery interaction details. The feature may be explicitly deferred if mechanics are not ready; deferral does not block Foundation implementation.
 
-**Not D-03 Phase 1 blockers (default deny / defer):** Ownership transfer feature implementation (permission approved), Viewer export, Auditor broad business-record scope, full-tenant export dataset details, archive entity matrix details, IT Manager export beyond full-tenant denial, support-access feature details (D-26 policy; feature can remain disabled until decided), emergency-access details.
+**Not D-03 Phase 1 blockers (default deny / defer):** Normal ownership-transfer workflow mechanics (permission approved), Viewer export, Auditor broad business-record scope, full-tenant export dataset details, archive entity matrix details, IT Manager export beyond full-tenant denial, support-access feature details (D-26 policy; feature can remain disabled until decided), emergency-access details.
 
 ## 7. Safe Phase 1 implementation rule
 

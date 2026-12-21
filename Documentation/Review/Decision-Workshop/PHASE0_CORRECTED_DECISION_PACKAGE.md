@@ -15,35 +15,31 @@
 | D-15b Billing/subscriptions/quotas | **DEFERRED** | Not a Phase 1 decision. |
 | D-22 API boundary | **ACKNOWLEDGED** | No public API promise in MVP. Internal transport/implementation engineering-owned. Future public API separate decision. |
 | D-24 Requirement IDs | **APPROVED** | `PRD-<AREA>-<NNN>` canonical; IDs stable; maintain legacy-to-canonical mapping. F-01 mapping application is separate unresolved documentation issue. |
-| D-26 principles | **Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW** | No secrets logged; separate failed-login events + windowed aggregation; append-only audit; no tenant-role modify/delete; no automatic Platform Operator standing access. Ordinary support access requires explicit approval from **Tenant Owner OR Tenant Admin** (RESOLVED). Emergency access separate path with justification/notification/post-incident review. |
+| D-26 principles | **Principles APPROVED** | No secrets logged; separate failed-login events + windowed aggregation; append-only audit; no tenant-role modify/delete; no automatic Platform Operator standing access. Ordinary support access requires explicit approval from **Tenant Owner OR Tenant Admin** (RESOLVED). Emergency access separate path with justification/notification/post-incident review. |
+| P1 Tech Stack | **PROVISIONALLY APPROVED (Pilot)** | Recommended Pilot stack provisionally approved as in `TECH_STACK_RECOMMENDATION.md`. Not final Production hosting approval. Mandatory MFA for Tenant Owner/Admin still requires configuration and test evidence. |
+| P2 Tenant Admin role assignment | **RESOLVED** | Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only. Cannot assign/revoke Tenant Admin or Tenant Owner and cannot self-promote. Tenant Owner controls Tenant Admin assignments. |
+| P3 IT Manager membership management | **RESOLVED** | IT Manager cannot invite/revoke memberships or assign/change roles. |
+| P4 Sole Owner Recovery | **RESOLVED (controlled process)** | (1) Formal request from an organization representative; (2) verify organization identity and requester authority; (3) documented internal review/approval; (4) assign replacement Tenant Owner; (5) full audit trail and notifications to relevant parties. No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature. |
+| P5 D26-A1 unauthenticated identifier | **RESOLVED** | BOTH raw identifier and salted hash, with approved safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production). |
+| P6 D-26 spec disposition | **ACCEPTED WITH REQUIRED CORRECTIONS** | Corrections applied in `93af939`. Accepted as constrained Foundation/Phase 1 security baseline. Not blanket approval of every optional feature or unresolved Production value. D26-A3/D26-A4 remain conditional (canonical IDs). |
 | D-26 export permissions | **RESOLVED (permissions approved)** | Auditor: audit-evidence export within permitted scope. Tenant Owner: may request full-tenant export under policy. Export implementation may be deferred; do not expose undefined export paths. |
 | F-29 Repository strategy | **RESOLVED — Monorepo** | Existing repo `Tech-Map-By-CompuMob` contains both Documentation and application. Single project repo. Private. Separate application repository NOT REQUIRED. |
 
 ## 2. Remaining Product Owner decisions required before Phase 1
 
-Only genuine blockers/required policy decisions:
-
-| # | Decision | Why required before Phase 1 | Evidence |
-|---|---|---|---|
-| P1 | **Stack/provider confirmation** (D-02 condition/F-29): approve recommended stack or alternative; confirm Supabase Auth satisfies mandatory MFA for Tenant Owner/Admin in Pilot (configuration + test evidence required; capability is not proof) | Needed to start scaffold/auth implementation safely | `TECH_STACK_RECOMMENDATION.md`, D-02 record |
-| P2 | **D-03 Tenant Admin permitted-role assignment scope** | Needed for membership/role admin authz | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
-| P3 | **D-03 IT Manager membership-management permission (yes/no)** | Needed to avoid accidental privilege grant | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
-| P4 | **D-03 Sole-owner recovery: minimum controlled recovery rule or explicit deferral** | Prevents tenant lockout/unsafe recovery | `D03_PHASE1_PERMISSION_BOUNDARY.md` |
-| P5 | **D-26 spec review disposition**: accept with decisions or request changes | D-26 engineering spec is PENDING PO REVIEW | `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md` |
-
-**Resolved (P6 alignment; not a Phase 1 blocker):**
-- **D26-A1 (P5) Unauthenticated identifier mode** — **RESOLVED.** Approved mode = **BOTH raw identifier and salted hash**. Safeguards: encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention and deletion policy before Production. Not awaiting PO approval.
+**None (Class A = 0).** P1–P6 are resolved/synchronized (see §1). No D-03 permission-boundary PO blocker remains open for Phase 1 foundation.
 
 **Not a Phase 1 blocker (resolved/deferred with control):**
 - **D-03 Ownership transfer** — Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved**. Unresolved: eligibility rules, transfer mechanics, sole-owner recovery interaction. Feature may be explicitly deferred if mechanics are not ready; deferral does not block Foundation.
 - **D26-A2 IP/User-Agent storage mode** — engineering default **NOT COLLECTED**. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved.
+- **P4 Sole Owner Recovery** — approved controlled process; engineering workflow details must be defined before enabling the feature (feature may remain disabled).
 
-**Only if feature enabled (otherwise explicitly defer feature; not Phase 1 blockers):**
+**Conditional only if feature enabled (otherwise explicitly defer feature; not Phase 1 blockers):**
 
-| # | Decision | Condition | Evidence |
+| ID | Decision | Condition | Evidence |
 |---|---|---|---|
-| P6-cond | **D26-A3 Emergency access allow/defer + eligibility/approver** | Required only if emergency-access feature enabled in Pilot | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
-| P7-cond | **D26-A4 Audit export implementation package** (dataset boundaries/formats/confirmation/delivery workflow) | Required only if export feature enabled; permissions are already approved | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
+| D26-A3 | Emergency access allow/defer + eligibility/approver | Required only if emergency-access feature enabled in Pilot | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
+| D26-A4 | Audit export implementation package (dataset boundaries/formats/confirmation/delivery workflow) | Required only if export feature enabled; permissions are already approved | `D26_PILOT_MINIMUM_DECISION_PACKAGE.md` |
 
 Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Support-access scope/mandatory expiry/numeric max duration/auditable action granularity remain open workflow details; feature may remain disabled until complete workflow is approved and implemented.
 
@@ -81,14 +77,14 @@ Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Supp
 ## 6. Exact Phase 1 entry criteria
 
 ### A. Product Owner decisions required before Phase 1
-- P1–P5 recorded.
-- P6-cond/P7-cond either decided or explicitly deferred as disabled features (only if those features are enabled).
+- **None remaining (Class A = 0).** P1–P6 are resolved/synchronized.
+- D26-A3/D26-A4: decide only if enabling Emergency Access / Audit Export; otherwise explicitly defer/disable those features (no Phase 1 block).
 
 ### B. Engineering readiness required before Phase 1
 - Monorepo strategy remains resolved (done) and PO approves app directory structure proposal.
-- Stack/provider confirmed (D-02 condition satisfied) and initial scaffold approved.
-- D-03 Phase 1 blockers resolved/deferred with default-deny (ownership-transfer feature may be deferred; permission already approved).
-- D-26 spec review disposition recorded; D26-A1 (P5) resolved (BOTH raw identifier + salted hash with safeguards); **IP/User-Agent NOT COLLECTED by default** (PO approval required only before enabling collection).
+- P1 provisional Pilot stack recorded; mandatory MFA for Tenant Owner/Admin requires configuration and test evidence (provider capability is not proof). Not final Production hosting approval.
+- D-03 P2/P3/P4 resolved; unspecified permissions remain default-deny.
+- D-26 P6 accepted with required corrections (applied in `93af939`) as constrained Foundation/Phase 1 security baseline; D26-A1 (P5) resolved (BOTH raw identifier + salted hash with safeguards); **IP/User-Agent NOT COLLECTED by default** (PO approval required only before enabling collection).
 - CI + isolated dev/test environment ready; no production data.
 - Phase 1 vertical-slice plan approved (identity/tenancy/membership/RBAC/RLS/audit baseline).
 - Tenant isolation test strategy and testable authz rules prepared.
@@ -105,16 +101,14 @@ Support-access approver policy is already RESOLVED (Owner OR Tenant Admin). Supp
 
 ## 7. Remaining genuine blockers, with evidence and impact
 
-| Blocker | Evidence | Impact |
-|---|---|---|
-| Stack/provider not confirmed | D-02 APPROVED WITH CONDITION; stack/provider pending | Cannot scaffold/implement auth/DB/storage safely |
-| D-03 Tenant Admin permitted-role assignment scope undefined | D-03 OPEN for unspecified permissions | Unsafe role-admin implementation risk |
-| D-03 IT Manager membership-management permission undefined | Not explicitly granted | Privilege escalation ambiguity |
-| D-03 sole-owner recovery undefined (ownership transfer permission approved; mechanics may be deferred) | Recovery rule not defined | Tenant lockout/unsafe recovery risk; transfer feature may be deferred without blocking Foundation |
-| D26-A2 IP/UA collection (default NOT COLLECTED) | D-26 spec PENDING PO REVIEW | No Phase 1 block; PO approval required only before enabling collection |
-| D-26 spec review not completed | PENDING PRODUCT OWNER REVIEW | Security implementation lacks reviewed spec baseline |
-| App directory structure not proposed/approved | Monorepo approved; structure pending | Cannot start scaffold |
-| Technical baseline absent in code | No app source/config/CI/env evidence | No implementation baseline |
-| F-01/F-04/F-23 doc-control unresolved | Source docs unchanged; contradictions/gap remain | Traceability/authority confusion (doc-control, not product-policy) |
+| Blocker | Class | Evidence | Impact |
+|---|---|---|---|
+| App directory structure not proposed/approved | B | Monorepo approved; structure pending | Cannot start scaffold |
+| MFA config+test evidence for Tenant Owner/Admin not produced | B | P1 provisional; D-02 mandatory MFA requires configuration and test evidence (capability is not proof) | Cannot claim auth readiness |
+| CI + isolated dev/test environment not established | B | No app/CI/env evidence | Cannot gate changes |
+| Tenant isolation implementation/evidence not produced | B | No DB/RLS/policy/tests | Cannot prove isolation |
+| Technical baseline absent in code (no scaffold) | B | No app source/config | No implementation baseline |
+| Phase 1 vertical-slice plan / authz test strategy not prepared | B | Required by exit criteria | No controlled implementation start |
+| F-01/F-04/F-23 doc-control unresolved | B (doc control) | Source docs unchanged; contradictions/gap remain | Traceability/authority confusion (not product-policy) |
 
-**Verdict:** READY FOR PRODUCT OWNER DECISIONS. No implementation started.
+**Verdict:** NO remaining Product Owner Phase 1 decision blockers (P1–P6 resolved/synchronized). Phase 1 remains blocked by Engineering readiness (Class B) items above. D26-A3/D26-A4 remain conditional only if those features are enabled.

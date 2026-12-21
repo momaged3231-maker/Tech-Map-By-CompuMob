@@ -23,17 +23,17 @@
 | 4 | D-15a Pilot provisioning/lifecycle | Resolved | D-15a APPROVED as a Pilot business policy. | PO | Recorded | No | No | No |
 | 5 | D-22 no-public-API boundary | Resolved | D-22 ACKNOWLEDGED. | PO | Recorded | No | No | No |
 | 6 | D-24 canonical ID scheme | Resolved | D-24 APPROVED. F-01 mapping application is separate unresolved documentation issue. | PO | Recorded | No | No | No |
-| 7 | D-26 principles | Resolved (principles) | D-26 Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW. | PO | Recorded | No | No | No |
+| 7 | D-26 principles / P6 disposition | Resolved | Principles APPROVED; P6 ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. | PO | Recorded | No | No | No |
 | 8 | D26-R1 support-access approver (Owner OR Tenant Admin) | Resolved (approved policy) | D-26 approved principle. | PO | Recorded; do not reopen | No | No | No |
 | 9 | D26-R2 audit export permissions | Resolved (permissions approved) | Auditor audit-evidence within permitted scope; Tenant Owner full-tenant export under policy. Implementation may be deferred. | PO | Recorded | No | No | No |
 | 10 | F-29 repository strategy | Resolved | Monorepo: existing private `Tech-Map-By-CompuMob` repo for Documentation + application; separate app repo NOT REQUIRED. | PO | F29 corrected | No | No | No |
 | 11 | F-29 repo identity/baseline evidence | Resolved (evidence) | Clean doc-only repo, master, remote configured; no app source. | Eng | F29 report | No | No | No |
-| 12 | D-03 Tenant Admin permitted-role assignment scope | A | "Permitted roles" scope unspecified. | PO | Explicit PO decision | Yes (membership/role admin) | Yes | Yes |
-| 13 | D-03 IT Manager membership-management permission | A | Not explicitly granted by D-03. | PO | Explicit PO decision (yes/no) | Yes (authz matrix) | Yes | Yes |
-| 14 | D-03 sole-owner recovery minimum controlled rule or explicit deferral | A | Not defined. | PO | PO decision or explicit deferral | Yes (lockout prevention) | Yes | Yes |
-| 15 | D-02 provider/stack confirmation | A | D-02 conditional; stack PENDING APPROVAL. | PO | PO stack/provider confirmation | Yes | Yes | Yes |
+| 12 | D-03 Tenant Admin permitted-role assignment scope (P2) | Resolved | P2 RESOLVED: Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only; cannot assign/revoke Tenant Admin or Tenant Owner; cannot self-promote; Tenant Owner controls Tenant Admin assignments. | PO | Recorded | No | No | No |
+| 13 | D-03 IT Manager membership-management permission (P3) | Resolved | P3 RESOLVED: IT Manager cannot invite/revoke memberships or assign/change roles. | PO | Recorded | No | No | No |
+| 14 | Sole Owner Recovery (P4) | Resolved (controlled process; feature may remain disabled) | P4 RESOLVED: controlled Platform Operator recovery process (formal request; identity/authority verification; documented internal review/approval; replacement Tenant Owner assignment; full audit trail and notifications). No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature. | PO | Recorded | No | No | No |
+| 15 | D-02 provider/stack confirmation (P1) | Resolved (provisional) | P1 PROVISIONALLY APPROVED recommended Pilot stack. Not final Production hosting approval. D-02 MFA mandatory for Tenant Owner/Admin remains; configuration and test evidence still required (engineering evidence, not PO re-approval). | PO/Eng | P1 recorded; MFA config+test evidence required | No (PO decision) | No | No (prod hosting separate) |
 | 16 | D26-A1 unauthenticated identifier mode (P5) | Resolved | P5 approved: BOTH raw identifier + salted hash. Safeguards: encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production. | PO | Recorded; do not reopen | No | No | No |
-| 17 | D-26 spec review disposition | A | Engineering spec PENDING PRODUCT OWNER REVIEW. | PO | Accept with decisions / request changes | Yes (security implementation start) | Yes | Yes |
+| 17 | D-26 spec review disposition (P6) | Resolved | P6 ACCEPTED WITH REQUIRED CORRECTIONS; corrections applied in `93af939`. Accepted as constrained Foundation/Phase 1 security baseline. Not blanket approval of every optional feature or unresolved Production value. | PO | Recorded | No | No | No |
 | 18 | D26-A3 emergency access allow/defer + eligibility/approver (if enabled) | A-cond | High-risk access policy. | PO | PO decision or explicit deferral; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
 | 19 | D26-A4 audit export implementation package (if enabled) | A-cond | Permissions approved; dataset/format/confirmation/delivery workflow unresolved. | PO | PO decision or defer feature; if deferred, feature remains disabled | No (disabled = no Phase 1 block) | Yes if enabled | Yes |
 | 20 | D-03 ownership transfer (approved permission) | B/C (feature deferral allowed) | Permission approved (explicit confirmation + immutable audit logging). Eligibility rules/transfer mechanics unresolved. | PO/Eng | Explicit deferral or mechanics approval before enabling | No (may defer) | No (may defer) | Yes if enabled |
@@ -70,8 +70,8 @@
 
 | Class | Count | Rows |
 |---|---:|---|
-| Resolved | 12 | 1-11, 16 |
-| A (PO decision before Phase 1) | 5 | 12-15, 17 |
+| Resolved | 17 | 1-17 |
+| A (PO decision before Phase 1) | 0 | — |
 | A-cond (conditional on feature enablement; deferral/disabling = no Phase 1 block) | 2 | 18-19 |
 | B/C (deferred feature/default; not Phase 1 blocker) | 2 | 20-21 |
 | B (Engineering readiness before Phase 1) | 13 | 22-34 |
@@ -81,4 +81,4 @@
 
 **Total:** 48 rows.
 
-**Note:** A = 5 actual pre-Phase-1 PO decisions. A-cond = 2 decisions required only if Emergency Access (D26-A3) or Audit Export (D26-A4) is enabled; explicitly deferring/disabling those features does not block Phase 1. D26-A1 (unauthenticated identifier mode) is RESOLVED by P5 (BOTH raw+salted hash with safeguards). Ownership transfer permission is approved (defer mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.
+**Note:** No unresolved Product Owner decisions remain in Class A before Phase 1. P1 provisionally approved Pilot stack (not final Production hosting approval; MFA config+test evidence still required). P2/P3/P4 resolved. P5 resolved (BOTH raw+salted hash with safeguards). P6 accepted with required corrections (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. A-cond = 2 decisions required only if Emergency Access (D26-A3) or Audit Export (D26-A4) is enabled; explicitly deferring/disabling those features does not block Phase 1. Ownership transfer permission is approved (defer mechanics only). IP/User-Agent default is NOT COLLECTED. Support-access approver and audit-export permissions are RESOLVED. No previously approved permission/policy reopened.

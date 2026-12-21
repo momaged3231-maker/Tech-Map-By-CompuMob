@@ -1,7 +1,7 @@
 ﻿# D-26 Security Audit Events — Engineering Specification
 
 **Date:** 2026-12-21 (P6 alignment applied 2026-12-21)
-**Status:** PENDING PRODUCT OWNER REVIEW (engineering specification). P5/P6 Product Owner-approved corrections applied to this document; remaining open items are listed below.
+**Status:** P6 ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`). Accepted as a constrained Foundation/Phase 1 security baseline. Remaining open/conditional items remain OPEN and are not approved by implication.
 **PO-approved principles (2026-12-21):** see `PRODUCT_OWNER_DECISION_REGISTER.md` (D-26). This spec does **not** add PO approvals. Numeric values/retention windows/thresholds are **OPEN** unless explicitly approved by PO.
 
 ## 1. Purpose and boundaries
@@ -220,4 +220,4 @@ This section distinguishes application-level append-only controls from privilege
 
 ## 14. Review gate
 
-D-26 principles are PO-approved (2026-12-21). P5/P6 approved corrections are applied in this spec. This engineering specification remains **PENDING PO REVIEW** for remaining open items and must not be treated as fully approved.
+D-26 principles are PO-approved (2026-12-21). P5 is resolved (BOTH raw identifier + salted hash with safeguards). P6 disposition is **ACCEPTED WITH REQUIRED CORRECTIONS**; corrections were applied in `93af939`. This specification is accepted as a **constrained Foundation/Phase 1 security baseline**. Remaining open/conditional items (Section 13) are not approved by implication and must not be treated as fully approved.

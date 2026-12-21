@@ -1,4 +1,4 @@
-# Product Owner Decision Register — Phase 0
+﻿# Product Owner Decision Register — Phase 0
 
 **Product:** TechMap by Compu Mob
 **Date:** 2026-12-21
@@ -25,7 +25,18 @@
 | D-15b | Billing/subscriptions/quotas | DEFERRED | 2026-12-21 | Billing/subscriptions/quotas remain deferred. | No commercial billing model approved. |
 | D-22 | API boundary | ACKNOWLEDGED | 2026-12-21 | Product Owner acknowledges that MVP makes no public API promise to customers. Internal transport and implementation details are engineering-owned. Preserve clear internal contracts and server-side validation. Future public API requires a separate decision. | Acknowledgement only; no public API approved. Internal implementation remains engineering-owned within constraints. |
 | D-24 | Requirement IDs | APPROVED | 2026-12-21 | Adopt `PRD-<AREA>-<NNN>`. IDs remain stable when titles or document locations change. Maintain legacy-to-canonical mapping. | APPROVED. F-01 mapping application is a separate unresolved documentation issue; source baseline docs unchanged. |
-| D-26 | Security audit events (principles) | Principles APPROVED; engineering specification PENDING PRODUCT OWNER REVIEW | 2026-12-21 | Principles approved: each failed login attempt is a separate event, with windowed aggregation for attack detection; never log passwords/tokens/secrets; mandatory event catalog approved (login success/failure, logout, MFA enrollment/challenge/failure, password reset/recovery, session revocation, membership invitation/change/revocation, role assignment/change, ownership transfer, tenant suspend/reactivate/deactivate, Platform Operator support access); Platform Operators have no automatic standing access to tenant data; ordinary support access requires explicit Tenant Owner or Tenant Admin approval, purpose, scope, time limit, and audit logging; emergency access is separate path only for critical security incidents with documented justification, customer notification, and mandatory post-incident review; audit events are append-only and cannot be modified/deleted by tenant roles; exact retention periods and legal archival/purge processes remain open until specified before Production; Tenant Owner and Tenant Admin must be notified of ordinary/emergency support access, ownership transfers, sensitive role/permission changes, and tenant lifecycle changes; notifications do not replace audit events. | Engineering spec drafted in `D26_SECURITY_AUDIT_ENGINEERING_SPEC.md`; spec must be reviewed separately. D-26 is not fully approved. Unspecified numeric values remain OPEN. |
+| D-26 | Security audit events (principles + P6 disposition) | Principles APPROVED; P6 = ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`) — accepted as constrained Foundation/Phase 1 security baseline | 2026-12-21 | Principles approved as before. P5 resolved: unauthenticated identifier mode = BOTH raw identifier and salted hash with safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production). P6 disposition: engineering spec accepted with required corrections; corrections applied in `93af939`. Not blanket approval of every optional feature or unresolved Production value. | Open/conditional: failed-login aggregation numeric thresholds/windows and automatic lockout values; retention durations/legal hold/archive/purge schedules; raw-identifier retention/deletion policy before Production; encryption/key-management engineering specifics; notification channels/retry counts/SLAs/escalation windows; Emergency Access eligibility/approvers/duration/enablement (may remain disabled); audit export dataset boundaries/formats/confirmation/delivery workflow before enabling (permissions already approved); any future IP/UA collection (default NOT COLLECTED); hash chaining/signature option; support-access action-level granularity details before enabling. |
+
+## P1-P6 canonical synchronization (2026-12-21)
+
+| ID | Decision | Status | Notes |
+|---|---|---|---|
+| P1 | Tech Stack | PROVISIONALLY APPROVED (Pilot) | Recommended Pilot stack provisionally approved (Next.js + TypeScript + modular monolith + Supabase Postgres/Auth/Storage + PostgreSQL RLS + PWA/IndexedDB durable outbox + Vercel/Supabase for Pilot + Vitest/Playwright/GitHub Actions) as recommended in `TECH_STACK_RECOMMENDATION.md`. Not final Production hosting approval. Mandatory MFA for Tenant Owner/Admin still requires configuration and test evidence (provider capability is not proof). |
+| P2 | Tenant Admin role assignment | RESOLVED | Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only. Cannot assign/revoke Tenant Admin or Tenant Owner and cannot self-promote. Tenant Owner controls Tenant Admin assignments. |
+| P3 | IT Manager membership management | RESOLVED | IT Manager cannot invite/revoke memberships or assign/change roles. |
+| P4 | Sole Owner Recovery | RESOLVED (controlled process) | Approved controlled Platform Operator recovery process: (1) formal request from an organization representative; (2) verify organization identity and requester authority; (3) documented internal review/approval; (4) assign replacement Tenant Owner; (5) full audit trail and notifications to relevant parties. No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature. |
+| P5 | D26-A1 unauthenticated identifier | RESOLVED | BOTH raw identifier and salted hash, with approved safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention and deletion policy before Production). |
+| P6 | D-26 engineering specification disposition | ACCEPTED WITH REQUIRED CORRECTIONS | Corrections applied in `93af939`. Accepted as constrained Foundation/Phase 1 security baseline. Not blanket approval of every optional feature or unresolved Production value. D26-A3/D26-A4 remain conditional (use existing canonical IDs; do not rename). |
 
 ## D-03 approved permission detail (recorded as approved)
 
@@ -66,6 +77,11 @@
 - Mandatory MFA cannot be bypassed.
 - Platform Operator is separate from tenant roles. Exceptional support access must be limited, authorized, and audited.
 
+### D-03 resolved clarifications (P2/P3/P4, 2026-12-21)
+- **P2 RESOLVED:** Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only. Tenant Admin cannot assign/revoke Tenant Admin or Tenant Owner and cannot self-promote. Tenant Owner controls Tenant Admin assignments.
+- **P3 RESOLVED:** IT Manager cannot invite/revoke memberships or assign/change roles.
+- **P4 RESOLVED (Sole Owner Recovery):** approved controlled Platform Operator recovery process: (1) formal request from an organization representative; (2) verify organization identity and requester authority; (3) documented internal review/approval; (4) assign replacement Tenant Owner; (5) full audit trail and notifications to relevant parties. No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature.
+
 ### D-03 open permission clarifications (not inferred)
 - Exact "permitted" security/administrative audit-log subset for Tenant Admin (beyond "permitted security/administrative audit logs").
 - Exact "allowed offline/sharing settings" scope.
@@ -73,9 +89,8 @@
 - Exact "ordinary operational records" boundary for Viewer (entity list).
 - Whether Auditor has access to all tenant business records or audit-focused records plus supporting evidence.
 - Exact export formats and "full-tenant export" dataset definition (content scope) — D-13 remains OPEN.
-- Whether IT Manager can manage memberships or only operational records (membership management not explicitly granted; treated as OPEN/not granted).
-- Exact ownership-transfer eligibility rules and confirmation mechanism.
-- Break-glass/sole-owner recovery process.
+- Exact normal ownership-transfer eligibility rules and confirmation mechanism (ownership transfer permission remains approved; mechanics unresolved).
+- Sole Owner Recovery engineering workflow details before enabling (request channel, evidence checklist, approver roles, SLA, notification templates, audit event payloads).
 
 ## Non-approved / still-open decisions
 

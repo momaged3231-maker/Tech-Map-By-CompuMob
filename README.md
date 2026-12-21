@@ -1,0 +1,40 @@
+# TechMap by Compu Mob
+
+Multi-app monorepo (approved 2026-12-22 — see ADR-P0-009):
+`apps/web` (Next.js + TypeScript), `apps/api` (independent NestJS + TypeScript
+REST API, modular monolith, Strict Clean Architecture), shared `packages/*`,
+Supabase PostgreSQL/Auth/Storage infrastructure under `infrastructure/supabase/`.
+
+## Run (local development)
+
+Prerequisites: Node.js >= 20, npm. No secrets required for Batch 1 health foundation.
+
+```bash
+npm install
+npm run build:api
+npm run test:api:e2e   # optional proof before serving
+
+# Terminal 1 — API (standalone):
+npm run dev:api        # http://localhost:3001/api/v1/health · docs: /api/docs
+
+# Terminal 2 — Web:
+npm run dev:web        # http://localhost:3000 (set API_BASE_URL if API port differs)
+```
+
+## Verify
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:api:e2e
+npm run build
+npm run test:integration:web-api
+```
+
+## Boundaries
+
+- Web never accesses PostgreSQL directly and holds no service-role key.
+- API owns authorization/tenant context/audit (future modules); Batch 1 has **no business modules, no auth, no DB schema** — health endpoint only. Do not present Batch 1 as production-ready auth/RLS.
+- Worker/Collector/offline sync are deferred (see architecture proposal gates).
+- Copy `.env.example` to local env files; never commit secrets.

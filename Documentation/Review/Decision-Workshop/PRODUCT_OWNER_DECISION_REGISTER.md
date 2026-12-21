@@ -38,6 +38,12 @@
 | P5 | D26-A1 unauthenticated identifier | RESOLVED | BOTH raw identifier and salted hash, with approved safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention and deletion policy before Production). |
 | P6 | D-26 engineering specification disposition | ACCEPTED WITH REQUIRED CORRECTIONS | Corrections applied in `93af939`. Accepted as constrained Foundation/Phase 1 security baseline. Not blanket approval of every optional feature or unresolved Production value. D26-A3/D26-A4 remain conditional (use existing canonical IDs; do not rename). |
 
+## Multi-App Architecture Approval (2026-12-22)
+
+| ID | Decision | Status | Notes |
+|---|---|---|---|
+| ARCH-2026-12-22 | Multi-App Architecture | **APPROVED (Product Owner, 2026-12-22)** | Multi-app monorepo; independent NestJS API (Strict Clean Architecture, REST+OpenAPI internal contract); Next.js web consumes API only (no direct DB, no service-role in web); shared PostgreSQL/Supabase + RLS; API owns business authorization/tenant context/audit/storage authorization. Explicitly approves deviation from P1 Next.js-integrated backend. Supporting record: Documentation/Review/Phase-1-Foundation/MULTI_APP_ARCHITECTURE_DECISION_PROPOSAL.md. Gates: (1) Supabase Auth + BFF session lifecycle proof; (2) PostgreSQL role/RLS isolation + bypass-resistance proof; (3) Worker deferred until real approved use case. Deferred: Worker executable, Collector, offline/PWA sync, Work Orders, Monitoring/Discovery, public API, production deployment/final hosting. Supabase Auth remains subject to implementation-time confirmation; Vercel/Supabase remains provisional Pilot direction. |
+
 ## D-03 approved permission detail (recorded as approved)
 
 ### Role boundaries

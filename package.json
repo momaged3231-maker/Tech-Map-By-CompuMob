@@ -1,0 +1,33 @@
+{
+  "name": "techmap",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "npm@11.16.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "build:packages": "npm run build -w @techmap/contracts -w @techmap/config",
+    "build:api": "npm run build -w @techmap/api",
+    "build:web": "npm run build -w @techmap/web",
+    "dev:api": "npm run start:dev -w @techmap/api",
+    "dev:web": "npm run dev -w @techmap/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:api:e2e": "npm run test:e2e -w @techmap/api",
+    "test:integration:web-api": "node tests/integration/web-api.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "eslint": "^9.39.0",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.39.0"
+  }
+}

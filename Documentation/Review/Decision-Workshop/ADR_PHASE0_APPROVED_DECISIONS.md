@@ -1,4 +1,4 @@
-﻿# ADR — Phase 0 Approved Decisions (Consolidation)
+# ADR — Phase 0 Approved Decisions (Consolidation)
 
 **Status:** Accepted (for the specific decisions listed below only)
 **Date:** 2026-12-21

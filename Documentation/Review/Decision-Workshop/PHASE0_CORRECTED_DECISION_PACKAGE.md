@@ -1,4 +1,4 @@
-﻿# Phase 0 Corrected Decision Package
+# Phase 0 Corrected Decision Package
 
 **Date:** 2026-12-21 (consistency fix 2026-12-21)
 **Role:** Product Architect / Lead Engineer

@@ -1,4 +1,4 @@
-﻿# Decision Workshop Overview
+# Decision Workshop Overview
 
 **Product:** TechMap by Compu Mob
 **Purpose:** Prioritized, actionable decision plan to close Phase 0 and begin Phase 1 (Foundation) without unnecessarily blocking later phases.

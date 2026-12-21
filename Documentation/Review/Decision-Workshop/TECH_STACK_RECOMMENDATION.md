@@ -1,4 +1,4 @@
-﻿# Tech Stack Recommendation
+# Tech Stack Recommendation
 
 **Date:** 2026-12-21 (P1 synchronization 2026-12-21)
 **Status:** P1 — **PROVISIONALLY APPROVED (Pilot stack recommendation)** by Product Owner. Not final Production hosting approval. No scaffolding/install performed.

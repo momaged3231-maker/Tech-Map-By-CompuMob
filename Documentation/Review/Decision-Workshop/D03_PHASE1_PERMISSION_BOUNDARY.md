@@ -1,4 +1,4 @@
-﻿# D-03 Phase 1 Permission Boundary
+# D-03 Phase 1 Permission Boundary
 
 **Date:** 2026-12-21 (P2/P3/P4 synchronization 2026-12-21)
 **Status:** Boundary clarification only. D-03 = **APPROVED for explicitly reviewed permissions only; unspecified permissions remain OPEN**. No permissions inferred.

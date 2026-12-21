@@ -1,4 +1,4 @@
-﻿# Phase 0 Final Closure Matrix (Corrected)
+# Phase 0 Final Closure Matrix (Corrected)
 
 **Date:** 2026-12-21 (consistency fix)
 **Status:** Reconciliation artifact (documentation only). No PO decisions invented.

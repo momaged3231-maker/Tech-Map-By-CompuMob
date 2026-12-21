@@ -1,4 +1,4 @@
-﻿# D-26 Product Owner Decision Brief
+# D-26 Product Owner Decision Brief
 
 **Date:** 2026-12-21 (P6 alignment 2026-12-21)
 **Status:** Decision brief only. D-26 principles APPROVED; P6 **ACCEPTED WITH REQUIRED CORRECTIONS** (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. Remaining open/conditional items remain OPEN.

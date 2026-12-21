@@ -1,4 +1,4 @@
-﻿# D-26 Pilot-Minimum Decision Package (Corrected)
+# D-26 Pilot-Minimum Decision Package (Corrected)
 
 **Date:** 2026-12-21 (corrected; P6 alignment 2026-12-21)
 **Status:** Decision-preparation only. D-26 principles APPROVED; P6 **ACCEPTED WITH REQUIRED CORRECTIONS** (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline. No new security policy approved. Remaining open/conditional items remain OPEN.

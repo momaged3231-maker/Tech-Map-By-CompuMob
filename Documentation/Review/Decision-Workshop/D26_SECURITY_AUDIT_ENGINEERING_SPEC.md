@@ -1,4 +1,4 @@
-﻿# D-26 Security Audit Events — Engineering Specification
+# D-26 Security Audit Events — Engineering Specification
 
 **Date:** 2026-12-21 (P6 alignment applied 2026-12-21)
 **Status:** P6 ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`). Accepted as a constrained Foundation/Phase 1 security baseline. Remaining open/conditional items remain OPEN and are not approved by implication.

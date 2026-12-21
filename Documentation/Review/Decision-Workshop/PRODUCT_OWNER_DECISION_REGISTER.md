@@ -1,4 +1,4 @@
-﻿# Product Owner Decision Register — Phase 0
+# Product Owner Decision Register — Phase 0
 
 **Product:** TechMap by Compu Mob
 **Date:** 2026-12-21

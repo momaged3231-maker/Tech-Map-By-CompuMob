@@ -1,4 +1,4 @@
-﻿# Phase 0 Final Decision Preparation Report (Corrected)
+# Phase 0 Final Decision Preparation Report (Corrected)
 
 **Date:** 2026-12-21 (consistency fix)
 **Role:** Product Architect / Lead Engineer
@@ -22,21 +22,20 @@
 
 ## 2. Repository identity conclusion
 
-**Monorepo direction — RESOLVED (PO decision).** Existing private `Tech-Map-By-CompuMob` repo is the single Monorepo for Documentation + application. Separate app repo NOT REQUIRED. No application scaffold exists yet because stack and directory structure have not been approved.
+**Monorepo direction — RESOLVED (PO decision).** Existing private `Tech-Map-By-CompuMob` repo is the single Monorepo for Documentation + application. Separate app repo NOT REQUIRED. No application scaffold exists yet because directory structure is not approved (P1 provisionally approved the Pilot stack; not final Production hosting approval).
 
 ## 3. Stack recommendation summary
 
-**TECHNICAL RECOMMENDATION — NOT APPROVED.** Next.js + TS + Supabase (Postgres/Auth/Storage) + RLS + PWA/IndexedDB outbox recommended; managed PG + Auth0 + S3 alternative. Provider capability is not proof that intended configuration satisfies security requirements. Stack/provider/deployment remain PENDING APPROVAL.
+**P1 — PROVISIONALLY APPROVED (Pilot stack).** Recommended Pilot stack: Next.js + TS + Supabase (Postgres/Auth/Storage) + RLS + PWA/IndexedDB outbox; alternative: managed PG + Auth0 + S3-compatible storage. Not final Production hosting approval. Mandatory MFA for Tenant Owner/Admin still requires configuration and test evidence (provider capability is not proof). Directory structure, CI/dev/test environments, and production hosting decisions remain pending.
 
 ## 4. D-26 decisions requiring my attention (corrected)
 
-**Resolved (do not reopen):** D26-R1 ordinary support access approver = Tenant Owner OR Tenant Admin. D26-R2 audit export permissions approved (Auditor audit-evidence within permitted scope; Tenant Owner full-tenant export under policy) — implementation may be deferred.
+**Resolved (do not reopen):** D26-R1 ordinary support access approver = Tenant Owner OR Tenant Admin. D26-R2 audit export permissions approved (Auditor audit-evidence within permitted scope; Tenant Owner full-tenant export under policy) — implementation may be deferred. **P5 (D26-A1) RESOLVED:** unauthenticated identifier mode = BOTH raw identifier + salted hash with safeguards (encrypt raw at rest; restrict raw access to authorized security personnel; never expose raw in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production). **P6 RESOLVED:** D-26 spec disposition ACCEPTED WITH REQUIRED CORRECTIONS (corrections applied in `93af939`) as constrained Foundation/Phase 1 security baseline.
 
-**PO policy decisions (A):**
-- **D26-A1 (P5, RESOLVED)** Unauthenticated identifier mode = **BOTH raw identifier and salted hash** with safeguards (encrypt raw at rest; restrict to authorized security personnel; never expose in ordinary Audit Log UI; never log passwords/tokens/secrets/OTPs/recovery codes/cookies/authorization headers; define retention/deletion policy before Production).
-- **D26-A2** IP/User-Agent storage mode (raw / masked-truncated / hashed / do not store) — **NOT a Phase 1 blocker**. Engineering default: **NOT COLLECTED**. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved.
-- **D26-A3** Emergency access allow/defer + eligibility/approver — only if feature enabled; else explicitly defer feature.
-- **D26-A4** Audit export implementation package (dataset boundaries/formats/confirmation/delivery workflow) — only if export feature enabled; permissions already approved.
+**Conditional / non-blocking (not Class A):**
+- **D26-A2** IP/User-Agent storage mode — **NOT a Phase 1 blocker**. Engineering default: **NOT COLLECTED**. Explicit PO approval required only before implementing/enabling any collection (B/C default/deferred).
+- **D26-A3** Emergency access allow/defer + eligibility/approver — conditional only if feature enabled (A-cond); explicitly deferring/disabling does not block Phase 1.
+- **D26-A4** Audit export implementation package (dataset boundaries/formats/confirmation/delivery workflow) — conditional only if export feature enabled (A-cond); permissions already approved; deferring/disabling does not block Phase 1.
 
 **Engineering-owned (B):** no tenant guessing (null when unresolved), no auto-lockout until PO sets numeric values, support-access workflow controls (Owner OR Tenant Admin approval, purpose/scope/time limit/audit logging/mandatory expiry/no standing access), minimum audit granularity, redaction/append-only/notification mechanics.
 
@@ -44,15 +43,25 @@
 
 ## 5. D-03 authorization blockers (reduced)
 
-1. Tenant Admin permitted-role assignment scope.
-2. IT Manager membership-management permission (yes/no).
-3. Sole-owner recovery: minimum controlled recovery rule or explicit deferral.
+**No remaining D-03 PO blockers for Phase 1 (P2/P3/P4 resolved).**
+- **P2 RESOLVED:** Tenant Admin may assign/revoke IT Manager, Engineer, Technician, Viewer, and Auditor only; cannot assign/revoke Tenant Admin or Tenant Owner; cannot self-promote; Tenant Owner controls Tenant Admin assignments.
+- **P3 RESOLVED:** IT Manager cannot invite/revoke memberships or assign/change roles.
+- **P4 RESOLVED (controlled process):** Sole Owner Recovery approved as controlled Platform Operator process (formal request; identity/authority verification; documented internal review/approval; replacement Tenant Owner assignment; full audit trail and notifications). No automatic ownership change merely because support was contacted. Engineering workflow details must be defined before enabling the feature (feature may remain disabled).
 
 **Not a Phase 1 blocker (approved/deferred):** Ownership transfer — Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved**. Unresolved: eligibility rules, transfer mechanics, sole-owner recovery interaction. Feature may be explicitly deferred if mechanics are not ready.
 
 ## 6. Final Phase 0 closure matrix
 
-See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 8 A; 13 B; 2 B/C (deferred feature defaults, not Phase 1 blockers); 10 C; 3 D; 1 E.
+See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected, P1–P6 synchronized). Verified totals:
+- Resolved: 17
+- A: 0
+- A-cond: 2
+- B/C: 2
+- B: 13
+- C: 10
+- D: 3
+- E: 1
+- Total: 48
 
 ## 7. Verdict
 

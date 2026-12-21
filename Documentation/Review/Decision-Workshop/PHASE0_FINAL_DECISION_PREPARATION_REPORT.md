@@ -33,8 +33,8 @@
 **Resolved (do not reopen):** D26-R1 ordinary support access approver = Tenant Owner OR Tenant Admin. D26-R2 audit export permissions approved (Auditor audit-evidence within permitted scope; Tenant Owner full-tenant export under policy) — implementation may be deferred.
 
 **PO policy decisions (A):**
-- **D26-A1** Unauthenticated identifier mode (raw / salted hashed-only / both).
-- **D26-A2** IP/User-Agent storage mode (raw / masked-truncated / hashed / do not store) — default no-store until decided.
+- **D26-A1** Unauthenticated identifier mode (raw / salted hashed-only / both) — **required before Phase 1**.
+- **D26-A2** IP/User-Agent storage mode (raw / masked-truncated / hashed / do not store) — **NOT a Phase 1 blocker**. Engineering default: **NOT COLLECTED**. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved.
 - **D26-A3** Emergency access allow/defer + eligibility/approver — only if feature enabled; else explicitly defer feature.
 - **D26-A4** Audit export implementation package (dataset boundaries/formats/confirmation/delivery workflow) — only if export feature enabled; permissions already approved.
 
@@ -46,12 +46,13 @@
 
 1. Tenant Admin permitted-role assignment scope.
 2. IT Manager membership-management permission (yes/no).
-3. Ownership transfer: minimum rule or explicit deferral.
-4. Sole-owner recovery: minimum controlled recovery rule or explicit deferral.
+3. Sole-owner recovery: minimum controlled recovery rule or explicit deferral.
+
+**Not a Phase 1 blocker (approved/deferred):** Ownership transfer — Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved**. Unresolved: eligibility rules, transfer mechanics, sole-owner recovery interaction. Feature may be explicitly deferred if mechanics are not ready.
 
 ## 6. Final Phase 0 closure matrix
 
-See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 9 A; 13 B; 10 C; 3 D; 1 E.
+See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 8 A; 13 B; 2 B/C (deferred feature defaults, not Phase 1 blockers); 10 C; 3 D; 1 E.
 
 ## 7. Verdict
 
@@ -62,13 +63,11 @@ See `PHASE0_FINAL_CLOSURE_MATRIX.md` (corrected). 11 resolved; 9 A; 13 B; 10 C; 
 1. **Stack/provider confirmation** (D-02 condition): approve recommended stack or alternative; confirm mandatory MFA for Tenant Owner/Admin in Pilot with config+test evidence.
 2. **D-03 Tenant Admin permitted-role assignment scope.**
 3. **D-03 IT Manager membership-management permission (yes/no).**
-4. **D-03 Ownership transfer:** minimum rule or explicit deferral.
-5. **D-03 Sole-owner recovery:** minimum controlled recovery rule or explicit deferral.
-6. **D26-A1** Unauthenticated identifier mode.
-7. **D26-A2** IP/User-Agent storage mode (or explicit "do not store").
-8. **D-26 spec review disposition** (accept with decisions / request changes).
-9. **Only if enabling features:** D26-A3 emergency access (or defer), D26-A4 export implementation package (or defer). Support-access approver already RESOLVED.
+4. **D-03 Sole-owner recovery:** minimum controlled recovery rule or explicit deferral.
+5. **D26-A1** Unauthenticated identifier mode.
+6. **D-26 spec review disposition** (accept with decisions / request changes).
+7. **Only if enabling features:** D26-A3 emergency access (or defer), D26-A4 export implementation package (or defer). Support-access approver already RESOLVED.
 
-Repo strategy is RESOLVED (Monorepo) — not a decision request.
+**Not required before Phase 1:** D26-A2 (IP/User-Agent NOT COLLECTED by default; PO approval required only before enabling collection). Ownership transfer feature mechanics (permission approved; may defer). Repo strategy RESOLVED (Monorepo).
 
 **Stop. No implementation or deployment performed.**

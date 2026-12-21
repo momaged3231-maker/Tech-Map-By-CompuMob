@@ -125,7 +125,7 @@ The following are **not explicitly approved** and must not be inferred:
 
 | Boundary | Approved | Unresolved (OPEN) | Default |
 |---|---|---|---|
-| Ownership transfer | Tenant Owner may transfer ownership to another eligible user through explicit confirmation and immutable audit recording. | Eligible user criteria; confirmation UX/mechanism; whether Admin-only transferee; cooling-off; rollback. | Do not implement transfer flow until defined. |
+| Ownership transfer | Tenant Owner may transfer ownership to another eligible user through explicit confirmation and immutable audit recording. **(Approved permission.)** | Eligibility rules, transfer mechanics, sole-owner recovery interaction. | May be explicitly deferred; do not implement transfer flow until mechanics approved. Deferral does not block Foundation. |
 | Sole-owner recovery | Not approved. | Who can recover if Owner is unavailable; evidence required; Platform Operator role; audit/notification. | No self-service recovery; escalate to PO-defined controlled process. |
 | Tenant Admin promotion to Owner | Explicitly denied for self-promotion. | Whether Owner can appoint Admin as new Owner via transfer only. | Transfer-only path if approved; no self-promotion. |
 | Platform Operator tenant data access | No automatic standing access; exceptional support access limited/authorized/audited. | Approval workflow, scope, duration, break-glass details (D-26). | Deny by default. |
@@ -136,10 +136,11 @@ Only these D-03 blockers require PO decision before Phase 1 authz implementation
 
 1. **Tenant Admin permitted-role assignment scope** — which roles can Tenant Admin assign/revoke? (needed to implement membership/role management safely).
 2. **IT Manager membership-management permission (yes/no)** — not explicitly granted; must be denied unless PO approves.
-3. **Ownership transfer: minimum rule or explicit deferral** — approved as capability concept, mechanism unresolved; either define minimum eligible transferee + confirmation or explicitly defer feature.
-4. **Sole-owner recovery: minimum controlled recovery rule or explicit deferral** — needed to prevent tenant lockout/unsafe recovery.
+3. **Sole-owner recovery: minimum controlled recovery rule or explicit deferral** — needed to prevent tenant lockout/unsafe recovery.
 
-**Not D-03 Phase 1 blockers (default deny / defer):** Viewer export, Auditor broad business-record scope, full-tenant export dataset details, archive entity matrix details, IT Manager export beyond full-tenant denial, support-access feature details (D-26 policy; feature can remain disabled until decided), emergency-access details.
+**Ownership transfer (approved permission, not a Phase 1 blocker):** Tenant Owner permission to transfer ownership to an eligible user, with explicit confirmation and immutable audit logging, is **already approved** (do not reopen). Unresolved: eligibility rules, transfer mechanics, and sole-owner recovery interaction. The feature may be explicitly deferred if mechanics are not ready; deferral does not block Foundation implementation.
+
+**Not D-03 Phase 1 blockers (default deny / defer):** Ownership transfer feature implementation (permission approved), Viewer export, Auditor broad business-record scope, full-tenant export dataset details, archive entity matrix details, IT Manager export beyond full-tenant denial, support-access feature details (D-26 policy; feature can remain disabled until decided), emergency-access details.
 
 ## 7. Safe Phase 1 implementation rule
 

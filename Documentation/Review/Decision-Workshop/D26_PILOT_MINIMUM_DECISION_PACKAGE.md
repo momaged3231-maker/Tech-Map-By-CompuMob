@@ -35,7 +35,7 @@
 | ID | Exact PO question | Recommended default (NOT approved) | Security/privacy trade-off | If unresolved |
 |---|---|---|---|---|
 | D26-A1 | Unauthenticated actor attribution: store raw identifier, salted hashed fingerprint only, or both? | **Salted hashed fingerprint only**; no raw identifier in audit metadata. | Hashed-only reduces PII exposure; raw aids manual support correlation. Both increases exposure. | Blocks auth-audit schema decision; risk of over-collection. |
-| D26-A2 | IP/User-Agent storage mode: raw, masked/truncated, hashed, or do not store? | **Do not store in Phase 1; masked/truncated only if later approved.** | More detail aids forensics/abuse detection; more data increases privacy/compliance risk. | Blocks collection policy; default must be no-store until decided. |
+| D26-A2 | IP/User-Agent storage mode: raw, masked/truncated, hashed, or do not store? (only before implementing/enabling collection) | **Engineering default: NOT COLLECTED.** Explicit PO approval required before implementing/enabling any collection. | More detail aids forensics/abuse detection; more data increases privacy/compliance risk. | If collection is enabled without PO decision, privacy risk. If not collected (default), no Phase 1 block. |
 | D26-A3 | Emergency access (if feature enabled): allow in Pilot or defer? If allowed, who is eligible and who approves? | **Defer emergency-access feature for Pilot** unless explicitly needed; if enabled, designated Compu Mob security/ops role only, approved by designated Compu Mob security lead/owner, mandatory post-incident review. | Enables incident response; weak controls create isolation bypass risk. | Feature remains disabled/deferred. |
 | D26-A4 | Audit export implementation package (only if export feature enabled): exact dataset boundaries, formats, confirmation, delivery workflow. What is approved for Pilot? | **Defer export feature until package approved.** If enabled: Auditor = audit-evidence dataset only (CSV); Tenant Owner = full-tenant export under explicit confirmation + audited delivery workflow; no other roles. | Limited scope reduces leakage; broader export increases handling risk. | Export feature remains disabled; no exposure of undefined export paths. |
 
@@ -68,7 +68,9 @@ These must comply with approved D-26 principles and must not invent business pol
 
 ## 7. Minimum PO decisions to unblock D-26 for Phase 1
 
-**Required before Phase 1 security implementation starts:** D26-A1 and D26-A2.
+**Required before Phase 1 security implementation starts:** D26-A1.
+
+**Not a Phase 1 blocker (engineering default applies):** D26-A2 — IP/User-Agent **NOT COLLECTED** by default. Explicit PO approval required only before implementing/enabling collection. Open policy decision preserved for any future collection.
 
 **Only if feature enabled (otherwise explicitly defer feature):** D26-A3 (emergency access), D26-A4 (export implementation package).
 

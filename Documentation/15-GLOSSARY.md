@@ -1,0 +1,25 @@
+# Glossary
+
+- **Tenant:** isolated organization workspace in the SaaS platform.
+- **Membership:** a user's authorized relationship with a tenant.
+- **Customer:** an organization managed by a tenant.
+- **Project:** a scoped body of infrastructure work for one customer.
+- **Site:** a physical customer location.
+- **Location:** a hierarchical place within a site, such as building, floor, room, rack, or area.
+- **Asset:** canonical record representing a managed device or infrastructure item.
+- **Interface:** a physical or logical port/interface belonging to an asset.
+- **IP assignment:** IPv4/IPv6 address associated with an interface or defined endpoint.
+- **VLAN:** documented Layer-2 segmentation identifier/context.
+- **Connection:** physical or logical relationship between infrastructure endpoints.
+- **Drawing:** uploaded source plan or site drawing.
+- **Diagram element:** visual representation linked to a canonical record or clearly marked as annotation.
+- **Documented:** information entered or confirmed by an authorized person.
+- **Observed:** information collected from an actual observation/integration, with source and time.
+- **Simulated:** computed hypothetical result, not actual infrastructure state.
+- **Candidate:** future discovery result awaiting human review.
+- **Collector:** future Windows Service responsible for authorized discovery collection.
+- **Outbox:** durable local queue of offline operations awaiting server acknowledgement.
+- **Idempotency:** repeated submission of the same operation has no duplicate effect.
+- **RLS:** PostgreSQL Row-Level Security.
+- **ADR:** Architecture Decision Record.
+- **Gate:** explicit evidence-based condition required before advancing a phase or releasing.

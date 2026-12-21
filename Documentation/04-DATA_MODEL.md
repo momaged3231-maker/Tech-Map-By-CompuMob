@@ -1,0 +1,85 @@
+# Domain Data Model
+
+This is a logical ERD specification. Physical SQL types, naming, indexes, and exact nullable rules must be finalized in migration design and reviewed before execution.
+
+## 1. Core entities
+### Identity and tenancy
+- `users`: authenticated people.
+- `tenants`: isolated customer workspaces.
+- `tenant_memberships`: user-to-tenant membership, role, status, invitation/activation metadata.
+- `roles` / `permissions` or an equivalent controlled role model.
+- `audit_events`: append-only security/business activity.
+
+### Business structure
+- `customers`: customer organizations managed within a tenant.
+- `projects`: each project belongs to exactly one customer.
+- `sites`: physical sites belonging to a customer; projects may associate to multiple sites for that same customer.
+- `project_sites`: explicit many-to-many association between projects and sites.
+- `locations`: hierarchical places within a site (building/floor/room/rack/area).
+
+### Infrastructure
+- `assets`: canonical record for each managed device/asset.
+- `asset_types` / `asset_categories`: controlled classification.
+- `asset_interfaces`: network interfaces/ports on assets.
+- `ip_addresses`: addresses assigned to interfaces or explicitly modeled endpoints; include family/version and normalized value.
+- `networks` / `network_segments`: documented logical network scopes.
+- `vlans`: VLAN identifiers and metadata within the appropriate network context.
+- `connections`: physical/logical links between validated endpoints.
+- `connection_endpoints`: endpoint representation where a connection has two or more ends.
+- `asset_relationships`: non-cable relationships when needed (depends on approved semantics).
+
+### Drawings and operations
+- `drawings`: uploaded source drawing metadata.
+- `drawing_pages`: page/sheet metadata.
+- `diagram_elements`: visual elements linked to canonical entities or explicitly marked as annotation-only.
+- `diagram_edges`: visual relationships with provenance/type.
+- `attachments`: private object metadata and parent association.
+- `work_orders`: assigned operational tasks.
+- `work_order_events`: status/history events.
+- `maintenance_records`: maintenance activity linked to assets/sites.
+- `comments` / `activity_events`: only if needed beyond audit events; avoid duplicating audit semantics.
+
+### Offline and future discovery
+- `idempotency_records` or equivalent server-side deduplication ledger.
+- `sync_batches` / `sync_operations` if server-side sync visibility is required.
+- Future only: `collector_installations`, `discovery_runs`, `discovery_observations`, `discovery_candidates`, `fingerprints`, `monitoring_sources`.
+
+## 2. Key relationships
+- Tenant 1—N customers, projects, sites, assets, drawings, work orders.
+- Customer 1—N projects and sites.
+- Project N—M sites through `project_sites`, constrained so both belong to the same customer.
+- Site 1—N locations and site-scoped assets.
+- Location 1—N child locations; hierarchy must be acyclic and tenant/site consistent.
+- Asset 1—N interfaces.
+- Interface 1—N IP assignments over time where history is required.
+- Asset/interface endpoints participate in physical/logical connections.
+- Drawing 1—N pages; pages contain elements/edges.
+- Canonical diagram elements reference domain entities; annotations may exist without a canonical entity.
+- Asset 1—N maintenance records and work-order associations.
+
+## 3. Required invariants
+1. Every tenant-owned row has a tenant ownership path enforced by database constraints/policies.
+2. Cross-tenant foreign-key references are impossible.
+3. Project customer and every associated site customer must match.
+4. A location cannot be its own ancestor or create a cycle.
+5. An asset has one canonical identity; duplicate discovery records do not create accepted duplicate assets automatically.
+6. IP addresses are not treated as proof of reachability.
+7. Connections reference valid endpoints and have an explicit physical/logical classification.
+8. Deleted/archived referenced entities retain understandable historical behavior.
+9. Audit events are append-only to application roles; correction is a compensating event, not mutation of history.
+10. Tenant ID is not trusted from client input without membership authorization.
+
+## 4. Open schema decisions
+- Whether users may belong to multiple tenants in the first release.
+- Exact role matrix and custom-role support.
+- Asset tag uniqueness scope (tenant-wide or another agreed scope), sequence allocation and deleted-tag reuse policy.
+- Whether IP address assignments require temporal history from MVP.
+- Detailed connection endpoint model for patch panels, wall outlets, switch ports, and wireless links.
+- Soft-delete/archive policy by entity.
+- Exact work-order states, assignment model, and SLA fields.
+
+## 5. Migration requirements
+- Migrations are ordered, immutable once applied, and reconciled against the target database before deployment.
+- Never edit an already-applied migration to change its historical meaning.
+- Every migration includes forward verification and a recovery/rollback strategy appropriate to the change.
+- Tenant isolation policies and constraints are tested against real PostgreSQL behavior.

@@ -38,3 +38,7 @@ npm run test:integration:web-api
 - API owns authorization/tenant context/audit (future modules); Batch 1 has **no business modules, no auth, no DB schema** — health endpoint only. Do not present Batch 1 as production-ready auth/RLS.
 - Worker/Collector/offline sync are deferred (see architecture proposal gates).
 - Copy `.env.example` to local env files; never commit secrets.
+- Dependency note: root `overrides.postcss = ^8.5.23` forces the PostCSS copy
+  used by Next.js 15.5.31 (which pins vulnerable 8.4.31) to a fixed 8.5.x.
+  Verified by production `npm audit` (0 findings) and a green `next build`.
+  Revisit when Next.js is upgraded past the major boundary that fixes this upstream.

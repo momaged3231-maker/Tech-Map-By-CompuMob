@@ -6,10 +6,10 @@ export const apiEnvSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(3001),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   // Optional Supabase config — validated for shape only when present.
-  // Service-role key, if ever configured, is server-only privileged boundary material.
+  // Batch 1 has no Supabase integration and NO service-role key. Future
+  // privileged operations require a separately designed restricted boundary.
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_ANON_KEY: z.string().min(1).optional(),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

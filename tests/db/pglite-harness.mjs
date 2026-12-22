@@ -1,7 +1,9 @@
 /**
  * Isolated in-memory PGlite test harness (synthetic data only).
  *
- * LIMITATIONS (explicit): PGlite uses a SINGLE exclusive connection. It proves
+ * LIMITATIONS (explicit): PGlite tests SIMULATE the `techmap_api` login role
+ * via SET ROLE on the single test connection; this is NOT an actual
+ * independent PostgreSQL network login. PGlite uses a SINGLE exclusive connection. It proves
  * SQL constraints, role/grant semantics, transaction-local claims, and RLS
  * policy evaluation on one connection. It does NOT prove real connection-pool
  * isolation or production multi-connection concurrency — those remain pending
@@ -26,6 +28,9 @@ export async function createTestDb() {
         CREATE ROLE techmap_api LOGIN NOBYPASSRLS;
       END IF;
     END $$;
+
+    -- Approved downgrade pattern: login role may assume authenticated ONLY.
+    GRANT authenticated TO techmap_api;
 
     CREATE TABLE synthetic_tenants (
       id TEXT PRIMARY KEY,
@@ -91,21 +96,36 @@ export async function seed(db) {
 }
 
 /**
- *Run fn inside one transaction with transaction-local verified claims and
- *SET LOCAL ROLE authenticated — mirrors the approved Pilot API access model
- *on a single connection. Rolls back on error; locals clear at tx end.
+ * Run fn inside one transaction through the simulated API login role:
+ *   SET ROLE techmap_api (session) -> BEGIN ->
+ *   set_config('request.jwt.claims', ..., true) [skipped when claims === null] ->
+ *   SET LOCAL ROLE authenticated -> assert current_user = 'authenticated' ->
+ *   fn() -> COMMIT/ROLLBACK -> RESET ROLE (guaranteed, success and error paths).
+ * Mirrors the approved Pilot API access model on PGlite's single connection.
+ * `claims === null` means: do NOT call set_config at all (truly unset GUC case).
  */
 export async function withTenantClaims(db, claims, fn) {
-  await db.exec('BEGIN');
+  await db.exec('SET ROLE techmap_api');
   try {
-    await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
-    await db.exec('SET LOCAL ROLE authenticated');
-    const result = await fn();
-    await db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    await db.exec('ROLLBACK');
-    throw err;
+    await db.exec('BEGIN');
+    try {
+      if (claims !== null && claims !== undefined) {
+        await db.query("SELECT set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+      }
+      await db.exec('SET LOCAL ROLE authenticated');
+      const who = await db.query('SELECT current_user AS u');
+      if (who.rows[0].u !== 'authenticated') {
+        throw new Error(`Expected effective role authenticated, got ${who.rows[0].u}`);
+      }
+      const result = await fn();
+      await db.exec('COMMIT');
+      return result;
+    } catch (err) {
+      await db.exec('ROLLBACK');
+      throw err;
+    }
+  } finally {
+    await db.exec('RESET ROLE');
   }
 }
 

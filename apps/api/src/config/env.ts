@@ -1,4 +1,23 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { config as loadDotenv } from 'dotenv';
 import { z } from 'zod';
+
+/**
+ * apps/api/.env. Resolved from this file's location so it works from both the
+ * compiled dist layout (dist/config -> apps/api/.env) and ts-jest (src/config),
+ * independent of the process working directory.
+ */
+export const API_ENV_FILE = resolve(__dirname, '../../.env');
+
+/**
+ * Load apps/api/.env into process.env. Existing variables win, so shell and CI
+ * values are never overwritten by a local file. Missing file is not an error.
+ */
+export function loadEnvFile(file: string = API_ENV_FILE): void {
+  if (!existsSync(file)) return;
+  loadDotenv({ path: file, override: false });
+}
 
 /** Server-only environment validation for the API. Never commit secrets. */
 export const apiEnvSchema = z.object({

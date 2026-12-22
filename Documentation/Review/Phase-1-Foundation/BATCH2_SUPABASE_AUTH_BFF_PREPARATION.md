@@ -33,7 +33,7 @@ Supabase Auth (SUPABASE_URL + publishable key as apiKey)
 
 **Token custody invariants:**
 - **Access token:** exists only in browser JS memory (module state) after BFF returns it in the JSON body of the login/refresh/MFA response over same-origin HTTPS. Never persisted anywhere in the browser. Lost on reload → re-minted by BFF (§3).
-- **Refresh token:** exists only as an HttpOnly cookie value. Browser JS cannot read it (XSS cannot exfiltrate it). It is read exclusively by BFF route handlers, forwarded server-to-server to Supabase Auth, and **rotated** on every use (§3). Cookie attributes: `HttpOnly; Secure; SameSite=Lax; Path=/auth; Max-Age=<derived from provider refresh expiry at runtime — no invented numeric policy>`.
+- **Refresh token:** exists only as an HttpOnly cookie value. Browser JS cannot read it (XSS cannot exfiltrate it). It is read exclusively by BFF route handlers, forwarded server-to-server to Supabase Auth, and **rotated** on every use (§3). Cookie attributes: `HttpOnly; Secure; SameSite=Lax; Path=/auth` with **no asserted provider-derived Max-Age** (see §3 lifetime correction — Supabase does not expose a directly usable refresh-token expiry for this purpose; cookie lifetime is an unresolved session-policy decision, not invented here).
 - **Publishable key** (`sb_publishable_…`, current naming): public-by-design API key used by the BFF server as `apikey` when calling Supabase Auth. It is **not** a secret and grants nothing without valid user credentials/tokens. Browser needs **no** Supabase key at all in this design (all Auth calls go through BFF), so no `NEXT_PUBLIC_*` Supabase variables are required.
 - Passwords/TOTP codes (during login/MFA) transit the BFF server-to-server to Supabase Auth: never logged, never stored, TLS-only, held in memory for the single request.
 
@@ -50,18 +50,38 @@ Supabase Auth (SUPABASE_URL + publishable key as apiKey)
 
 ## 3. Refresh rotation, reload, and concurrent-refresh handling
 
-- **Reload:** memory access token is gone. App boot calls `POST /auth/token` (single-flight, §below); BFF reads refresh cookie → Supabase `refreshSession` → **rotation:** provider issues new access + new refresh token and invalidates the presented refresh token. BFF writes the rotated refresh token to the HttpOnly cookie and returns only the access token. Session therefore survives reload without any persistent JS-readable storage.
-- **Proactive renewal:** browser schedules `POST /auth/token` shortly before the access token’s `exp` (client reads `exp` from the JWT it holds in memory — scheduling only, API still verifies). On API `401` (expired/invalid), browser attempts **one** refresh-and-retry, then forces re-login.
-- **Concurrency (single-flight, two layers):**
-  1. *Browser:* a single in-flight refresh promise memoises concurrent `401`s / timers into **one** `/auth/token` call.
-  2. *BFF:* refresh is never performed in middleware per-request; only the token endpoint (and login/MFA/logout) touches the refresh token, minimising parallel presentations of the same pre-rotation token across serverless instances.
-- **Rotation-race residual risk (documented, tested in §9):** if two browser tabs/processes race refresh despite single-flight, the loser may present an already-rotated token. Supabase may reject it and (in reuse-detection configurations) revoke the token family. Mitigation in design: on refresh failure with a just-rotated cookie available in the browser jar, BFF/browser retries **once**; persistent failure → clean re-login (cookie cleared). Family-wide forced logout on reuse is acceptable fail-closed behaviour for privileged roles and must be covered by a provider test before claiming the lifecycle proven.
-- No invented lifetimes: access/refresh TTLs and rotation cadence are provider-issued values (`exp`, provider session settings) surfaced at runtime; this design sets **no** numeric session policy.
+- **Reload:** memory access token is gone. App boot calls `POST /auth/token` (coordinated per §3.1); BFF reads refresh cookie → Supabase `refreshSession` → **rotation:** provider issues new access + new refresh token and invalidates the presented (single-use) refresh token. BFF writes the rotated refresh token to the HttpOnly cookie and returns only the access token. Session therefore survives reload without any persistent JS-readable storage.
+- **Proactive renewal:** browser schedules `POST /auth/token` shortly before the access token’s `exp` (client reads `exp` from the JWT it holds in memory — scheduling only, API still verifies). On API `401` (expired/invalid), browser attempts refresh-and-retry **once through the coordinated path**, then forces re-login.
+
+### 3.1 Refresh concurrency: cross-tab coordination and its limits (corrected)
+
+In-memory single-flight in one JavaScript context coordinates only that tab. The design therefore layers coordination explicitly, without claiming race recovery that has not been proven:
+
+1. **Same-tab single-flight:** one in-flight refresh promise memoises concurrent timers/`401`s into one `/auth/token` call.
+2. **Cross-tab coordination (same browser profile/origin):** refresh is acquired under the **Web Locks API** (`navigator.locks.request('techmap-auth-refresh', …)`) so only one tab presents the refresh token at a time; the lock-holding tab performs the BFF refresh and **BroadcastChannel**-notifies other tabs (`techmap-auth-session: refreshed` with no token material — tabs then call `/auth/token` *after* the lock, reading the already-rotated cookie from the browser jar, or simply re-enter single-flight). Lock acquisition includes a bounded wait; on timeout the tab proceeds to a forced re-login rather than presenting a stale token blindly.
+3. **When Web Locks/BroadcastChannel are unavailable** (older browser, non-secure context, API unsupported): fall back to same-tab single-flight only, accept the elevated race probability, and rely on fail-closed re-login on refresh failure. iframe/worker contexts without lock support degrade identically — never to silent token reuse.
+4. **Sufficiency for the deployment topology:** cross-tab locks coordinate tabs of **one browser profile**. They do **not** coordinate independent BFF server instances/processes that may receive near-simultaneous `/auth/token` requests (e.g., two tabs whose lock coordination failed, retry storms, or any non-browser caller holding a copied cookie). Refresh is never performed in middleware per-request (only the token endpoint + login/MFA/logout touch the refresh token), which minimises — but does not eliminate — cross-instance presentation of the same pre-rotation token.
+5. **Server-side distributed coordination — required?** Preventing simultaneous presentation across BFF instances would require a shared atomic compare-and-rotate/lock primitive keyed by session (e.g., a DB-backed refresh lock in PostgreSQL, or an external store such as Redis). **This correction does not introduce Redis or any new infrastructure dependency.** Whether server-side coordination is required is an explicit open decision for the implementation batch, to be resolved by the `P-AUTH-03` provider test evidence (§9) and, if needed, a PO-approved design amendment (PostgreSQL-backed lock is the leading candidate as it reuses the approved database; Redis would be a material architecture addition requiring PO approval). Until then, **no race recovery is claimed**.
+6. **Retry honesty:** retrying with a rotated cookie is **not guaranteed** to work when the failed request already arrived carrying the old cookie — the BFF cannot retroactively substitute the cookie value that a concurrent response later set for a request already processed. Any “retry once with the new cookie” behaviour depends on a *subsequent* request from the browser (which will carry the updated jar) succeeding on its own merits, and is a test hypothesis (`P-AUTH-03`), not a design guarantee.
+
+### 3.2 Refresh-cookie lifetime (corrected — no provider-derived Max-Age claim)
+
+Three distinct lifetimes must not be conflated:
+
+| Lifetime | Meaning | Source of truth |
+|---|---|---|
+| Refresh-token single-use rotation | Each presented refresh token is consumed and replaced; replay/reuse may be detected by the provider | Supabase Auth session mechanics (provider-tested, §9) |
+| Supabase session lifetime / inactivity policy | How long a session/refresh family remains valid, incl. inactivity expiry | Project Auth settings (provider-configured; values not invented here) |
+| Browser cookie persistence | How long the browser stores the HttpOnly cookie (`Max-Age`/`Expires` vs session cookie) | **This design's cookie settings** |
+
+**Correction:** Supabase does **not** expose a directly usable per-refresh-token expiry from which `Max-Age` can always be derived (the session response exposes access-token expiry; refresh validity is governed by the project session/inactivity policies above, not a refresh-token `exp` claim the BFF can rely on). Therefore this design **does not** claim a provider-derived `Max-Age`.
+
+**Safest choice without inventing numeric limits (proposed, policy-gated):** set the refresh cookie as a **session cookie** (no `Max-Age`/`Expires` — browser discards it at browser-session end) **unless/until** the still-open session policy (§10) approves a persistence lifetime. Session cookies minimise standing credential lifetime and fail safe (reload-survival within a browser session still works via §3; surviving full browser restart is *not* guaranteed and is acceptable until policy decides). If the PO later approves persistent sessions, `Max-Age` must be set from that approved policy value — explicitly **unresolved** here, not guessed. Provider rotation (§3.1) applies identically in both cases.
 
 ## 4. JWT verification at the API (asymmetric preferred; symmetric = explicit conflict)
 
 **Preferred (asymmetric, current Supabase default):**
-- API fetches the project JWKS from `GET {SUPABASE_URL}/.well-known/jwks.json` (HTTPS), caches per `kid` with bounded TTL + refresh-on-unknown-`kid` (key rotation), using `jose` `createRemoteJWKSet`/`jwtVerify` (implementation batch).
+- API fetches the project JWKS from `GET {SUPABASE_URL}/auth/v1/.well-known/jwks.json` (HTTPS), caches per `kid` with bounded TTL + refresh-on-unknown-`kid` (key rotation), using `jose` `createRemoteJWKSet`/`jwtVerify` (implementation batch).
 - Verify: signature (allowlisted `alg` ∈ project asymmetric set, never `none`), `iss = {SUPABASE_URL}/auth/v1`, `aud = authenticated`, `exp`/`nbf`/`iat`, `sub`. Then read `aal` claim (§6/§7). **No signing secret exists in API config** — only public keys from JWKS.
 - JWKS fetch failure → **fail closed** (503/401, no unsigned fallthrough); short bounded cache may serve last-known-good keys during transient outage (availability vs revocation-lag trade-off documented at implementation).
 
@@ -111,10 +131,10 @@ No `NEXT_PUBLIC_SUPABASE_*` variables are required by this design (browser holds
 # apps/web/.env.local (BFF server-only; gitignored) and/or CI secrets
 SUPABASE_URL=                  # isolated test project URL (server-side use)
 SUPABASE_PUBLISHABLE_KEY=      # sb_publishable_… (current naming; legacy anon JWT accepted by provider but name deprecated)
-# apps/api/.env: SUPABASE_URL= (same project; JWKS derived as {SUPABASE_URL}/.well-known/jwks.json)
+# apps/api/.env: SUPABASE_URL= (same project; JWKS derived as {SUPABASE_URL}/auth/v1/.well-known/jwks.json)
 # Synthetic isolated-test users (Batch 2 proof only):
-TEST_OWNER_EMAIL=  TEST_OWNER_PASSWORD=
-TEST_ADMIN_EMAIL=  TEST_ADMIN_PASSWORD=
+TEST_MFA_ENROLL_EMAIL=    TEST_MFA_ENROLL_PASSWORD=      # NO factor yet — P-MFA-01 enrols it (then reset: delete factor / recreate user between runs)
+TEST_MFA_VERIFIED_EMAIL=  TEST_MFA_VERIFIED_PASSWORD=    # already-verified TOTP factor — privileged login / AAL2 cases
 ```
 
 `.env.example` has been updated to these names. **No service-role key and no JWT signing secret** appear in ordinary web/API configuration (§4 symmetric conflict aside).
@@ -131,7 +151,7 @@ TEST_ADMIN_EMAIL=  TEST_ADMIN_PASSWORD=
 | U-JWT-02 | Symmetric token presented to asymmetric verifier → rejected (no secret path) |
 | U-BFF-01 | Cookie builder: HttpOnly/Secure/SameSite=Lax/`Path=/auth` asserted; access token never set as cookie |
 | U-BFF-02 | CSRF guards: cross-origin `Origin`, cross-site `Sec-Fetch-Site`, missing custom header → 403 before any provider call (mocked) |
-| U-SES-01 | Single-flight refresh: N concurrent token needs → exactly 1 provider refresh (mocked rotation), shared promise |
+| U-SES-01 | Same-tab single-flight refresh: N concurrent token needs in one context → exactly 1 provider refresh (mocked rotation). Cross-tab lock/BroadcastChannel behaviour is provider/browser-tested (P-AUTH-03), not claimed here. |
 | U-SES-02 | Epoch decision: `iat < auth_valid_after` → deny; `iat ≥` → pass (mocked clock/claims) |
 
 **Provider-dependent tests (isolated Supabase project ONLY — blocked until §8 envs are provided; never run against production):**
@@ -140,9 +160,9 @@ TEST_ADMIN_EMAIL=  TEST_ADMIN_PASSWORD=
 |---|---|
 | P-AUTH-01 | Real password login via BFF → refresh cookie set (HttpOnly), access token in memory only; assert no token in `localStorage`/`sessionStorage`/IndexedDB |
 | P-AUTH-02 | Reload survival: drop memory token → BFF re-mint via cookie succeeds; rotation observed (old refresh rejected) |
-| P-AUTH-03 | Concurrent refresh race (multi-tab/parallel calls): single-flight holds or clean fail-closed re-login; no silent session corruption |
-| P-MFA-01 | Owner/Admin TOTP enrol → verify → API accepts aal2, rejects prior aal1 token for protected routes |
-| P-MFA-02 | Viewer (non-privileged) aal1 access to permitted routes unaffected |
+| P-AUTH-03 | Concurrent refresh race (multi-tab via Web Locks/BroadcastChannel + parallel calls): coordinated path holds **or** clean fail-closed re-login; cross-instance race outcome recorded as evidence for the §3.1 server-coordination decision. No race recovery claimed unless this test proves it. |
+| P-MFA-01 | First-time enrolment with the unenrolled identity (`TEST_MFA_ENROLL_*`): enrol → verify → API accepts aal2, rejects prior aal1 token for protected routes. Afterwards reset that identity (delete factor / recreate user) so the next run starts unenrolled. |
+| P-MFA-02 | Already-verified identity (`TEST_MFA_VERIFIED_*`, TOTP factor pre-enrolled at setup): privileged login with challenge → aal2 accepted. Viewer (non-privileged) aal1 access to permitted routes unaffected. |
 | P-REV-01 | Logout → refresh revoked (reuse fails) + cookie cleared; epoch-bumped token rejected at API before `exp` |
 | P-SEC-01 | Cross-origin POST to BFF endpoints rejected; credentialed CORS wildcard absent |
 
@@ -152,7 +172,7 @@ To unblock §9 provider tests, the developer/PO must provision (values via gitig
 
 1. An **isolated Supabase dev/test project** (separate from production), with **asymmetric signing keys** (§4) and **MFA enabled**.
 2. `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` for that project (web BFF + API verification derive JWKS from the URL).
-3. Synthetic users `TEST_OWNER_*` / `TEST_ADMIN_*` created **in that project**, with TOTP factors enrolled (§6) for the aal2 cases.
+3. Synthetic identities created **in that project**, kept separate per §6/P-MFA split: `TEST_MFA_ENROLL_*` (no TOTP factor — enrolment test subject) and `TEST_MFA_VERIFIED_*` (TOTP factor already verified — privileged/AAL2 login subject). **Never use production identities.** Reset the enrol identity (delete factor / recreate user) between proof runs.
 4. For CI: the same names as GitHub Actions secrets; provider tests must be a **separate opt-in job** (skipped when secrets absent) so offline CI never depends on credentials.
 
 Until (1)–(3) exist, Batch 2 implementation must not begin with login/middleware/guards, and no offline test may be presented as provider proof.

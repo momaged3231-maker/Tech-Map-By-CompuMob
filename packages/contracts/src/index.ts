@@ -27,3 +27,26 @@ export interface HealthData {
 }
 
 export type HealthResponse = ApiSuccessEnvelope<HealthData>;
+
+
+export type HealthCheckStatus = 'up' | 'down';
+
+export interface HealthCheckResult {
+  status: HealthCheckStatus;
+  detail?: string;
+}
+
+/**
+ * Readiness payload. `checks` is keyed by dependency name (for example
+ * 'postgres'). An empty object means no dependency checks are registered yet,
+ * which is stated explicitly rather than implying the service is dependency-free.
+ */
+export interface ReadinessData {
+  status: 'ok' | 'degraded';
+  service: 'techmap-api';
+  timestamp: string;
+  uptimeSeconds: number;
+  checks: Record<string, HealthCheckResult>;
+}
+
+export type ReadinessResponse = ApiSuccessEnvelope<ReadinessData>;

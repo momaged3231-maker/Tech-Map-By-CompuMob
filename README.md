@@ -10,15 +10,17 @@ Supabase PostgreSQL/Auth/Storage infrastructure under `infrastructure/supabase/`
 Prerequisites: Node.js >= 20, npm. No secrets required for Batch 1 health foundation.
 
 ```bash
-npm install
-npm run build:api
-npm run test:api:e2e   # optional proof before serving
+npm ci                 # clean first run (or: npm install)
 
-# Terminal 1 — API (standalone):
+# Terminal 1 — API (standalone). Builds shared packages first, automatically:
 npm run dev:api        # http://localhost:3001/api/v1/health · docs: /api/docs
 
-# Terminal 2 — Web:
+# Terminal 2 — Web. Builds shared packages first, automatically:
 npm run dev:web        # http://localhost:3000 (set API_BASE_URL if API port differs)
+
+# Production builds (also build shared packages first, automatically):
+npm run build:api
+npm run build:web
 ```
 
 ## Verify

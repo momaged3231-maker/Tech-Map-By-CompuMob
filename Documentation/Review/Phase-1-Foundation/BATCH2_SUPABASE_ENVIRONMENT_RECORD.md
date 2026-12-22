@@ -22,10 +22,17 @@ Comparison vs Batch 2 design: project was **not** a clean TechMap env — it hel
 
 1. **Dropped all 26 unrelated public tables** (`DROP TABLE … CASCADE`, verified 0 rows first). Public schema now empty; critical RLS-disabled advisor cleared on re-check.
 2. **Created DB role** `techmap_api LOGIN NOBYPASSRLS` + `GRANT authenticated TO techmap_api` (approved downgrade pattern; no ownership, no BYPASSRLS, no superuser).
-3. **Created 3 synthetic Auth users** directly in `auth.users`/`auth.identities` (confirmed emails, `@example.com`): `enroll.mfa@`, `verified.mfa@`, `viewer@` — passwords generated for this test project only and stored **only** in the gitignored local `.env.local` (never committed/printed).
+3. **Created 3 synthetic Auth users** directly in `auth.users`/`auth.identities` (confirmed emails, `@example.com`): `enroll.mfa@`, `verified.mfa@`, `viewer@` — passwords generated for this test project only and stored **only** in the gitignored local `.env.local` (never committed/printed). **Correction (2026-12-22 follow-up): this direct-insert method is superseded — see “Identity repair status” below. Do not repeat it.**
 4. Left untouched: extensions (incl. public-schema `pg_trgm`/`vector` warning), storage (no buckets needed for Batch 2 auth proof), Edge Functions/branches (none).
 
 Post-change advisors: **no criticals**; warnings remain: `extension_in_public` ×2 (pre-existing, harmless for auth proof) and `auth_leaked_password_protection` (feature off; Pro-plan feature — not a Batch 2 blocker).
+
+## Identity repair status (corrected method — pending secret key)
+
+- The 3 direct-insert users above are **not sign-inable** (evidence in next section) and must be **replaced via supported Auth Admin API**: `auth.admin.deleteUser()` for the exact existing IDs (`11111111-…`, `22222222-…`, `33333333-…`), then `auth.admin.createUser({email, password, email_confirm:true})` per identity, from a trusted server-side local script only. Passwords stay in gitignored local env (names: `TEST_MFA_ENROLL_*`, `TEST_MFA_VERIFIED_*`, `TEST_VIEWER_*`); MFA states to reach: enroll = no factor, verified = factor enrolled+verified through a real session, viewer = no factor. No SQL factor/AAL fabrication.
+- **Blocker:** no valid secret key for **this** project is available locally. The machine-global `SUPABASE_SERVICE_ROLE_KEY` present in the shell env is an `sb_secret_…` key for a *different* project (Admin API returned `401 Invalid API key` against this project — value never printed). Remediation: PO places this project's secret key in the gitignored local `.env.local` as `SUPABASE_SERVICE_ROLE_KEY=…` (or creates/confirms the users via Dashboard → Authentication → Users). **Do not paste it in chat/commits.** No project-wide Auth settings were changed.
+- `techmap_api` role verified: `LOGIN`, `NOSUPERUSER`, `NOBYPASSRLS`, member of `authenticated` only, owns 0 public tables. Now reproducible: migration `infrastructure/supabase/migrations/20261222110256_techmap_api_role.sql` applied via MCP (history version `20261222110256`, idempotent role+membership only; no password invented, no tables/policies).
+- **Earlier `DROP … CASCADE` dependency note:** the 26 dropped tables had no recorded migration history and 0 rows (verified before drop). Pre-drop inventory listed tables only; dependent views/functions were not separately inventoried, so any such dependents would have been removed by the cascade — no surviving evidence either way; nothing is invented here. Extensions were left installed.
 
 ## Provider proof status (honest)
 
@@ -33,11 +40,11 @@ Post-change advisors: **no criticals**; warnings remain: `extension_in_public` �
 |---|---|
 | JWKS asymmetric (ES256) | ✅ **Proven** via public endpoint |
 | `get_project_url` exact ref | ✅ Proven |
-| Password sign-in for SQL-created users | ⛔ **Not proven** — GoTrue returns `invalid_credentials` across hash variants tried ($2a$ plain cost 6/10/12, $2b$ plain, $2a$/$2b$ SHA-256-hex/base64 prehash); `.test` domain gave 500 `Database error querying schema`. Manual-insert users are therefore **not** a credible sign-in path with this GoTrue version. |
+| Password sign-in for SQL-created users | **Not proven — method abandoned** (see Identity repair status): GoTrue returns `invalid_credentials` across hash variants tried ($2a$ plain cost 6/10/12, $2b$ plain, $2a$/$2b$ SHA-256 hex/base64 prehash; hashes verified correct inside SQL via `crypt()`); `.test` domain gave 500 `Database error querying schema`. Manual-insert users are therefore **not** a credible sign-in path with this GoTrue version, and no further hash variants will be tried. |
 | Sign-up API path | ⛔ **Blocked** — reserved domains rejected (`email_address_invalid`); valid-domain attempt hit `429 email rate limit exceeded` and did not persist a usable user. |
 | MFA enrol/verify, BFF lifecycle, aal2 at API | ⛔ **Not proven** — depend on a working sign-in/session path (above). No fake proof claimed. |
 
-**Smallest unblock (any one):** (a) PO disables email confirmation / raises email rate limit in project Auth settings, then users are created via Sign-up/Admin API; (b) PO creates the 3 synthetic users in Dashboard (Authentication UI) and confirms them; or (c) PO provides the project **secret (service-role) key via local env/CI secret only** (never chat/commit) for Admin-API user creation. After any of these, re-run §9 provider tests from the Batch 2 design doc.
+**Smallest unblock (any one):** (a) PO places this project's secret key in the gitignored local `.env.local` (`SUPABASE_SERVICE_ROLE_KEY=…`, never chat/commit), then identities are repaired via Admin API as above; **or** (b) PO creates/confirms the 3 synthetic users in Dashboard (Authentication → Users) with the passwords already in local `.env.local`. Email-confirmation/rate-limit project settings remain **unchanged** by this repair. Then re-run the §9 provider tests from the Batch 2 design doc.
 
 ## Reproducibility
 

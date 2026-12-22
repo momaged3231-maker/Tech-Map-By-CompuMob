@@ -1,13 +1,27 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { Logger, VersioningType } from '@nestjs/common';
+import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { API_BASE_PATH } from '@techmap/contracts';
 import { AppModule } from './app.module';
-import { loadApiEnv, parseCorsOrigins } from './config/env';
+import { ApiExceptionFilter } from './common/filters/api-exception.filter';
+import { requestIdMiddleware } from './common/http/request-id.middleware';
+import { loadApiEnv, loadEnvFile, parseCorsOrigins } from './config/env';
 
 async function bootstrap(): Promise<void> {
+  loadEnvFile();
   const env = loadApiEnv();
   const app = await NestFactory.create(AppModule, { cors: false });
+
+  app.use(requestIdMiddleware);
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+    }),
+  );
+  app.useGlobalFilters(new ApiExceptionFilter());
 
   app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
   app.enableCors({
@@ -30,7 +44,8 @@ async function bootstrap(): Promise<void> {
 
   await app.listen(env.API_PORT);
   new Logger('Bootstrap').log(
-    `TechMap API listening on http://localhost:${env.API_PORT}/api/v1/health (docs: /api/docs) in ${env.NODE_ENV}`,
+    `TechMap API listening on http://localhost:${env.API_PORT}${API_BASE_PATH}/health ` +
+      `(live: ${API_BASE_PATH}/health/live, docs: /api/docs) in ${env.NODE_ENV}`,
   );
 }
 

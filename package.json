@@ -21,9 +21,11 @@
     "lint": "npm run build:packages && npm run lint --workspaces --if-present",
     "test": "npm run build:packages && npm run test --workspaces --if-present",
     "test:api:e2e": "npm run build:packages && npm run test:e2e -w @techmap/api",
-    "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs"
+    "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs",
+    "test:db": "node --test tests/db/pglite.test.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^9.39.0",
     "eslint": "^9.39.0",
     "prettier": "^3.6.2",

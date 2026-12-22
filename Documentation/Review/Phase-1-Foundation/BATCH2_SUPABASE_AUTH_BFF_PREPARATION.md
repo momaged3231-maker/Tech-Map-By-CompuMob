@@ -76,7 +76,7 @@ Three distinct lifetimes must not be conflated:
 
 **Correction:** Supabase does **not** expose a directly usable per-refresh-token expiry from which `Max-Age` can always be derived (the session response exposes access-token expiry; refresh validity is governed by the project session/inactivity policies above, not a refresh-token `exp` claim the BFF can rely on). Therefore this design **does not** claim a provider-derived `Max-Age`.
 
-**Safest choice without inventing numeric limits (proposed, policy-gated):** set the refresh cookie as a **session cookie** (no `Max-Age`/`Expires` — browser discards it at browser-session end) **unless/until** the still-open session policy (§10) approves a persistence lifetime. Session cookies minimise standing credential lifetime and fail safe (reload-survival within a browser session still works via §3; surviving full browser restart is *not* guaranteed and is acceptable until policy decides). If the PO later approves persistent sessions, `Max-Age` must be set from that approved policy value — explicitly **unresolved** here, not guessed. Provider rotation (§3.1) applies identically in both cases.
+**Safest choice without inventing numeric limits (proposed, policy-gated):** set the refresh cookie as a **session cookie** (no `Max-Age`/`Expires`) **unless/until** the still-open session policy (§10) approves a persistence lifetime. **Browser behaviour note (corrected):** a session cookie is *intended* to live until the browser closes, but retention across browser restarts **depends on browser/session-restore behaviour** — browsers with tab/session restore enabled may resurrect session cookies after restart. This design therefore **does not claim guaranteed deletion at browser shutdown** and must not rely on shutdown as a security boundary; re-authentication/rotation/revocation (§3, §7) remain the controls. Reload-survival within a live browser session works via §3. If the PO later approves persistent sessions, `Max-Age` must be set from that approved policy value — explicitly **unresolved** here, not guessed. Provider rotation (§3.1) applies identically in both cases.
 
 ## 4. JWT verification at the API (asymmetric preferred; symmetric = explicit conflict)
 
@@ -135,6 +135,7 @@ SUPABASE_PUBLISHABLE_KEY=      # sb_publishable_… (current naming; legacy anon
 # Synthetic isolated-test users (Batch 2 proof only):
 TEST_MFA_ENROLL_EMAIL=    TEST_MFA_ENROLL_PASSWORD=      # NO factor yet — P-MFA-01 enrols it (then reset: delete factor / recreate user between runs)
 TEST_MFA_VERIFIED_EMAIL=  TEST_MFA_VERIFIED_PASSWORD=    # already-verified TOTP factor — privileged login / AAL2 cases
+TEST_VIEWER_EMAIL=        TEST_VIEWER_PASSWORD=        # separate non-privileged Viewer identity (aal1 permitted routes; NO TOTP required)
 ```
 
 `.env.example` has been updated to these names. **No service-role key and no JWT signing secret** appear in ordinary web/API configuration (§4 symmetric conflict aside).
@@ -162,7 +163,7 @@ TEST_MFA_VERIFIED_EMAIL=  TEST_MFA_VERIFIED_PASSWORD=    # already-verified TOTP
 | P-AUTH-02 | Reload survival: drop memory token → BFF re-mint via cookie succeeds; rotation observed (old refresh rejected) |
 | P-AUTH-03 | Concurrent refresh race (multi-tab via Web Locks/BroadcastChannel + parallel calls): coordinated path holds **or** clean fail-closed re-login; cross-instance race outcome recorded as evidence for the §3.1 server-coordination decision. No race recovery claimed unless this test proves it. |
 | P-MFA-01 | First-time enrolment with the unenrolled identity (`TEST_MFA_ENROLL_*`): enrol → verify → API accepts aal2, rejects prior aal1 token for protected routes. Afterwards reset that identity (delete factor / recreate user) so the next run starts unenrolled. |
-| P-MFA-02 | Already-verified identity (`TEST_MFA_VERIFIED_*`, TOTP factor pre-enrolled at setup): privileged login with challenge → aal2 accepted. Viewer (non-privileged) aal1 access to permitted routes unaffected. |
+| P-MFA-02 | Already-verified identity (`TEST_MFA_VERIFIED_*`, TOTP factor pre-enrolled at setup): privileged login with challenge → aal2 accepted. Separately, the dedicated Viewer identity (`TEST_VIEWER_*`, no TOTP factor required): aal1 login → permitted Viewer routes succeed, privileged routes denied. The Viewer identity is **never** the verified-MFA identity (provisioned separately at setup, §10). |
 | P-REV-01 | Logout → refresh revoked (reuse fails) + cookie cleared; epoch-bumped token rejected at API before `exp` |
 | P-SEC-01 | Cross-origin POST to BFF endpoints rejected; credentialed CORS wildcard absent |
 
@@ -172,7 +173,7 @@ To unblock §9 provider tests, the developer/PO must provision (values via gitig
 
 1. An **isolated Supabase dev/test project** (separate from production), with **asymmetric signing keys** (§4) and **MFA enabled**.
 2. `SUPABASE_URL` + `SUPABASE_PUBLISHABLE_KEY` for that project (web BFF + API verification derive JWKS from the URL).
-3. Synthetic identities created **in that project**, kept separate per §6/P-MFA split: `TEST_MFA_ENROLL_*` (no TOTP factor — enrolment test subject) and `TEST_MFA_VERIFIED_*` (TOTP factor already verified — privileged/AAL2 login subject). **Never use production identities.** Reset the enrol identity (delete factor / recreate user) between proof runs.
+3. Synthetic identities created **in that project**, kept separate per §6/P-MFA split: `TEST_MFA_ENROLL_*` (no TOTP factor — enrolment test subject), `TEST_MFA_VERIFIED_*` (TOTP factor already verified — privileged/AAL2 login subject), and `TEST_VIEWER_*` (separate non-privileged Viewer fixture — no TOTP factor required; provisioned as its own user, never reused from the verified-MFA identity). **Never use production identities.** Reset the enrol identity (delete factor / recreate user) between proof runs.
 4. For CI: the same names as GitHub Actions secrets; provider tests must be a **separate opt-in job** (skipped when secrets absent) so offline CI never depends on credentials.
 
 Until (1)–(3) exist, Batch 2 implementation must not begin with login/middleware/guards, and no offline test may be presented as provider proof.

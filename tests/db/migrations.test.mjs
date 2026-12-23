@@ -174,6 +174,145 @@ test('a site cannot be created against another tenant\'s customer', async () => 
   );
 });
 
+test('projects are tenant-scoped and cannot cross tenants or customers', async () => {
+  await db.exec(`
+    insert into sites (id, tenant_id, customer_id, name) values
+      ('d0000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'c0000000-0000-0000-0000-00000000000b', 'HQ B'),
+      ('d0000000-0000-0000-0000-00000000000c', '${TENANT_A}', 'c0000000-0000-0000-0000-00000000000a', 'Branch A');
+    insert into projects (id, tenant_id, customer_id, name) values
+      ('e0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'c0000000-0000-0000-0000-00000000000a', 'Rollout A'),
+      ('e0000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'c0000000-0000-0000-0000-00000000000b', 'Rollout B');
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select id from projects'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['e0000000-0000-0000-0000-00000000000a']);
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into projects (tenant_id, customer_id, name) values ('${TENANT_B}', 'c0000000-0000-0000-0000-00000000000b', 'Sneaky')`,
+      ),
+    ),
+    /row-level security|foreign key|policy/i,
+  );
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into projects (tenant_id, customer_id, name) values ('${TENANT_A}', 'c0000000-0000-0000-0000-00000000000b', 'Wrong customer')`,
+      ),
+    ),
+    /foreign key|policy/i,
+  );
+});
+
+test('a project link cannot mix two customers', async () => {
+  await db.query(
+    `insert into project_sites (tenant_id, project_id, customer_id, site_id)
+     values ('${TENANT_A}', 'e0000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-00000000000a')`,
+  );
+
+  // Another customer's site, and another tenant's site: both are refused by the
+  // composite keys rather than by convention.
+  await assert.rejects(
+    db.query(
+      `insert into project_sites (tenant_id, project_id, customer_id, site_id)
+       values ('${TENANT_A}', 'e0000000-0000-0000-0000-00000000000a', 'c0000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-00000000000b')`,
+    ),
+    /foreign key/i,
+  );
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into project_sites (tenant_id, project_id, customer_id, site_id)
+         values ('${TENANT_B}', 'e0000000-0000-0000-0000-00000000000b', 'c0000000-0000-0000-0000-00000000000b', 'd0000000-0000-0000-0000-00000000000b')`,
+      ),
+    ),
+    /row-level security|policy|foreign key/i,
+  );
+
+  const links = await asTenant(claimsA, () => db.query('select site_id from project_sites'));
+  assert.deepEqual(links.rows.map((r) => r.site_id), ['d0000000-0000-0000-0000-00000000000a']);
+});
+
+test('locations are tenant-scoped and a parent must live in the same site', async () => {
+  await db.exec(`
+    insert into locations (id, tenant_id, site_id, kind, name) values
+      ('10000000-0000-0000-0000-000000000001', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'building', 'Building A'),
+      ('10000000-0000-0000-0000-000000000002', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'floor', 'Floor 1'),
+      ('10000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'd0000000-0000-0000-0000-00000000000b', 'building', 'Building B');
+    update locations set parent_id = '10000000-0000-0000-0000-000000000001'
+     where id = '10000000-0000-0000-0000-000000000002';
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select id from locations order by id'));
+  assert.deepEqual(seen.rows.map((r) => r.id), [
+    '10000000-0000-0000-0000-000000000001',
+    '10000000-0000-0000-0000-000000000002',
+  ]);
+
+  // A parent from another site cannot be adopted, even inside the same tenant.
+  await assert.rejects(
+    db.query(
+      `insert into locations (tenant_id, site_id, parent_id, name)
+       values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000c', '10000000-0000-0000-0000-000000000001', 'Wrong site')`,
+    ),
+    /foreign key/i,
+  );
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into locations (tenant_id, site_id, name) values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000b', 'Wrong tenant site')`,
+      ),
+    ),
+    /row-level security|policy|foreign key/i,
+  );
+});
+
+test('the location tree refuses a cycle', async () => {
+  await assert.rejects(
+    db.query(
+      `update locations set parent_id = '10000000-0000-0000-0000-000000000002'
+        where id = '10000000-0000-0000-0000-000000000001'`,
+    ),
+    /cycle/i,
+  );
+});
+
+test('the location tree is capped at eight levels below the root', async () => {
+  const site = 'd0000000-0000-0000-0000-00000000000c';
+  let parent = null;
+  for (let level = 1; level <= 9; level += 1) {
+    const id = `20000000-0000-0000-0000-0000000000${String(level).padStart(2, '0')}`;
+    await db.query(
+      `insert into locations (id, tenant_id, site_id, parent_id, name) values ($1, $2, $3, $4, $5)`,
+      [id, TENANT_A, site, parent, `Level ${level}`],
+    );
+    parent = id;
+  }
+  await assert.rejects(
+    db.query(`insert into locations (tenant_id, site_id, parent_id, name) values ($1, $2, $3, $4)`, [
+      TENANT_A,
+      site,
+      parent,
+      'Level 10',
+    ]),
+    /deeper than eight/i,
+  );
+});
+
+test('no DELETE grant exists on the slice A tables', async () => {
+  for (const table of ['projects', 'project_sites', 'locations']) {
+    await assert.rejects(
+      asTenant(claimsA, () => db.query(`delete from ${table}`)),
+      /permission denied/i,
+      `${table} must not be deletable by an application role`,
+    );
+  }
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -216,14 +355,14 @@ test('a failed audit write rolls the mutation back', async () => {
   assert.equal(after.rows[0].n, 0);
 });
 
-test('the down migration removes the foundation tables', async () => {
+test('the down migrations remove every table the migrations created', async () => {
   const probe = await freshDatabase();
   for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   for (const file of files().reverse()) {
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
   const left = await probe.query(
-    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships')",
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations')",
   );
   assert.equal(left.rows[0].n, 0);
   await probe.close();

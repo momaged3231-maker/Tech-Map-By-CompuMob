@@ -80,6 +80,15 @@
 
 - **Status:** APPROVED (2026-12-23) for customers and sites only.
 - **Decision:** Tenant Owner and Tenant Admin may do everything on customers and sites. IT Manager and Engineer may create and edit both. Technician, Viewer and Auditor are read-only on both.
-- **Scope:** This resolves the D-03 remainder for these two resources and nothing else. Permissions for projects, locations, assets, networks, drawings, work orders and exports remain OPEN and must not be inferred from this table.
+- **Scope:** This resolves the D-03 remainder for these two resources and nothing else. Permissions for projects, locations, assets, networks, drawings, work orders and exports remain OPEN and must not be inferred from this table. (Projects and locations were added later by ADR-P0-012, as a recorded decision rather than an inference.)
 - **Consequences:** The API enforces these rules server-side from a single matrix module; the client never decides. Every customer and site mutation writes an audit event in the same transaction as the change, so a failed audit fails the mutation (D-26). There is no DELETE permission for any role: records are archived, never purged (D-15a).
 - **Open remainder:** permission rows for every other resource; archive and restore mechanics (D-09).
+
+## ADR-P0-012 — Project and Location Permissions (Taken 2026-12-23, pending product-owner review)
+
+- **Status:** TAKEN by the build for Phase 2 slice A, pending Product Owner confirmation. Revisitable.
+- **Decision:** Projects and locations take exactly the ADR-P0-011 rows: Tenant Owner and Tenant Admin do everything, IT Manager and Engineer create and update, Technician, Viewer and Auditor read, and no role deletes.
+- **Why it was taken rather than left open:** the slice ships endpoints for both resources, and leaving them unlisted would have meant either open endpoints or a broken screen. ADR-P0-011 forbids inferring, so this is recorded as its own decision.
+- **Alternatives rejected:** a narrower rule for either resource (nothing in the documentation distinguishes them from customers and sites); leaving both resources out of the matrix (would ship open or unusable endpoints).
+- **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` (ADR-P2-003).
+- **Open remainder:** permission rows for assets, interfaces, IP addresses, networks, drawings, work orders and exports, plus archive and restore mechanics (D-09).

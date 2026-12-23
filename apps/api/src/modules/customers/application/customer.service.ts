@@ -4,7 +4,7 @@ import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { CustomerRepository } from '../infrastructure/customer.repository';
-import { claimsFor, type RequestContext } from './request-context';
+import { claimsFor, type RequestContext } from '../../../common/request-context';
 
 /**
  * Every method follows the same shape: authorise, then run one transaction that

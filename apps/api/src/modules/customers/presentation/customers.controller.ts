@@ -1,23 +1,10 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Put,
-  Req,
-  UnauthorizedException,
-  UseGuards,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
-import { assertAalSatisfiesRole } from '../../../auth/mfa.policy';
-import { TenantContextService } from '../../../auth/tenant-context.service';
-import { getRequestId } from '../../../common/http/request-id';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
 import { CustomerService } from '../application/customer.service';
-import type { RequestContext } from '../application/request-context';
 import { CreateCustomerDto, CreateSiteDto, RenameCustomerDto } from './dto';
 
 @ApiTags('customers')
@@ -27,27 +14,11 @@ import { CreateCustomerDto, CreateSiteDto, RenameCustomerDto } from './dto';
 export class CustomersController {
   constructor(
     private readonly customers: CustomerService,
-    private readonly tenants: TenantContextService,
+    private readonly contextFactory: RequestContextFactory,
   ) {}
 
-  /**
-   * Tenant comes from the caller's memberships. The header only selects between
-   * them, and a tenant the caller is not an active member of is refused.
-   */
-  private async context(request: AuthenticatedRequest): Promise<RequestContext> {
-    const auth = request.auth;
-    if (!auth) throw new UnauthorizedException('Missing bearer token');
-    const header = request.headers['x-tenant-id'];
-    const requested = typeof header === 'string' ? header : Array.isArray(header) ? header[0] : undefined;
-    const tenant = await this.tenants.resolve(auth, requested);
-    assertAalSatisfiesRole(tenant.role, auth.aal);
-    return {
-      userId: auth.sub,
-      aal: auth.aal,
-      tenantId: tenant.tenantId,
-      role: tenant.role,
-      requestId: getRequestId(request),
-    };
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
   }
 
   @Get()

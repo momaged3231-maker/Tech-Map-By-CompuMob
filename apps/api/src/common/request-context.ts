@@ -1,6 +1,6 @@
-import type { TenantClaims } from '../../../database/unit-of-work';
+import type { TenantClaims } from '../database/unit-of-work';
 
-/** Everything a use case needs about the caller, assembled by the controller. */
+/** Everything a use case needs about the caller, assembled by RequestContextFactory. */
 export interface RequestContext {
   userId: string;
   aal: 'aal1' | 'aal2';

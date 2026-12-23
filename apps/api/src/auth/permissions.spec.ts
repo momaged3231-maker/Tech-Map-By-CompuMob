@@ -26,6 +26,21 @@ describe('permission matrix (ADR-P0-011)', () => {
     }
   });
 
+  it('applies the same matrix to projects and locations', () => {
+    for (const role of all) {
+      expect(can(role, 'project', 'read')).toBe(true);
+      expect(can(role, 'location', 'read')).toBe(true);
+    }
+    for (const role of ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer']) {
+      expect(can(role, 'project', 'create')).toBe(true);
+      expect(can(role, 'location', 'update')).toBe(true);
+    }
+    for (const role of ['technician', 'viewer', 'auditor']) {
+      expect(can(role, 'project', 'create')).toBe(false);
+      expect(can(role, 'location', 'update')).toBe(false);
+    }
+  });
+
   it('denies an unknown role everything', () => {
     expect(can('some_new_role', 'customer', 'read')).toBe(false);
   });

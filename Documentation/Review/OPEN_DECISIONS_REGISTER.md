@@ -1,4 +1,4 @@
-﻿# Open Decisions Register
+# Open Decisions Register
 
 **Product:** TechMap by Compu Mob
 **Scope:** Every decision that is required for MVP implementation but is not explicitly decided in the source documentation pack.
@@ -49,6 +49,17 @@ Additional decisions derived from cross-document gaps (not listed in the ADR reg
 
 ## 2. How this register was produced
 
+---
+
+## 3. Resolutions taken by Phase 2 slice A (pending product-owner review)
+
+These entries were taken so the slice could ship. They are recorded as decisions, not as approvals, and each one says what it would cost to reverse.
+
+| ID | Resolution | Record |
+|---|---|---|
+| D-20 | Project and site are many-to-many through `project_sites`; both sides must name the same customer, enforced by composite foreign keys. | ADR-0013 / `Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` ADR-P2-001 |
+| D-05 | One self-referencing location tree per site, descriptive `kind`, parent constrained to the same site and tenant, cycles refused by trigger, eight-level cap. | ADR-0014 / `Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` ADR-P2-002 |
+| D-03 (projects and locations only) | The ADR-P0-011 matrix extended unchanged to both resources. | ADR-0015 / `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-012 |
 The ADR OPEN DECISIONS list (12-ADR_REGISTER.md "OPEN DECISIONS") and 04-DATA_MODEL.md §4 (Open schema decisions) are authoritative for D-01…D-15. The additional entries (D-16…D-28) were derived from explicit OPEN markers and cross-document gaps recorded in `DOCUMENTATION_CONSISTENCY_AUDIT.md` (findings F-02, F-07, F-10, F-15, F-16, F-17, F-18, F-19, F-20, F-24, F-26, F-27, F-28, F-31, F-33) and from ambiguities in terminology and path design (F-21, F-30).
 
 No decision in this register has been made and no approval has been granted for any of them.

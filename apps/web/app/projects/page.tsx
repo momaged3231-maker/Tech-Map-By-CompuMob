@@ -1,0 +1,280 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { apiFetch } from '../../lib/session-client';
+import { readApiError, useApi } from '../../lib/use-api';
+
+interface Customer {
+  id: string;
+  name: string;
+}
+
+interface Project {
+  id: string;
+  customerId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+}
+
+interface Site {
+  id: string;
+  customerId: string;
+  name: string;
+}
+
+export default function ProjectsPage() {
+  const customers = useApi<Customer[]>('/api/v1/customers');
+  const projects = useApi<Project[]>('/api/v1/projects');
+
+  const [customerId, setCustomerId] = useState('');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [message, setMessage] = useState('');
+
+  const [selected, setSelected] = useState<Project | null>(null);
+  const [projectSites, setProjectSites] = useState<Site[]>([]);
+  const [customerSites, setCustomerSites] = useState<Site[]>([]);
+  const [siteId, setSiteId] = useState('');
+  const [renameTo, setRenameTo] = useState('');
+
+  useEffect(() => {
+    const first = customers.data?.[0];
+    if (!customerId && first) setCustomerId(first.id);
+  }, [customers.data, customerId]);
+
+  const loadProject = useCallback(async (project: Project) => {
+    setSelected(project);
+    setProjectSites([]);
+    setCustomerSites([]);
+    setSiteId('');
+    setRenameTo(project.name);
+    setMessage('');
+
+    try {
+      const [linked, available] = await Promise.all([
+        apiFetch(`/api/v1/projects/${project.id}/sites`),
+        apiFetch(`/api/v1/sites?customerId=${project.customerId}`),
+      ]);
+      if (!linked.ok) {
+        setMessage((await readApiError(linked)).message ?? 'Could not load the sites of this project.');
+        return;
+      }
+      if (!available.ok) {
+        setMessage((await readApiError(available)).message ?? 'Could not load the customer sites.');
+        return;
+      }
+      setProjectSites(((await linked.json()) as { data: Site[] }).data);
+      setCustomerSites(((await available.json()) as { data: Site[] }).data);
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }, []);
+
+  async function onCreate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const trimmed = name.trim();
+    if (!trimmed || !customerId) return;
+    setMessage('');
+
+    try {
+      const response = await apiFetch('/api/v1/projects', {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId,
+          name: trimmed,
+          description: description.trim() || null,
+        }),
+      });
+      if (response.status === 201) {
+        setName('');
+        setDescription('');
+        projects.reload();
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED'
+          ? 'Your role cannot create projects.'
+          : (problem.message ?? 'Could not create the project.'),
+      );
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  async function onRename(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected) return;
+    const trimmed = renameTo.trim();
+    if (!trimmed) return;
+    setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/projects/${selected.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: trimmed }),
+      });
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setMessage(
+          problem.code === 'PERMISSION_DENIED'
+            ? 'Your role cannot change projects.'
+            : (problem.message ?? 'Could not rename the project.'),
+        );
+        return;
+      }
+      projects.reload();
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  async function onLink(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selected || !siteId) return;
+    setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/projects/${selected.id}/sites`, {
+        method: 'POST',
+        body: JSON.stringify({ siteId }),
+      });
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setMessage(
+          problem.code === 'PERMISSION_DENIED'
+            ? 'Your role cannot change projects.'
+            : (problem.message ?? 'Could not link the site.'),
+        );
+        return;
+      }
+      await loadProject(selected);
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  const failure = customers.error || projects.error;
+  const busy = customers.busy || projects.busy;
+
+  return (
+    <main>
+      <h1>Projects</h1>
+
+      {customers.needsMfa || projects.needsMfa ? (
+        <p role="alert">
+          Your role needs two-factor authentication before it can change anything. <a href="/mfa">Set up or verify</a>.
+        </p>
+      ) : null}
+
+      {customers.needsSignIn || projects.needsSignIn ? (
+        <p role="alert">
+          You are signed out. <a href="/signin">Sign in</a>.
+        </p>
+      ) : null}
+
+      {failure ? (
+        <p role="alert" style={{ color: '#b91c1c' }}>
+          {failure}{' '}
+          {customers.canRetry || projects.canRetry ? (
+            <button
+              type="button"
+              onClick={() => {
+                customers.reload();
+                projects.reload();
+              }}
+            >
+              Try again
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+
+      {message ? (
+        <p role="alert" style={{ color: '#b91c1c' }}>
+          {message}
+        </p>
+      ) : null}
+
+      <form onSubmit={onCreate}>
+        <label htmlFor="customer">Customer</label>{' '}
+        <select id="customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+          {(customers.data ?? []).map((customer) => (
+            <option key={customer.id} value={customer.id}>
+              {customer.name}
+            </option>
+          ))}
+        </select>{' '}
+        <label htmlFor="name">New project</label>{' '}
+        <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />{' '}
+        <input
+          aria-label="Description"
+          value={description}
+          onChange={(event) => setDescription(event.target.value)}
+          maxLength={2000}
+          placeholder="Description (optional)"
+        />{' '}
+        <button type="submit">Add</button>
+      </form>
+
+      {busy ? (
+        <p>Loading…</p>
+      ) : (projects.data ?? []).length === 0 ? (
+        <p>No projects yet.</p>
+      ) : (
+        <ul>
+          {(projects.data ?? []).map((project) => (
+            <li key={project.id}>
+              {project.name}
+              {project.description ? <small> - {project.description}</small> : null}{' '}
+              <button type="button" onClick={() => void loadProject(project)}>
+                Sites
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {selected ? (
+        <section>
+          <h2>{selected.name}</h2>
+
+          <form onSubmit={onRename}>
+            <label htmlFor="rename">Rename</label>{' '}
+            <input id="rename" value={renameTo} onChange={(event) => setRenameTo(event.target.value)} maxLength={200} />{' '}
+            <button type="submit">Save</button>
+          </form>
+
+          <h3>Linked sites</h3>
+          {projectSites.length === 0 ? (
+            <p>No sites linked yet.</p>
+          ) : (
+            <ul>
+              {projectSites.map((site) => (
+                <li key={site.id}>{site.name}</li>
+              ))}
+            </ul>
+          )}
+
+          <form onSubmit={onLink}>
+            <label htmlFor="site">Link a site of this customer</label>{' '}
+            <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
+              <option value="">Choose…</option>
+              {customerSites
+                .filter((site) => !projectSites.some((linked) => linked.id === site.id))
+                .map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {site.name}
+                  </option>
+                ))}
+            </select>{' '}
+            <button type="submit">Link</button>
+          </form>
+        </section>
+      ) : null}
+
+      <p>
+        <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a>
+      </p>
+    </main>
+  );
+}

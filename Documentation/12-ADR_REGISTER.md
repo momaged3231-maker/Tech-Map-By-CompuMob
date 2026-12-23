@@ -48,12 +48,26 @@
 **Decision:** Zabbix integration is planned as read-only.  
 **Status:** Accepted for future roadmap.
 
+## ADR-0013 — Project and site relationship (D-20, taken 2026-12-23)
+**Decision:** A project belongs to one customer and one tenant; a site keeps its single customer; the two are joined many-to-many through `project_sites`, which carries the customer on both composite keys so a cross-customer link cannot exist.
+**Status:** Taken by the build for Phase 2 slice A, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` (ADR-P2-001).
+
+## ADR-0014 — Location hierarchy (D-05, taken 2026-12-23)
+**Decision:** One `locations` table per site with a self-referencing `parent_id`, a descriptive `kind`, a parent that must live in the same site and tenant, a trigger that refuses cycles, and a cap of eight levels.
+**Status:** Taken by the build for Phase 2 slice A, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` (ADR-P2-002).
+
+## ADR-0015 — Project and location permissions
+**Decision:** Projects and locations use the ADR-P0-011 matrix unchanged.
+**Status:** Taken by the build for Phase 2 slice A, pending product-owner review.
+**Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-012.
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.
 - Authentication provider, MFA, session duration, and account recovery.
 - Asset tag sequence scope and format beyond `TM-` prefix.
-- Exact site/location hierarchy and supported location types.
+- ~~Exact site/location hierarchy and supported location types.~~ Resolved for the pilot shape by ADR-0014 (pending product-owner review).
 - Network/IP/VLAN schema details and IPv6 normalization rules.
 - Diagram editor library and supported file formats/size limits.
 - Work-order states, assignment, and closeout rules.

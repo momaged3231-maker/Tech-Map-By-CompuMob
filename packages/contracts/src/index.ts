@@ -79,3 +79,34 @@ export interface SiteSummary {
   name: string;
   createdAt: string;
 }
+
+export interface ProjectSummary {
+  id: string;
+  customerId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+}
+
+/**
+ * D-05: the supported location kinds. A location is a place inside a site, and
+ * the kind is descriptive only; the tree is what carries the meaning.
+ */
+export interface ProjectLinkResult {
+  projectId: string;
+  siteId: string;
+  linked: boolean;
+}
+
+export type LocationKind = 'building' | 'floor' | 'room' | 'rack' | 'area' | 'other';
+
+export const LOCATION_KINDS: readonly LocationKind[] = ['building', 'floor', 'room', 'rack', 'area', 'other'];
+
+export interface LocationSummary {
+  id: string;
+  siteId: string;
+  parentId: string | null;
+  kind: LocationKind;
+  name: string;
+  createdAt: string;
+}

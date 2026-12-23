@@ -48,7 +48,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 
   const response = NextResponse.json({
     accessToken: data.access_token,
-    expiresAt: data.expires_at,
+    // The verify response carries expires_in (seconds), not an absolute time.
+    expiresAt: Math.floor(Date.now() / 1000) + data.expires_in,
   });
   response.cookies.set(REFRESH_COOKIE, data.refresh_token, refreshCookieOptions());
   return response;

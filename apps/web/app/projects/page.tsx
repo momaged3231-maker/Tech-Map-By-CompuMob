@@ -273,7 +273,7 @@ export default function ProjectsPage() {
       ) : null}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a>
+        <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
       </p>
     </main>
   );

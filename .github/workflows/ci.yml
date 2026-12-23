@@ -18,6 +18,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm run test:contracts
+      - run: npm run test:web:csrf
       - run: npm run test:api:e2e
       - run: npm run test:db
       - run: npm run test:db:migrations

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -20,7 +21,10 @@ interface Site {
 export default function SitesPage() {
   const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
   const [customerId, setCustomerId] = useState('');
-  const sites = usePagedApi<Site>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const [query, setQuery] = useState('');
+  const sites = usePagedApi<Site>(
+    customerId ? `/api/v1/sites?customerId=${customerId}&q=${encodeURIComponent(query)}` : null,
+  );
 
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
@@ -194,6 +198,7 @@ export default function SitesPage() {
       <p>
         <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={sites.page} atFirstPage={sites.atFirstPage} onNext={sites.next} onPrevious={sites.previous} />
     </main>
   );

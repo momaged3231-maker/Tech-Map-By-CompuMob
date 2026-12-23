@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { DiagramEdgeSummary, DiagramNodeSummary, DiagramShape, DiagramSummary, EdgeKind } from '@techmap/contracts';
 
 interface DiagramRow {
@@ -70,6 +71,34 @@ function toEdge(row: EdgeRow): DiagramEdgeSummary {
   };
 }
 
+/** Sort allowlists for the diagram lists. */
+export const DIAGRAM_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
+
+export const NODE_SORTS: SortSpec = {
+  columns: {
+    label: { expr: 'label', cast: 'text' },
+    pageNumber: { expr: 'page_number', cast: 'int' },
+  },
+  default: 'pageNumber',
+  defaultDirection: 'asc',
+};
+
+export const EDGE_SORTS: SortSpec = {
+  columns: {
+    pageNumber: { expr: 'page_number', cast: 'int' },
+    label: { expr: 'label', cast: 'text' },
+  },
+  default: 'pageNumber',
+  defaultDirection: 'asc',
+};
+
 @Injectable()
 export class DiagramRepository {
   async siteExists(client: PoolClient, tenantId: string, siteId: string): Promise<boolean> {
@@ -85,14 +114,22 @@ export class DiagramRepository {
     return rows[0]?.site_id ?? null;
   }
 
-  async listDiagrams(client: PoolClient, tenantId: string, siteId?: string): Promise<DiagramSummary[]> {
-    const { rows } = await client.query<DiagramRow>(
-      `select ${DIAGRAM_COLUMNS} from diagrams
-        where tenant_id = $1 and ($2::uuid is null or site_id = $2::uuid)
-        order by created_at desc`,
-      [tenantId, siteId ?? null],
-    );
-    return rows.map(toDiagram);
+  async listDiagrams(
+    client: PoolClient,
+    tenantId: string,
+    options: { siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramSummary>> {
+    return pagedQuery<DiagramRow, DiagramSummary>({
+      client,
+      select: DIAGRAM_COLUMNS,
+      from: 'diagrams',
+      where: ['tenant_id = $1', '($2::uuid is null or site_id = $2::uuid)'],
+      values: [tenantId, options.siteId ?? null],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: toDiagram,
+    });
   }
 
   async findDiagram(client: PoolClient, tenantId: string, diagramId: string): Promise<DiagramSummary | null> {
@@ -131,13 +168,22 @@ export class DiagramRepository {
     return row ? toDiagram(row) : null;
   }
 
-  async listNodes(client: PoolClient, tenantId: string, diagramId: string): Promise<DiagramNodeSummary[]> {
-    const { rows } = await client.query<NodeRow>(
-      `select ${NODE_COLUMNS} from diagram_nodes
-        where tenant_id = $1 and diagram_id = $2 order by page_number, label`,
-      [tenantId, diagramId],
-    );
-    return rows.map(toNode);
+  async listNodes(
+    client: PoolClient,
+    tenantId: string,
+    options: { diagramId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramNodeSummary>> {
+    return pagedQuery<NodeRow, DiagramNodeSummary>({
+      client,
+      select: NODE_COLUMNS,
+      from: 'diagram_nodes',
+      where: ['tenant_id = $1', 'diagram_id = $2'],
+      values: [tenantId, options.diagramId],
+      page: options.page,
+      search: { expr: 'label', value: options.search ?? null },
+      cursorOf: (row) => ({ key: String(row.page_number), id: row.id }),
+      map: toNode,
+    });
   }
 
   async findNode(client: PoolClient, tenantId: string, nodeId: string): Promise<DiagramNodeSummary | null> {
@@ -205,13 +251,22 @@ export class DiagramRepository {
     return row ? toNode(row) : null;
   }
 
-  async listEdges(client: PoolClient, tenantId: string, diagramId: string): Promise<DiagramEdgeSummary[]> {
-    const { rows } = await client.query<EdgeRow>(
-      `select ${EDGE_COLUMNS} from diagram_edges
-        where tenant_id = $1 and diagram_id = $2 order by page_number, created_at`,
-      [tenantId, diagramId],
-    );
-    return rows.map(toEdge);
+  async listEdges(
+    client: PoolClient,
+    tenantId: string,
+    options: { diagramId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramEdgeSummary>> {
+    return pagedQuery<EdgeRow, DiagramEdgeSummary>({
+      client,
+      select: EDGE_COLUMNS,
+      from: 'diagram_edges',
+      where: ['tenant_id = $1', 'diagram_id = $2'],
+      values: [tenantId, options.diagramId],
+      page: options.page,
+      search: { expr: 'label', value: options.search ?? null },
+      cursorOf: (row) => ({ key: String(row.page_number), id: row.id }),
+      map: toEdge,
+    });
   }
 
   async findEdge(client: PoolClient, tenantId: string, edgeId: string): Promise<DiagramEdgeSummary | null> {

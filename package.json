@@ -22,6 +22,7 @@
     "test": "npm run build:packages && npm run test --workspaces --if-present",
     "test:api:e2e": "npm run build:packages && npm run test:e2e -w @techmap/api",
     "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs",
+    "test:auth:live": "npm run build:web && node tests/integration/auth-bff.mjs",
     "test:db": "node --test tests/db/pglite.test.mjs",
     "test:db:migrations": "node --test tests/db/migrations.test.mjs",
     "db:status": "node infrastructure/supabase/scripts/migrate.mjs status",

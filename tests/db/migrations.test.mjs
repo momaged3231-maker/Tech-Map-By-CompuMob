@@ -968,7 +968,6 @@ test('a failed audit write rolls the mutation back', async () => {
       /check constraint|violates/i,
     );
   } finally {
-  await probe.exec(STORAGE_FIXTURE);
     await db.exec('rollback');
     await db.exec('reset role');
   }
@@ -978,6 +977,7 @@ test('a failed audit write rolls the mutation back', async () => {
 
 test('the down migrations remove every table the migrations created', async () => {
   const probe = await freshDatabase();
+  await probe.exec(STORAGE_FIXTURE);
   for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   for (const file of files().reverse()) {
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));

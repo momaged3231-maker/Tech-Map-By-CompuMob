@@ -114,7 +114,10 @@ describe('DocumentService (unit)', () => {
     });
     expect(puts[0]?.path.startsWith('tenant-1/')).toBe(true);
     expect(puts[0]?.path).not.toContain('..');
-    const inserted = repository.insertDocument.mock.calls[0]?.[1] as { storagePath: string; originalFilename: string };
+    const insertCalls = repository.insertDocument.mock.calls as unknown as Array<
+      [unknown, { storagePath: string; originalFilename: string }]
+    >;
+    const inserted = insertCalls[0]?.[1];
     expect(inserted.storagePath).toBe(puts[0]?.path);
     expect(inserted.originalFilename).toBe('evil.pdf');
   });

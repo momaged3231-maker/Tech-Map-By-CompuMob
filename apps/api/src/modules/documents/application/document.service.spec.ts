@@ -21,7 +21,7 @@ const document = {
   kind: 'drawing' as const,
   originalFilename: 'plan.pdf',
   mimeType: 'application/pdf',
-  byteSize: 12,
+  byteSize: 13,
   provenance: 'documented' as const,
   createdAt: '2026-12-23T00:00:00.000Z',
 };

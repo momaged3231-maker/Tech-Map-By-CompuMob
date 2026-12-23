@@ -4,8 +4,10 @@ import { supabaseServer } from '../../../../lib/supabase-server';
 
 /**
  * Lists the signed-in user's MFA factors so the client knows whether to offer
- * enrolment or a step-up challenge. Read-only, but it refreshes the session, so it
- * carries the same origin checks as the mutating endpoints.
+ * enrolment or a step-up challenge. Read-only, but it refreshes the session, so
+ * it keeps the CSRF guard: the custom header is required, and an Origin that is
+ * present must match. It cannot require an Origin, because browsers do not send
+ * one on a same-origin GET.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const csrf = checkOrigin(request);

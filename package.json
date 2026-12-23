@@ -29,7 +29,8 @@
     "db:migrate": "node infrastructure/supabase/scripts/migrate.mjs up",
     "db:rollback": "node infrastructure/supabase/scripts/migrate.mjs down",
     "db:baseline": "node infrastructure/supabase/scripts/migrate.mjs baseline",
-    "test:contracts": "node --test tests/contracts/require.test.cjs"
+    "test:contracts": "node --test tests/contracts/require.test.cjs",
+    "test:web:csrf": "node --test tests/web/csrf.test.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

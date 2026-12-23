@@ -62,7 +62,10 @@ export default function AssetsPage() {
   const [customerId, setCustomerId] = useState('');
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
   const [siteId, setSiteId] = useState('');
-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const assets = useApi<Asset[]>(
+    siteId ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}` : null,
+  );
   const manufacturers = useApi<Manufacturer[]>('/api/v1/manufacturers');
 
   const [assetId, setAssetId] = useState('');
@@ -199,6 +202,17 @@ export default function AssetsPage() {
         </select>
       </p>
 
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
+
       <details>
         <summary>Manufacturers and models</summary>
         <form
@@ -320,6 +334,16 @@ export default function AssetsPage() {
                 }}
               >
                 Interfaces
+              </button>{' '}
+              <button
+                type="button"
+                onClick={() =>
+                  void apiFetch(`/api/v1/archive/asset/${asset.id}`, { method: 'POST' })
+                    .then(() => assets.reload())
+                    .catch(() => setMessage('The API did not answer. Try again in a moment.'))
+                }
+              >
+                Archive
               </button>
             </li>
           ))}
@@ -450,7 +474,7 @@ export default function AssetsPage() {
 
       <p>
         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> ·{' '}
-        <a href="/projects">Projects</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a>
+        <a href="/projects">Projects</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> · <a href="/members">Members</a>
       </p>
     </main>
   );

@@ -179,18 +179,19 @@ export type DocumentKind = 'drawing' | 'photo' | 'manual' | 'certificate' | 'rep
 
 export const DOCUMENT_KINDS: readonly DocumentKind[] = ['drawing', 'photo', 'manual', 'certificate', 'report', 'other'];
 
-/** Upload policy. The API enforces it; the bucket must allow at least this much. */
+/** Upload policy. The API enforces it, and the bucket in the storage migration mirrors it. */
 export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
 
+/**
+ * The source of truth for what may be uploaded. The storage bucket in
+ * migration 20261223180000 must list exactly these types; adding one here without
+ * adding it there means the API accepts a file the bucket then refuses.
+ */
 export const DOCUMENT_ALLOWED_MIME_TYPES: readonly string[] = [
   'application/pdf',
   'image/png',
   'image/jpeg',
   'image/webp',
-  'text/plain',
-  'text/csv',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
 
 export interface DocumentSummary {

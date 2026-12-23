@@ -22,7 +22,8 @@
     "test": "npm run build:packages && npm run test --workspaces --if-present",
     "test:api:e2e": "npm run build:packages && npm run test:e2e -w @techmap/api",
     "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs",
-    "test:db": "node --test tests/db/pglite.test.mjs"
+    "test:db": "node --test tests/db/pglite.test.mjs",
+    "test:contracts": "node --test tests/contracts/require.test.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",

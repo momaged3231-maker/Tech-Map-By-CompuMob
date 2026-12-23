@@ -34,6 +34,16 @@ npm run build
 npm run test:integration:web-api
 ```
 
+## Health endpoints
+
+- `GET /api/v1/health` — readiness. Runs every registered dependency check and
+  reports `checks` (empty until a dependency is registered) plus `uptimeSeconds`.
+  Status is `degraded` when any check is down.
+- `GET /api/v1/health/live` — liveness. The process is up and serving.
+
+Every response carries `meta.requestId`; the same value is echoed in the
+`x-request-id` response header and propagated when a client supplies one.
+
 ## Boundaries
 
 - Web never accesses PostgreSQL directly and holds no service-role key.

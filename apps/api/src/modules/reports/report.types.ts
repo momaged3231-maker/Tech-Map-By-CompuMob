@@ -1,0 +1,77 @@
+/**
+ * The site documentation report: the shape a client reads.
+ *
+ * This module is deliberately separate from the API summaries. A report is a
+ * document, not a data dump, so it has its own type with only the fields a client
+ * should see. `report.builder.ts` decides what survives from the database rows and
+ * `report.html.ts` is the only thing that turns it into markup. See
+ * Documentation/Review/Phase-2-Domain/ADR_SITE_REPORT.md for what must never appear.
+ */
+
+export interface ReportAddress {
+  address: string;
+  primary: boolean;
+}
+
+export interface ReportInterface {
+  name: string;
+  kind: string;
+  macAddress: string | null;
+  addresses: ReportAddress[];
+}
+
+export interface ReportAsset {
+  /** The client's own tag for the device, the only identifier a report may show. */
+  assetTag: string;
+  name: string;
+  status: string;
+  manufacturer: string | null;
+  model: string | null;
+  interfaces: ReportInterface[];
+}
+
+export interface ReportSegment {
+  networkName: string;
+  name: string;
+  cidr: string;
+  gateway: string | null;
+  vlan: { number: number; name: string } | null;
+  memberCount: number;
+}
+
+export interface ReportConnection {
+  label: string;
+  kind: string;
+  /** Human descriptions of each end, in order: "SW-01 Gi0/1" or an asset tag. */
+  endpoints: string[];
+}
+
+export interface ReportGaps {
+  /** Assets with no interface recorded: the report says so rather than implying completeness. */
+  undocumentedAssets: string[];
+  /** Interfaces with no address recorded. */
+  interfacesWithoutAddresses: string[];
+  /** Segments nobody is a member of. */
+  segmentsWithoutMembers: string[];
+  /** Connections with fewer than two ends, so nothing is actually linked. */
+  connectionsWithoutTwoEnds: string[];
+}
+
+export interface SiteReportDocument {
+  siteName: string;
+  customerName: string;
+  generatedAt: string;
+  assets: ReportAsset[];
+  segments: ReportSegment[];
+  connections: ReportConnection[];
+  gaps: ReportGaps;
+  /** Counts for the summary line, derived, so the page cannot contradict itself. */
+  totals: {
+    assets: number;
+    interfaces: number;
+    addresses: number;
+    segments: number;
+    connections: number;
+    gaps: number;
+  };
+}

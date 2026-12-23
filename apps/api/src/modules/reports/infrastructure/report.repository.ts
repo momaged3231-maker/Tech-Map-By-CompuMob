@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import type { SiteReportSource } from './report.builder';
+import type { SiteReportSource } from '../report.builder';
 
 /**
  * Reads everything one site report needs, in six tenant-scoped queries.

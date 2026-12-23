@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { AssetStatus, AssetSummary, Provenance } from '@techmap/contracts';
 
 interface AssetRow {
@@ -35,6 +36,17 @@ function toAsset(row: AssetRow): AssetSummary {
   };
 }
 
+/** Sort allowlist for asset lists. */
+export const ASSET_SORTS: SortSpec = {
+  columns: {
+    assetTag: { expr: 'asset_tag', cast: 'text' },
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'assetTag',
+  defaultDirection: 'asc',
+};
+
 @Injectable()
 export class AssetRepository {
   async siteExists(client: PoolClient, tenantId: string, siteId: string): Promise<boolean> {
@@ -45,18 +57,23 @@ export class AssetRepository {
   async listAssets(
     client: PoolClient,
     tenantId: string,
-    siteId?: string,
-    includeArchived = false,
-  ): Promise<AssetSummary[]> {
-    const { rows } = await client.query<AssetRow>(
-      `select ${ASSET_COLUMNS} from assets
-        where tenant_id = $1
-          and ($2::uuid is null or site_id = $2::uuid)
-          and ($3::boolean or archived_at is null)
-        order by asset_tag`,
-      [tenantId, siteId ?? null, includeArchived],
-    );
-    return rows.map(toAsset);
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<AssetSummary>> {
+    return pagedQuery<AssetRow, AssetSummary>({
+      client,
+      select: ASSET_COLUMNS,
+      from: 'assets',
+      where: [
+        'tenant_id = $1',
+        '($2::uuid is null or site_id = $2::uuid)',
+        '($3::boolean or archived_at is null)',
+      ],
+      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: '(asset_tag || \' \' || name)', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.asset_tag, id: row.id }),
+      map: toAsset,
+    });
   }
 
   async findAsset(client: PoolClient, tenantId: string, assetId: string): Promise<AssetSummary | null> {

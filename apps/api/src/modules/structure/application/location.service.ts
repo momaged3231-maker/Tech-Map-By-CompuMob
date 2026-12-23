@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import type { LocationKind, LocationSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
@@ -40,10 +41,13 @@ export class LocationService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, siteId: string): Promise<LocationSummary[]> {
+  async list(
+    context: RequestContext,
+    options: { siteId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<LocationSummary>> {
     assertCan(context.role, 'location', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listLocations(client, context.tenantId, siteId),
+      this.repository.listLocations(client, context.tenantId, options),
     );
   }
 

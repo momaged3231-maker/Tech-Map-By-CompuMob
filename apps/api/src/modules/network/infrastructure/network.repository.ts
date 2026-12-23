@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type {
   ConnectionEndpointSummary,
   ConnectionKind,
@@ -54,6 +55,8 @@ interface ConnectionRow {
   label: string | null;
   notes: string | null;
   provenance: Provenance;
+  /** Selected for the list cursor only; not part of the summary. */
+  created_at: Date;
 }
 
 interface EndpointRow {
@@ -115,6 +118,44 @@ const toEndpoint = (row: EndpointRow): ConnectionEndpointSummary => ({
   assetId: row.asset_id,
 });
 
+/** Sort allowlists for the network lists. */
+export const VLAN_SORTS: SortSpec = {
+  columns: {
+    vlanNumber: { expr: 'vlan_number', cast: 'int' },
+    name: { expr: 'name', cast: 'text' },
+  },
+  default: 'vlanNumber',
+  defaultDirection: 'asc',
+};
+
+export const NETWORK_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    kind: { expr: 'kind::text', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'name',
+  defaultDirection: 'asc',
+};
+
+export const SEGMENT_SORTS: SortSpec = {
+  columns: {
+    cidr: { expr: 'cidr', cast: 'cidr' },
+    name: { expr: 'name', cast: 'text' },
+  },
+  default: 'cidr',
+  defaultDirection: 'asc',
+};
+
+export const CONNECTION_SORTS: SortSpec = {
+  columns: {
+    createdAt: { expr: 'c.created_at', cast: 'timestamptz' },
+    label: { expr: 'c.label', cast: 'text' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
+
 @Injectable()
 export class NetworkRepository {
   async siteExists(client: PoolClient, tenantId: string, siteId: string): Promise<boolean> {
@@ -135,14 +176,22 @@ export class NetworkRepository {
     return rows.length > 0;
   }
 
-  async listVlans(client: PoolClient, tenantId: string, siteId?: string): Promise<VlanSummary[]> {
-    const { rows } = await client.query<VlanRow>(
-      `select ${VLAN_COLUMNS} from vlans
-        where tenant_id = $1 and ($2::uuid is null or site_id = $2::uuid)
-        order by vlan_number`,
-      [tenantId, siteId ?? null],
-    );
-    return rows.map(toVlan);
+  async listVlans(
+    client: PoolClient,
+    tenantId: string,
+    options: { siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<VlanSummary>> {
+    return pagedQuery<VlanRow, VlanSummary>({
+      client,
+      select: VLAN_COLUMNS,
+      from: 'vlans',
+      where: ['tenant_id = $1', '($2::uuid is null or site_id = $2::uuid)'],
+      values: [tenantId, options.siteId ?? null],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: String(row.vlan_number), id: row.id }),
+      map: toVlan,
+    });
   }
 
   async findVlan(client: PoolClient, tenantId: string, vlanId: string): Promise<VlanSummary | null> {
@@ -184,18 +233,23 @@ export class NetworkRepository {
   async listNetworks(
     client: PoolClient,
     tenantId: string,
-    siteId?: string,
-    includeArchived = false,
-  ): Promise<NetworkSummary[]> {
-    const { rows } = await client.query<NetworkRow>(
-      `select ${NETWORK_COLUMNS} from networks
-        where tenant_id = $1
-          and ($2::uuid is null or site_id = $2::uuid)
-          and ($3::boolean or archived_at is null)
-        order by name`,
-      [tenantId, siteId ?? null, includeArchived],
-    );
-    return rows.map(toNetwork);
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<NetworkSummary>> {
+    return pagedQuery<NetworkRow, NetworkSummary>({
+      client,
+      select: NETWORK_COLUMNS,
+      from: 'networks',
+      where: [
+        'tenant_id = $1',
+        '($2::uuid is null or site_id = $2::uuid)',
+        '($3::boolean or archived_at is null)',
+      ],
+      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: toNetwork,
+    });
   }
 
   async findNetwork(client: PoolClient, tenantId: string, networkId: string): Promise<NetworkSummary | null> {
@@ -241,13 +295,22 @@ export class NetworkRepository {
     return row ? toNetwork(row) : null;
   }
 
-  async listSegments(client: PoolClient, tenantId: string, networkId: string): Promise<SegmentSummary[]> {
-    const { rows } = await client.query<SegmentRow>(
-      `select ${SEGMENT_COLUMNS} from network_segments
-        where tenant_id = $1 and network_id = $2 order by cidr`,
-      [tenantId, networkId],
-    );
-    return rows.map(toSegment);
+  async listSegments(
+    client: PoolClient,
+    tenantId: string,
+    options: { networkId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<SegmentSummary>> {
+    return pagedQuery<SegmentRow, SegmentSummary>({
+      client,
+      select: SEGMENT_COLUMNS,
+      from: 'network_segments',
+      where: ['tenant_id = $1', 'network_id = $2'],
+      values: [tenantId, options.networkId],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.cidr, id: row.id }),
+      map: toSegment,
+    });
   }
 
   async findSegment(client: PoolClient, tenantId: string, segmentId: string): Promise<SegmentSummary | null> {
@@ -327,25 +390,32 @@ export class NetworkRepository {
   async listConnections(
     client: PoolClient,
     tenantId: string,
-    siteId?: string,
-    includeArchived = false,
-  ): Promise<ConnectionSummary[]> {
-    const { rows } = await client.query<ConnectionRow>(
-      `select ${CONNECTION_COLUMNS.split(', ').map((column) => `c.${column}`).join(', ')}
-         from connections c
-        where c.tenant_id = $1
-          and ($3::boolean or c.archived_at is null)
-          and ($2::uuid is null or exists (
-            select 1
-              from connection_endpoints e
-              join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id
-              join assets a on a.id = i.asset_id and a.tenant_id = i.tenant_id
-             where e.connection_id = c.id and a.site_id = $2::uuid
-          ))
-        order by c.created_at desc`,
-      [tenantId, siteId ?? null, includeArchived],
-    );
-    const connections = rows.map((row) => ({
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<ConnectionSummary>> {
+    const paged = await pagedQuery<ConnectionRow, ConnectionRow>({
+      client,
+      select: `${CONNECTION_COLUMNS.split(', ').map((column) => `c.${column}`).join(', ')}, c.created_at`,
+      from: 'connections c',
+      idExpr: 'c.id',
+      where: [
+        'c.tenant_id = $1',
+        '($3::boolean or c.archived_at is null)',
+        `($2::uuid is null or exists (
+           select 1
+             from connection_endpoints e
+             join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id
+             join assets a on a.id = i.asset_id and a.tenant_id = i.tenant_id
+            where e.connection_id = c.id and a.site_id = $2::uuid
+         ))`,
+      ],
+      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: 'c.label', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
+      map: (row) => row,
+    });
+
+    const connections = paged.data.map((row) => ({
       id: row.id,
       kind: row.kind,
       label: row.label,
@@ -353,7 +423,7 @@ export class NetworkRepository {
       provenance: row.provenance,
       endpoints: [] as ConnectionEndpointSummary[],
     }));
-    if (connections.length === 0) return connections;
+    if (connections.length === 0) return { data: [], page: paged.page };
 
     const endpoints = await client.query<EndpointRow>(
       `select ${ENDPOINT_COLUMNS} from connection_endpoints
@@ -366,7 +436,13 @@ export class NetworkRepository {
       list.push(toEndpoint(row));
       byConnection.set(row.connection_id, list);
     }
-    return connections.map((connection) => ({ ...connection, endpoints: byConnection.get(connection.id) ?? [] }));
+    return {
+      data: connections.map((connection) => ({
+        ...connection,
+        endpoints: byConnection.get(connection.id) ?? [],
+      })),
+      page: paged.page,
+    };
   }
 
   async findConnection(client: PoolClient, tenantId: string, connectionId: string): Promise<ConnectionSummary | null> {

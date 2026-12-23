@@ -1,4 +1,5 @@
 import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
@@ -21,10 +22,13 @@ export class CatalogService {
     return this.unitOfWork;
   }
 
-  async listManufacturers(context: RequestContext): Promise<ManufacturerSummary[]> {
+  async listManufacturers(
+    context: RequestContext,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<ManufacturerSummary>> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listManufacturers(client, context.tenantId),
+      this.repository.listManufacturers(client, context.tenantId, options),
     );
   }
 
@@ -57,10 +61,13 @@ export class CatalogService {
     });
   }
 
-  async listDeviceModels(context: RequestContext, manufacturerId?: string): Promise<DeviceModelSummary[]> {
+  async listDeviceModels(
+    context: RequestContext,
+    options: { manufacturerId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DeviceModelSummary>> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listDeviceModels(client, context.tenantId, manufacturerId),
+      this.repository.listDeviceModels(client, context.tenantId, options),
     );
   }
 

@@ -3,6 +3,8 @@ import type { PoolClient } from 'pg';
 import type { AuditEvent, AuditPort } from '../../../audit/audit.port';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { CustomerRepository } from '../infrastructure/customer.repository';
+import { parsePageQuery } from '../../../common/pagination';
+import { CUSTOMER_SORTS } from '../infrastructure/customer.repository';
 import { CustomerService } from './customer.service';
 import type { RequestContext } from '../../../common/request-context';
 
@@ -39,7 +41,10 @@ function harness(options: { auditThrows?: boolean } = {}) {
   };
   const repository = {
     insertCustomer: async () => ({ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }),
-    listCustomers: async () => [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }],
+    listCustomers: async () => ({
+      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }],
+      page: { limit: 25, total: 1, nextCursor: null },
+    }),
     renameCustomer: async () => null,
     insertSite: async () => ({ id: 'site-1', customerId: 'customer-1', name: 'HQ', createdAt: '2026-12-23T00:00:00.000Z' }),
     listSites: async () => [],
@@ -79,8 +84,13 @@ describe('CustomerService (unit)', () => {
 
   it('allows an auditor to list and a viewer to list', async () => {
     const { service } = harness();
-    await expect(service.list({ ...context, role: 'auditor' })).resolves.toHaveLength(1);
-    await expect(service.list({ ...context, role: 'viewer' })).resolves.toHaveLength(1);
+    const firstPage = parsePageQuery({}, CUSTOMER_SORTS);
+    await expect(service.list({ ...context, role: 'auditor' }, { page: firstPage })).resolves.toMatchObject({
+      page: { total: 1 },
+    });
+    await expect(service.list({ ...context, role: 'viewer' }, { page: firstPage })).resolves.toMatchObject({
+      data: [{ id: 'customer-1' }],
+    });
   });
 
   it('returns 404 when renaming a customer that is not in the tenant', async () => {

@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { CatalogService } from '../application/catalog.service';
+import { CATALOG_SORTS } from '../infrastructure/catalog.repository';
 import { CreateDeviceModelDto, CreateManufacturerDto } from './dto';
 
 @ApiTags('catalog')
@@ -23,9 +30,15 @@ export class CatalogController {
 
   @Get('manufacturers')
   @ApiOperation({ summary: 'List manufacturers in the active tenant' })
-  async listManufacturers(@Req() request: AuthenticatedRequest): Promise<{ data: ManufacturerSummary[] }> {
+  async listManufacturers(
+    @Req() request: AuthenticatedRequest,
+    @Query() query: RawPageQuery,
+  ): Promise<Paged<ManufacturerSummary>> {
     const context = await this.context(request);
-    return { data: await this.catalog.listManufacturers(context) };
+    return this.catalog.listManufacturers(context, {
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, CATALOG_SORTS),
+    });
   }
 
   @Post('manufacturers')
@@ -43,10 +56,14 @@ export class CatalogController {
   @ApiOperation({ summary: 'List device models, optionally by manufacturer' })
   async listDeviceModels(
     @Req() request: AuthenticatedRequest,
-    @Query('manufacturerId') manufacturerId?: string,
-  ): Promise<{ data: DeviceModelSummary[] }> {
+    @Query() query: RawPageQuery & { manufacturerId?: string },
+  ): Promise<Paged<DeviceModelSummary>> {
     const context = await this.context(request);
-    return { data: await this.catalog.listDeviceModels(context, manufacturerId) };
+    return this.catalog.listDeviceModels(context, {
+      manufacturerId: query.manufacturerId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, CATALOG_SORTS),
+    });
   }
 
   @Post('device-models')

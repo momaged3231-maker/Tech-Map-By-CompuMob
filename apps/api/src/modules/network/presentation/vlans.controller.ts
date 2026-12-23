@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { VlanSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
+import { VLAN_SORTS } from '../infrastructure/network.repository';
 import { CreateVlanDto, UpdateVlanDto } from './dto';
 
 @ApiTags('networks')
@@ -25,10 +32,14 @@ export class VlansController {
   @ApiOperation({ summary: 'List VLANs, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('siteId') siteId?: string,
-  ): Promise<{ data: VlanSummary[] }> {
+    @Query() query: RawPageQuery & { siteId?: string },
+  ): Promise<Paged<VlanSummary>> {
     const context = await this.context(request);
-    return { data: await this.network.listVlans(context, siteId) };
+    return this.network.listVlans(context, {
+      siteId: query.siteId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, VLAN_SORTS),
+    });
   }
 
   @Post()

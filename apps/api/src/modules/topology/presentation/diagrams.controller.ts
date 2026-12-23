@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
+import { DIAGRAM_SORTS } from '../infrastructure/diagram.repository';
 import { CreateDiagramDto, UpdateDiagramDto } from './dto';
 
 @ApiTags('diagrams')
@@ -25,10 +32,14 @@ export class DiagramsController {
   @ApiOperation({ summary: 'List diagrams, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('siteId') siteId?: string,
-  ): Promise<{ data: DiagramSummary[] }> {
+    @Query() query: RawPageQuery & { siteId?: string },
+  ): Promise<Paged<DiagramSummary>> {
     const context = await this.context(request);
-    return { data: await this.diagrams.listDiagrams(context, siteId) };
+    return this.diagrams.listDiagrams(context, {
+      siteId: query.siteId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, DIAGRAM_SORTS),
+    });
   }
 
   @Post()

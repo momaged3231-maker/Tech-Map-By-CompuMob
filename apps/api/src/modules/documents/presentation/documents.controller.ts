@@ -23,8 +23,15 @@ import {
 } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { DocumentService } from '../application/document.service';
+import { DOCUMENT_SORTS } from '../infrastructure/document.repository';
 import { CreateDocumentLinkDto, UploadDocumentDto } from './dto';
 
 /** The subset of a multipart file this endpoint uses. */
@@ -53,16 +60,15 @@ export class DocumentsController {
   @ApiOperation({ summary: 'List documents, optionally for one asset or one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('assetId') assetId?: string,
-    @Query('siteId') siteId?: string,
-  ): Promise<{ data: DocumentSummary[] }> {
+    @Query() query: RawPageQuery & { assetId?: string; siteId?: string },
+  ): Promise<Paged<DocumentSummary>> {
     const context = await this.context(request);
-    return {
-      data: await this.documents.list(context, {
-        ...(assetId === undefined ? {} : { assetId }),
-        ...(siteId === undefined ? {} : { siteId }),
-      }),
-    };
+    return this.documents.list(context, {
+      assetId: query.assetId,
+      siteId: query.siteId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, DOCUMENT_SORTS),
+    });
   }
 
   @Post()

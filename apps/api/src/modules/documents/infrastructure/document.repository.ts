@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { DocumentKind, DocumentLinkSummary, DocumentSummary, Provenance } from '@techmap/contracts';
 
 interface DocumentRow {
@@ -33,33 +34,48 @@ function toDocument(row: DocumentRow): DocumentSummary {
   };
 }
 
+/** Sort allowlist for document lists. */
+export const DOCUMENT_SORTS: SortSpec = {
+  columns: {
+    title: { expr: 'd.title', cast: 'text' },
+    createdAt: { expr: 'd.created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
+
 @Injectable()
 export class DocumentRepository {
   async listDocuments(
     client: PoolClient,
     tenantId: string,
-    filter: { assetId?: string; siteId?: string } = {},
-  ): Promise<DocumentSummary[]> {
-    if (filter.assetId || filter.siteId) {
-      const { rows } = await client.query<DocumentRow>(
-        `select d.id, d.title, d.kind, d.original_filename, d.mime_type,
-                d.byte_size::int as byte_size, d.provenance, d.created_at
-           from documents d
-           join document_links l on l.document_id = d.id and l.tenant_id = d.tenant_id
-          where d.tenant_id = $1
-            and (($2::uuid is not null and l.asset_id = $2::uuid)
-              or ($3::uuid is not null and l.site_id = $3::uuid))
-          order by d.created_at desc`,
-        [tenantId, filter.assetId ?? null, filter.siteId ?? null],
-      );
-      return rows.map(toDocument);
-    }
-
-    const { rows } = await client.query<DocumentRow>(
-      `select ${DOCUMENT_COLUMNS} from documents where tenant_id = $1 order by created_at desc`,
-      [tenantId],
-    );
-    return rows.map(toDocument);
+    options: { assetId?: string | undefined; siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DocumentSummary>> {
+    const linked = Boolean(options.assetId || options.siteId);
+    return pagedQuery<DocumentRow, DocumentSummary>({
+      client,
+      select: `d.id, d.title, d.kind, d.original_filename, d.mime_type,
+               d.byte_size::int as byte_size, d.provenance, d.created_at`,
+      from: linked
+        ? 'documents d join document_links l on l.document_id = d.id and l.tenant_id = d.tenant_id'
+        : 'documents d',
+      idExpr: 'd.id',
+      where: [
+        'd.tenant_id = $1',
+        ...(linked
+          ? [
+              `(($2::uuid is not null and l.asset_id = $2::uuid)
+                or ($3::uuid is not null and l.site_id = $3::uuid))`,
+            ]
+          : ['$2::uuid is null', '$3::uuid is null']),
+      ],
+      values: [tenantId, options.assetId ?? null, options.siteId ?? null],
+      page: options.page,
+      search: { expr: 'd.title', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.title, id: row.id }),
+      map: toDocument,
+      countExpression: 'count(distinct d.id)::int',
+    });
   }
 
   async findDocument(

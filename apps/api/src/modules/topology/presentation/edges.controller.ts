@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramEdgeSummary, EdgeKind } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
+import { EDGE_SORTS } from '../infrastructure/diagram.repository';
 import { CreateEdgeDto, UpdateEdgeDto } from './dto';
 
 @ApiTags('diagrams')
@@ -25,11 +32,15 @@ export class EdgesController {
   @ApiOperation({ summary: 'List the connections in a diagram' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('diagramId') diagramId?: string,
-  ): Promise<{ data: DiagramEdgeSummary[] }> {
-    if (!diagramId) throw new BadRequestException('diagramId is required');
+    @Query() query: RawPageQuery & { diagramId?: string },
+  ): Promise<Paged<DiagramEdgeSummary>> {
+    if (!query.diagramId) throw new BadRequestException('diagramId is required');
     const context = await this.context(request);
-    return { data: await this.diagrams.listEdges(context, diagramId) };
+    return this.diagrams.listEdges(context, {
+      diagramId: query.diagramId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, EDGE_SORTS),
+    });
   }
 
   @Post()

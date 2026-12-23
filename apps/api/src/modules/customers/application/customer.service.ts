@@ -1,4 +1,5 @@
 import { Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
@@ -24,10 +25,13 @@ export class CustomerService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, includeArchived = false): Promise<CustomerSummary[]> {
+  async list(
+    context: RequestContext,
+    options: { includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<CustomerSummary>> {
     assertCan(context.role, 'customer', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listCustomers(client, context.tenantId, includeArchived),
+      this.repository.listCustomers(client, context.tenantId, options),
     );
   }
 

@@ -37,7 +37,10 @@ function harness() {
     },
   };
   const repository = {
-    listSites: jest.fn(async () => [{ id: 'site-1', customerId: 'customer-1', name: 'HQ', createdAt: 'now' }]),
+    listSites: jest.fn(async () => ({
+      data: [{ id: 'site-1', customerId: 'customer-1', name: 'HQ', createdAt: 'now' }],
+      page: { limit: 25, total: 1, nextCursor: null },
+    })),
     findSite: jest.fn(async () => ({ id: 'site-1' })),
     renameSite: jest.fn(async () => ({ id: 'site-1', customerId: 'customer-1', name: 'HQ2', createdAt: 'now' })),
   };

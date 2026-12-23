@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { SiteSummary } from '@techmap/contracts';
 
 interface SiteRow {
@@ -20,23 +21,38 @@ function toSite(row: SiteRow): SiteSummary {
   };
 }
 
+/** Sort allowlist for site lists: a name or a creation time, each with an id tiebreak. */
+export const SITE_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'name',
+  defaultDirection: 'asc',
+};
+
 @Injectable()
 export class SiteRepository {
   async listSites(
     client: PoolClient,
     tenantId: string,
-    customerId?: string,
-    includeArchived = false,
-  ): Promise<SiteSummary[]> {
-    const { rows } = await client.query<SiteRow>(
-      `select ${SITE_COLUMNS} from sites
-        where tenant_id = $1
-          and ($2::uuid is null or customer_id = $2::uuid)
-          and ($3::boolean or archived_at is null)
-        order by name`,
-      [tenantId, customerId ?? null, includeArchived],
-    );
-    return rows.map(toSite);
+    options: { customerId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<SiteSummary>> {
+    return pagedQuery<SiteRow, SiteSummary>({
+      client,
+      select: SITE_COLUMNS,
+      from: 'sites',
+      where: [
+        'tenant_id = $1',
+        '($2::uuid is null or customer_id = $2::uuid)',
+        '($3::boolean or archived_at is null)',
+      ],
+      values: [tenantId, options.customerId ?? null, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: toSite,
+    });
   }
 
   async findSite(client: PoolClient, tenantId: string, siteId: string): Promise<SiteSummary | null> {

@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import { randomUUID } from 'node:crypto';
 import type {
   ConnectionEndpointInput,
@@ -60,10 +61,13 @@ export class NetworkService {
     return this.unitOfWork;
   }
 
-  async listVlans(context: RequestContext, siteId?: string): Promise<VlanSummary[]> {
+  async listVlans(
+    context: RequestContext,
+    options: { siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<VlanSummary>> {
     assertCan(context.role, 'vlan', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listVlans(client, context.tenantId, siteId),
+      this.repository.listVlans(client, context.tenantId, options),
     );
   }
 
@@ -138,10 +142,13 @@ export class NetworkService {
     });
   }
 
-  async listNetworks(context: RequestContext, siteId?: string, includeArchived = false): Promise<NetworkSummary[]> {
+  async listNetworks(
+    context: RequestContext,
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<NetworkSummary>> {
     assertCan(context.role, 'network', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listNetworks(client, context.tenantId, siteId, includeArchived),
+      this.repository.listNetworks(client, context.tenantId, options),
     );
   }
 
@@ -208,10 +215,13 @@ export class NetworkService {
     });
   }
 
-  async listSegments(context: RequestContext, networkId: string): Promise<SegmentSummary[]> {
+  async listSegments(
+    context: RequestContext,
+    options: { networkId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<SegmentSummary>> {
     assertCan(context.role, 'network', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listSegments(client, context.tenantId, networkId),
+      this.repository.listSegments(client, context.tenantId, options),
     );
   }
 
@@ -367,10 +377,13 @@ export class NetworkService {
     });
   }
 
-  async listConnections(context: RequestContext, siteId?: string, includeArchived = false): Promise<ConnectionSummary[]> {
+  async listConnections(
+    context: RequestContext,
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<ConnectionSummary>> {
     assertCan(context.role, 'connection', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listConnections(client, context.tenantId, siteId, includeArchived),
+      this.repository.listConnections(client, context.tenantId, options),
     );
   }
 

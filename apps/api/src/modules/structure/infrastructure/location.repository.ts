@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { LocationKind, LocationSummary } from '@techmap/contracts';
 
 interface LocationRow {
@@ -24,16 +25,35 @@ function toLocation(row: LocationRow): LocationSummary {
   };
 }
 
+/** Sort allowlist for location lists. */
+export const LOCATION_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    kind: { expr: 'kind::text', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'kind',
+  defaultDirection: 'asc',
+};
+
 @Injectable()
 export class LocationRepository {
-  async listLocations(client: PoolClient, tenantId: string, siteId: string): Promise<LocationSummary[]> {
-    const { rows } = await client.query<LocationRow>(
-      `select ${LOCATION_COLUMNS} from locations
-        where tenant_id = $1 and site_id = $2
-        order by kind, name`,
-      [tenantId, siteId],
-    );
-    return rows.map(toLocation);
+  async listLocations(
+    client: PoolClient,
+    tenantId: string,
+    options: { siteId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<LocationSummary>> {
+    return pagedQuery<LocationRow, LocationSummary>({
+      client,
+      select: LOCATION_COLUMNS,
+      from: 'locations',
+      where: ['tenant_id = $1', 'site_id = $2'],
+      values: [tenantId, options.siteId],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: toLocation,
+    });
   }
 
   async findLocation(client: PoolClient, tenantId: string, locationId: string): Promise<LocationSummary | null> {

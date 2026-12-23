@@ -354,10 +354,10 @@ export interface InvitationSummary {
   createdAt: string;
 }
 
-export interface MembershipListData {
-  members: MemberSummary[];
-  invitations: InvitationSummary[];
-}
+/**
+ * Members and invitations are separate paged lists (`GET /v1/memberships`,
+ * `GET /v1/invitations`), each with its own cursor and sort.
+ */
 
 /** Resources that can be archived (D-09). */
 export type ArchivableResource = 'customer' | 'project' | 'site' | 'asset' | 'network' | 'connection';
@@ -381,4 +381,24 @@ export interface DocumentStoragePolicy {
   bucket: string;
   maxBytes: number;
   allowedMimeTypes: string[];
+}
+
+/**
+ * Pagination contract shared by every list endpoint.
+ *
+ * Requests carry `?limit` (1..100, default 25), `?cursor` (opaque, returned as
+ * `page.nextCursor`), `?sort` (an allowlist per resource), `?direction` and an
+ * optional `?q` substring search. Responses are `{ data, page }`. A list never
+ * returns the whole table by default, and `total` is the size of the filtered
+ * set, so a screen can say "25 of 214" without a second call.
+ */
+export interface PageInfo {
+  limit: number;
+  total: number;
+  nextCursor: string | null;
+}
+
+export interface PagedData<T> {
+  data: T[];
+  page: PageInfo;
 }

@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramNodeSummary, DiagramShape } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
+import { NODE_SORTS } from '../infrastructure/diagram.repository';
 import { CreateNodeDto, UpdateNodeDto } from './dto';
 
 @ApiTags('diagrams')
@@ -25,11 +32,15 @@ export class NodesController {
   @ApiOperation({ summary: 'List the nodes of a diagram' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('diagramId') diagramId?: string,
-  ): Promise<{ data: DiagramNodeSummary[] }> {
-    if (!diagramId) throw new BadRequestException('diagramId is required');
+    @Query() query: RawPageQuery & { diagramId?: string },
+  ): Promise<Paged<DiagramNodeSummary>> {
+    if (!query.diagramId) throw new BadRequestException('diagramId is required');
     const context = await this.context(request);
-    return { data: await this.diagrams.listNodes(context, diagramId) };
+    return this.diagrams.listNodes(context, {
+      diagramId: query.diagramId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, NODE_SORTS),
+    });
   }
 
   @Post()

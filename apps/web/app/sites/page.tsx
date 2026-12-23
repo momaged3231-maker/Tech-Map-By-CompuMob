@@ -188,7 +188,7 @@ export default function SitesPage() {
       )}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a>
+        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
       </p>
     </main>
   );

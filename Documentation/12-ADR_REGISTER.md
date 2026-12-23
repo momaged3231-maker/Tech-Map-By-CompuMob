@@ -62,13 +62,38 @@
 **Decision:** Projects and locations use the ADR-P0-011 matrix unchanged.
 **Status:** Taken by the build for Phase 2 slice A, pending product-owner review.
 **Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-012.
+
+## ADR-0016 — Asset tags (D-04, taken 2026-12-23)
+**Decision:** one database sequence, `TM-` plus six digits, allocated by the column default, unique and immutable, never reused.
+**Status:** Taken by the build for Phase 2 slice B, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_B_INVENTORY.md` (ADR-P2-004).
+
+## ADR-0017 — Address storage (D-06, taken 2026-12-23)
+**Decision:** addresses are Postgres `inet`, unique per interface, with the family derived by the database; an interface holds many addresses from day one.
+**Status:** Taken by the build for Phase 2 slice B, pending product-owner review. Revisitable.
+**Record:** `ADR_SLICE_B_INVENTORY.md` (ADR-P2-005).
+
+## ADR-0018 — Address assignment history (D-07, taken 2026-12-23)
+**Decision:** current assignment only; no temporal history in the MVP, with the audit trail as the record of change.
+**Status:** Taken by the build for Phase 2 slice B, pending product-owner review. Revisitable.
+**Record:** `ADR_SLICE_B_INVENTORY.md` (ADR-P2-006).
+
+## ADR-0019 — Documented, observed and simulated are schema values
+**Decision:** every inventory row carries `provenance`; a tenant request may only write `documented`, and no reachability column exists, so nothing is online because it has an address.
+**Status:** Taken by the build for Phase 2 slice B, pending product-owner review.
+**Record:** `ADR_SLICE_B_INVENTORY.md` (ADR-P2-007).
+
+## ADR-0020 — Asset, interface and address permissions
+**Decision:** the ADR-P0-011 matrix, unchanged, for assets, interfaces and addresses; manufacturers and device models follow the asset rows.
+**Status:** Taken by the build for Phase 2 slice B, pending product-owner review.
+**Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-013.
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.
 - Authentication provider, MFA, session duration, and account recovery.
-- Asset tag sequence scope and format beyond `TM-` prefix.
+- ~~Asset tag sequence scope and format beyond `TM-` prefix.~~ Resolved by ADR-0016 (pending product-owner review).
 - ~~Exact site/location hierarchy and supported location types.~~ Resolved for the pilot shape by ADR-0014 (pending product-owner review).
-- Network/IP/VLAN schema details and IPv6 normalization rules.
+- ~~Network/IP/VLAN schema details and IPv6 normalization rules.~~ Address storage resolved by ADR-0017; VLAN schema still open.
 - Diagram editor library and supported file formats/size limits.
 - Work-order states, assignment, and closeout rules.
 - Offline dataset preparation and retention policy on shared devices.

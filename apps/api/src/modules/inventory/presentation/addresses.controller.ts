@@ -1,0 +1,77 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { AddressSummary } from '@techmap/contracts';
+import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
+import { AddressService } from '../application/address.service';
+import { CreateAddressDto, UpdateAddressDto } from './dto';
+
+@ApiTags('addresses')
+@ApiBearerAuth()
+@Controller({ path: 'addresses', version: '1' })
+@UseGuards(AuthGuard)
+export class AddressesController {
+  constructor(
+    private readonly addresses: AddressService,
+    private readonly contextFactory: RequestContextFactory,
+  ) {}
+
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List the addresses on an interface' })
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('interfaceId') interfaceId?: string,
+  ): Promise<{ data: AddressSummary[] }> {
+    if (!interfaceId) throw new BadRequestException('interfaceId is required');
+    const context = await this.context(request);
+    return { data: await this.addresses.list(context, interfaceId) };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Add an address to an interface; an interface may hold many' })
+  async create(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: CreateAddressDto,
+  ): Promise<{ data: AddressSummary }> {
+    const context = await this.context(request);
+    return {
+      data: await this.addresses.create(context, {
+        interfaceId: body.interfaceId,
+        address: body.address.trim(),
+        isPrimary: body.isPrimary ?? false,
+      }),
+    };
+  }
+
+  @Put(':addressId')
+  @ApiOperation({ summary: 'Change an address or mark it primary' })
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param('addressId') addressId: string,
+    @Body() body: UpdateAddressDto,
+  ): Promise<{ data: AddressSummary }> {
+    const context = await this.context(request);
+    const changes: { address?: string; isPrimary?: boolean } = {};
+    if (body.address !== undefined) changes.address = body.address.trim();
+    if (body.isPrimary !== undefined) changes.isPrimary = body.isPrimary;
+    return { data: await this.addresses.update(context, addressId, changes) };
+  }
+}

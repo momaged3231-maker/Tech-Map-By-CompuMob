@@ -92,3 +92,11 @@
 - **Alternatives rejected:** a narrower rule for either resource (nothing in the documentation distinguishes them from customers and sites); leaving both resources out of the matrix (would ship open or unusable endpoints).
 - **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` (ADR-P2-003).
 - **Open remainder:** permission rows for assets, interfaces, IP addresses, networks, drawings, work orders and exports, plus archive and restore mechanics (D-09).
+
+## ADR-P0-013 — Asset, Interface and Address Permissions (Taken 2026-12-23, pending product-owner review)
+
+- **Status:** TAKEN by the build for Phase 2 slice B, pending Product Owner confirmation. Revisitable.
+- **Decision:** assets, interfaces and addresses take the ADR-P0-011 rows unchanged: Tenant Owner and Tenant Admin do everything, IT Manager and Engineer create and update, Technician, Viewer and Auditor read, and no role deletes. Manufacturers and device models follow the asset rows.
+- **Why it was taken rather than left open:** the slice ships endpoints for all three, and ADR-P0-011 forbids inferring.
+- **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_B_INVENTORY.md` (ADR-P2-008).
+- **Open remainder:** networks, VLANs, connections, drawings, work orders, exports, archive and restore (D-09).

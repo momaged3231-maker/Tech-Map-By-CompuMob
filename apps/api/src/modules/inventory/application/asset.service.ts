@@ -1,0 +1,139 @@
+import {
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import type { AssetStatus, AssetSummary } from '@techmap/contracts';
+import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
+import { assertCan } from '../../../auth/permissions';
+import { isCheckViolation, isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
+import { claimsFor, type RequestContext } from '../../../common/request-context';
+import { UnitOfWork } from '../../../database/unit-of-work';
+import { AssetRepository } from '../infrastructure/asset.repository';
+
+export interface AssetInput {
+  siteId: string;
+  name: string;
+  status: AssetStatus;
+  manufacturerId: string | null;
+  modelId: string | null;
+  serialNumber: string | null;
+  notes: string | null;
+}
+
+function modelMismatch(): UnprocessableEntityException {
+  return new UnprocessableEntityException({
+    message: 'The device model does not belong to that manufacturer',
+    code: 'MODEL_MANUFACTURER_MISMATCH',
+  });
+}
+
+function assetRejected(): UnprocessableEntityException {
+  return new UnprocessableEntityException({ message: 'The asset data is not valid', code: 'ASSET_INVALID' });
+}
+
+/**
+ * Assets (ADR-0006, ADR-0013): the tag is allocated by the database and the
+ * provenance is always `documented` here, because a tenant request records what
+ * a person typed, never what a collector saw.
+ */
+@Injectable()
+export class AssetService {
+  constructor(
+    @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    private readonly repository: AssetRepository,
+  ) {}
+
+  private get db(): UnitOfWork {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    return this.unitOfWork;
+  }
+
+  async list(context: RequestContext, siteId?: string): Promise<AssetSummary[]> {
+    assertCan(context.role, 'asset', 'read');
+    return this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.listAssets(client, context.tenantId, siteId),
+    );
+  }
+
+  async create(context: RequestContext, input: AssetInput): Promise<AssetSummary> {
+    assertCan(context.role, 'asset', 'create');
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      if (!(await this.repository.siteExists(client, context.tenantId, input.siteId))) {
+        throw new NotFoundException('Site not found');
+      }
+
+      let created: AssetSummary;
+      try {
+        created = await this.repository.insertAsset(client, {
+          tenantId: context.tenantId,
+          ...input,
+          createdBy: context.userId,
+        });
+      } catch (error) {
+        if (isForeignKeyViolation(error)) throw modelMismatch();
+        if (isUniqueViolation(error)) throw new ConflictException({ message: 'Asset tag already taken', code: 'ASSET_TAG_TAKEN' });
+        if (isCheckViolation(error)) throw assetRejected();
+        throw error;
+      }
+
+      await this.audit.record(client, {
+        tenantId: context.tenantId,
+        actorUserId: context.userId,
+        action: 'asset.created',
+        targetType: 'asset',
+        targetId: created.id,
+        requestId: context.requestId,
+        metadata: { assetTag: created.assetTag, name: created.name, siteId: created.siteId, status: created.status },
+      });
+      return created;
+    });
+  }
+
+  async update(
+    context: RequestContext,
+    assetId: string,
+    changes: Partial<Omit<AssetInput, 'siteId'>>,
+  ): Promise<AssetSummary> {
+    assertCan(context.role, 'asset', 'update');
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const current = await this.repository.findAsset(client, context.tenantId, assetId);
+      if (!current) throw new NotFoundException('Asset not found');
+
+      let updated: AssetSummary | null;
+      try {
+        updated = await this.repository.updateAsset(client, {
+          tenantId: context.tenantId,
+          assetId,
+          name: changes.name ?? current.name,
+          status: changes.status ?? current.status,
+          manufacturerId:
+            changes.manufacturerId === undefined ? current.manufacturerId : changes.manufacturerId,
+          modelId: changes.modelId === undefined ? current.modelId : changes.modelId,
+          serialNumber: changes.serialNumber === undefined ? current.serialNumber : changes.serialNumber,
+          notes: changes.notes === undefined ? current.notes : changes.notes,
+        });
+      } catch (error) {
+        if (isForeignKeyViolation(error)) throw modelMismatch();
+        if (isCheckViolation(error)) throw assetRejected();
+        throw error;
+      }
+      if (!updated) throw new NotFoundException('Asset not found');
+
+      await this.audit.record(client, {
+        tenantId: context.tenantId,
+        actorUserId: context.userId,
+        action: 'asset.updated',
+        targetType: 'asset',
+        targetId: updated.id,
+        requestId: context.requestId,
+        metadata: { assetTag: updated.assetTag, name: updated.name, status: updated.status },
+      });
+      return updated;
+    });
+  }
+}

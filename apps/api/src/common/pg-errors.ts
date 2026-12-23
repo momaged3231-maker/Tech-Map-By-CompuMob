@@ -15,3 +15,13 @@ export function isForeignKeyViolation(error: unknown): boolean {
 export function isCheckViolation(error: unknown): boolean {
   return pgErrorCode(error) === '23514';
 }
+
+/** 23505 unique_violation: the value is already taken in its scope. */
+export function isUniqueViolation(error: unknown): boolean {
+  return pgErrorCode(error) === '23505';
+}
+
+/** 22P02 invalid_text_representation: the value could not be parsed as its type. */
+export function isInvalidTextRepresentation(error: unknown): boolean {
+  return pgErrorCode(error) === '22P02';
+}

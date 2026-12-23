@@ -41,6 +41,23 @@ describe('permission matrix (ADR-P0-011)', () => {
     }
   });
 
+  it('applies the same matrix to assets, interfaces and addresses', () => {
+    for (const role of all) {
+      expect(can(role, 'asset', 'read')).toBe(true);
+      expect(can(role, 'interface', 'read')).toBe(true);
+      expect(can(role, 'address', 'read')).toBe(true);
+    }
+    for (const role of ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer']) {
+      expect(can(role, 'asset', 'create')).toBe(true);
+      expect(can(role, 'interface', 'update')).toBe(true);
+      expect(can(role, 'address', 'create')).toBe(true);
+    }
+    for (const role of ['technician', 'viewer', 'auditor']) {
+      expect(can(role, 'asset', 'create')).toBe(false);
+      expect(can(role, 'address', 'update')).toBe(false);
+    }
+  });
+
   it('denies an unknown role everything', () => {
     expect(can('some_new_role', 'customer', 'read')).toBe(false);
   });

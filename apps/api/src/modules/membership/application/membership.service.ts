@@ -7,7 +7,8 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import type { InvitationSummary, MemberSummary, MembershipListData, MembershipStatus } from '@techmap/contracts';
+import type { Paged, PageQuery } from '../../../common/pagination';
+import type { InvitationSummary, MemberSummary, MembershipStatus } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
 import { isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
@@ -41,12 +42,24 @@ export class MembershipService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext): Promise<MembershipListData> {
+  async list(
+    context: RequestContext,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<MemberSummary>> {
     assertCan(context.role, 'membership', 'read');
-    return this.db.withTenantContext(claimsFor(context), async (client) => ({
-      members: await this.repository.listMembers(client, context.tenantId),
-      invitations: await this.repository.listInvitations(client, context.tenantId),
-    }));
+    return this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.listMembers(client, context.tenantId, options),
+    );
+  }
+
+  async listInvitations(
+    context: RequestContext,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<InvitationSummary>> {
+    assertCan(context.role, 'membership', 'read');
+    return this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.listInvitations(client, context.tenantId, options),
+    );
   }
 
   /**

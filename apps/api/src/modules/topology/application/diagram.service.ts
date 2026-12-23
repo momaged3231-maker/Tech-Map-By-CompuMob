@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import type { DiagramEdgeSummary, DiagramNodeSummary, DiagramShape, DiagramSummary, EdgeKind } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
@@ -38,10 +39,13 @@ export class DiagramService {
     return this.unitOfWork;
   }
 
-  async listDiagrams(context: RequestContext, siteId?: string): Promise<DiagramSummary[]> {
+  async listDiagrams(
+    context: RequestContext,
+    options: { siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramSummary>> {
     assertCan(context.role, 'diagram', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listDiagrams(client, context.tenantId, siteId),
+      this.repository.listDiagrams(client, context.tenantId, options),
     );
   }
 
@@ -103,10 +107,13 @@ export class DiagramService {
     });
   }
 
-  async listNodes(context: RequestContext, diagramId: string): Promise<DiagramNodeSummary[]> {
+  async listNodes(
+    context: RequestContext,
+    options: { diagramId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramNodeSummary>> {
     assertCan(context.role, 'diagram', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listNodes(client, context.tenantId, diagramId),
+      this.repository.listNodes(client, context.tenantId, options),
     );
   }
 
@@ -220,10 +227,13 @@ export class DiagramService {
     });
   }
 
-  async listEdges(context: RequestContext, diagramId: string): Promise<DiagramEdgeSummary[]> {
+  async listEdges(
+    context: RequestContext,
+    options: { diagramId: string; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DiagramEdgeSummary>> {
     assertCan(context.role, 'diagram', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listEdges(client, context.tenantId, diagramId),
+      this.repository.listEdges(client, context.tenantId, options),
     );
   }
 

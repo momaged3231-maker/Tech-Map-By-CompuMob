@@ -4,7 +4,7 @@ import type { AuditEvent, AuditPort } from '../../../audit/audit.port';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { CustomerRepository } from '../infrastructure/customer.repository';
 import { CustomerService } from './customer.service';
-import type { RequestContext } from './request-context';
+import type { RequestContext } from '../../../common/request-context';
 
 const context: RequestContext = {
   userId: 'user-1',

@@ -1,0 +1,78 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { LocationSummary } from '@techmap/contracts';
+import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
+import { LocationService } from '../application/location.service';
+import { CreateLocationDto, UpdateLocationDto } from './dto';
+
+@ApiTags('locations')
+@ApiBearerAuth()
+@Controller({ path: 'locations', version: '1' })
+@UseGuards(AuthGuard)
+export class LocationsController {
+  constructor(
+    private readonly locations: LocationService,
+    private readonly contextFactory: RequestContextFactory,
+  ) {}
+
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List the locations of a site' })
+  @ApiOkResponse({ description: 'Flat list; the client builds the tree from parentId' })
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('siteId') siteId?: string,
+  ): Promise<{ data: LocationSummary[] }> {
+    if (!siteId) throw new BadRequestException('siteId is required');
+    const context = await this.context(request);
+    return { data: await this.locations.list(context, siteId) };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Create a location in a site' })
+  async create(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: CreateLocationDto,
+  ): Promise<{ data: LocationSummary }> {
+    const context = await this.context(request);
+    return {
+      data: await this.locations.create(context, body.siteId, {
+        name: body.name.trim(),
+        kind: body.kind ?? 'area',
+        parentId: body.parentId ?? null,
+      }),
+    };
+  }
+
+  @Put(':locationId')
+  @ApiOperation({ summary: 'Rename a location or move it under another parent' })
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param('locationId') locationId: string,
+    @Body() body: UpdateLocationDto,
+  ): Promise<{ data: LocationSummary }> {
+    const context = await this.context(request);
+    const changes: { name?: string; parentId?: string | null } = {};
+    if (body.name !== undefined) changes.name = body.name.trim();
+    if (body.parentId !== undefined) changes.parentId = body.parentId;
+    return { data: await this.locations.update(context, locationId, changes) };
+  }
+}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
@@ -24,9 +24,12 @@ export class CustomersController {
   @Get()
   @ApiOperation({ summary: 'List customers in the active tenant' })
   @ApiOkResponse({ description: 'Customers visible to the caller' })
-  async list(@Req() request: AuthenticatedRequest): Promise<{ data: CustomerSummary[] }> {
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('includeArchived') includeArchived?: string,
+  ): Promise<{ data: CustomerSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.customers.list(context) };
+    return { data: await this.customers.list(context, includeArchived === 'true') };
   }
 
   @Post()
@@ -56,9 +59,10 @@ export class CustomersController {
   async listSites(
     @Req() request: AuthenticatedRequest,
     @Param('customerId') customerId: string,
+    @Query('includeArchived') includeArchived?: string,
   ): Promise<{ data: SiteSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.customers.listSites(context, customerId) };
+    return { data: await this.customers.listSites(context, customerId, includeArchived === 'true') };
   }
 
   @Post(':customerId/sites')

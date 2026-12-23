@@ -1,24 +1,27 @@
--- Storage bucket for documents, and the access rules that go with it.
+-- The document storage bucket.
 --
--- The bucket is created here rather than by hand so a fresh environment is
--- reproducible from the migrations. The API's own default is the source of truth
--- for both limits: `DOCUMENT_MAX_BYTES` defaults to 26214400 in
--- packages/contracts, and `DOCUMENT_ALLOWED_MIME_TYPES` defaults to the four types
--- below. Change them in packages/contracts first, then here, then redeploy the API;
--- `GET /api/v1/documents/storage-policy` prints what the API is enforcing so the
--- two can be compared without reading code.
+-- Scope, and why it is only this: `storage.objects` is owned by
+-- `supabase_storage_admin`, so an ordinary SQL connection (including the SQL editor,
+-- which runs as `postgres`) cannot create policies on it or enable RLS there: both
+-- fail with 42501 "must be owner of table objects". What such a connection *can* do
+-- is insert into `storage.buckets`, which is what this migration does.
 --
--- 26214400 bytes is 25 MiB, not 25 MB (25000000). The API measures bytes and its
--- message says MiB, so the bucket uses the same binary number; a decimal limit
--- would silently refuse the last 1.2 MB of what the API accepts.
+-- The two storage policies therefore live in
+-- `infrastructure/supabase/scripts/storage-policies.dashboard.sql` and are applied
+-- through the dashboard's storage policy editor, which is the supported path. They
+-- are not optional: without them a signed-in member cannot read or write a single
+-- object. `npm run db:verify` checks that both policies exist, so a forgotten
+-- dashboard step is caught rather than assumed.
 --
--- Supabase enables RLS on storage.objects by default and grants the client roles
--- access to it, so without these policies every upload fails with a permission
--- error rather than a clear refusal. The API uploads with the service role, which
--- bypasses RLS; the policies exist so a signed-in member using their own token can
--- only read or write inside their tenant's prefix.
+-- The API's constants are the source of truth for the limits. `DOCUMENT_MAX_BYTES`
+-- in packages/contracts is 26214400, which is 25 MiB, not 25 MB (25000000): the API
+-- measures bytes and its message says MiB, so a decimal limit would silently refuse
+-- the last 1.2 MB of what the API accepts. `DOCUMENT_ALLOWED_MIME_TYPES` lists the
+-- four types below. Change the contract first, then this file, then redeploy the API;
+-- the migration suite compares the two and fails if they drift.
 --
--- Idempotent: the bucket is upserted, the policies are dropped and recreated.
+-- Idempotent: the bucket is upserted on its id. Guarded so it is a no-op in an
+-- environment without the storage schema.
 
 do $$
 begin
@@ -39,20 +42,5 @@ begin
     set public = false,
         file_size_limit = excluded.file_size_limit,
         allowed_mime_types = excluded.allowed_mime_types;
-
-  alter table storage.objects enable row level security;
-
-  drop policy if exists techmap_documents_select on storage.objects;
-  drop policy if exists techmap_documents_insert on storage.objects;
-
-  -- The first path segment is the tenant id; the API writes every object as
-  -- `<tenant_id>/<document_id>` and nothing else.
-  create policy techmap_documents_select on storage.objects
-    for select to authenticated
-    using (bucket_id = 'asset-documents' and split_part(name, '/', 1) = public.current_tenant_id()::text);
-
-  create policy techmap_documents_insert on storage.objects
-    for insert to authenticated
-    with check (bucket_id = 'asset-documents' and split_part(name, '/', 1) = public.current_tenant_id()::text);
 end;
 $$;

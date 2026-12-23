@@ -110,3 +110,67 @@ export interface LocationSummary {
   name: string;
   createdAt: string;
 }
+
+export type AssetStatus = 'planned' | 'active' | 'maintenance' | 'retired';
+
+export const ASSET_STATUSES: readonly AssetStatus[] = ['planned', 'active', 'maintenance', 'retired'];
+
+/**
+ * ADR-0006. Documented is what a person recorded, observed is what a collector
+ * saw, simulated is what a model produced. They are separate values so no screen
+ * or query can quietly treat one as another.
+ */
+export type Provenance = 'documented' | 'observed' | 'simulated';
+
+export const PROVENANCES: readonly Provenance[] = ['documented', 'observed', 'simulated'];
+
+export interface ManufacturerSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface DeviceModelSummary {
+  id: string;
+  manufacturerId: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface AssetSummary {
+  id: string;
+  siteId: string;
+  assetTag: string;
+  name: string;
+  status: AssetStatus;
+  provenance: Provenance;
+  manufacturerId: string | null;
+  modelId: string | null;
+  serialNumber: string | null;
+  notes: string | null;
+  createdAt: string;
+}
+
+export type InterfaceKind = 'ethernet' | 'wifi' | 'virtual' | 'other';
+
+export const INTERFACE_KINDS: readonly InterfaceKind[] = ['ethernet', 'wifi', 'virtual', 'other'];
+
+export interface InterfaceSummary {
+  id: string;
+  assetId: string;
+  name: string;
+  macAddress: string | null;
+  kind: InterfaceKind;
+  provenance: Provenance;
+  createdAt: string;
+}
+
+export interface AddressSummary {
+  id: string;
+  interfaceId: string;
+  address: string;
+  family: 4 | 6;
+  isPrimary: boolean;
+  provenance: Provenance;
+  createdAt: string;
+}

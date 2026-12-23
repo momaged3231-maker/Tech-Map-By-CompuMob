@@ -23,12 +23,18 @@
     "test:api:e2e": "npm run build:packages && npm run test:e2e -w @techmap/api",
     "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs",
     "test:db": "node --test tests/db/pglite.test.mjs",
+    "test:db:migrations": "node --test tests/db/migrations.test.mjs",
+    "db:status": "node infrastructure/supabase/scripts/migrate.mjs status",
+    "db:migrate": "node infrastructure/supabase/scripts/migrate.mjs up",
+    "db:rollback": "node infrastructure/supabase/scripts/migrate.mjs down",
+    "db:baseline": "node infrastructure/supabase/scripts/migrate.mjs baseline",
     "test:contracts": "node --test tests/contracts/require.test.cjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^9.39.0",
     "eslint": "^9.39.0",
+    "pg": "^8.23.1",
     "prettier": "^3.6.2",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.39.0"

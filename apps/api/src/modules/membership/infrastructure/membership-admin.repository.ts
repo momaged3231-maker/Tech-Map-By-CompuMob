@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { InvitationSummary, MemberSummary, MembershipStatus } from '@techmap/contracts';
 
 interface MemberRow {
@@ -40,14 +41,46 @@ const toInvitation = (row: InvitationRow): InvitationSummary => ({
   createdAt: row.created_at.toISOString(),
 });
 
+/** Sort allowlists for the membership lists. */
+export const MEMBER_SORTS: SortSpec = {
+  columns: {
+    email: { expr: 'u.email', cast: 'text' },
+    role: { expr: 'm.role', cast: 'text' },
+    createdAt: { expr: 'm.created_at', cast: 'timestamptz' },
+  },
+  default: 'email',
+  defaultDirection: 'asc',
+};
+
+export const INVITATION_SORTS: SortSpec = {
+  columns: {
+    email: { expr: 'email', cast: 'text' },
+    status: { expr: 'status', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
+
 @Injectable()
 export class MembershipAdminRepository {
-  async listMembers(client: PoolClient, tenantId: string): Promise<MemberSummary[]> {
-    const { rows } = await client.query<MemberRow>(
-      `${MEMBER_SELECT} where m.tenant_id = $1 order by u.email`,
-      [tenantId],
-    );
-    return rows.map(toMember);
+  async listMembers(
+    client: PoolClient,
+    tenantId: string,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<MemberSummary>> {
+    return pagedQuery<MemberRow, MemberSummary>({
+      client,
+      select: 'm.id, m.user_id, u.email, m.role, m.status, m.created_at',
+      from: 'tenant_memberships m join users u on u.id = m.user_id',
+      idExpr: 'm.id',
+      where: ['m.tenant_id = $1'],
+      values: [tenantId],
+      page: options.page,
+      search: { expr: 'u.email', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.email, id: row.id }),
+      map: toMember,
+    });
   }
 
   async findMember(client: PoolClient, tenantId: string, membershipId: string): Promise<MemberSummary | null> {
@@ -106,13 +139,22 @@ export class MembershipAdminRepository {
     return rows[0]?.n ?? 0;
   }
 
-  async listInvitations(client: PoolClient, tenantId: string): Promise<InvitationSummary[]> {
-    const { rows } = await client.query<InvitationRow>(
-      `select id, email, role, status, created_at from tenant_invitations
-        where tenant_id = $1 order by created_at desc`,
-      [tenantId],
-    );
-    return rows.map(toInvitation);
+  async listInvitations(
+    client: PoolClient,
+    tenantId: string,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<InvitationSummary>> {
+    return pagedQuery<InvitationRow, InvitationSummary>({
+      client,
+      select: 'id, email, role, status, created_at',
+      from: 'tenant_invitations',
+      where: ['tenant_id = $1'],
+      values: [tenantId],
+      page: options.page,
+      search: { expr: 'email', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
+      map: toInvitation,
+    });
   }
 
   async insertInvitation(

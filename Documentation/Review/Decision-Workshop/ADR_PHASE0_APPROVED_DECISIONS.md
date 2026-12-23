@@ -107,3 +107,10 @@
 - **Decision:** documents and diagrams take the ADR-P0-011 rows unchanged: Tenant Owner and Tenant Admin do everything, IT Manager and Engineer create and update, Technician, Viewer and Auditor read, and no role deletes.
 - **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_C_DOCUMENTS_TOPOLOGY.md` (ADR-P2-012).
 - **Open remainder:** networks, VLANs, connections, work orders, maintenance, exports, archive and restore (D-09).
+
+## ADR-P0-015 — Network, VLAN and Connection Permissions (Taken 2026-12-23, pending product-owner review)
+
+- **Status:** TAKEN by the build for Phase 2 slice D, pending Product Owner confirmation. Revisitable.
+- **Decision:** networks, VLANs and connections take the ADR-P0-011 rows unchanged; segments and segment membership follow the network rows.
+- **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_D_NETWORK.md` (ADR-P2-016).
+- **Open remainder:** work orders, maintenance, exports, archive and restore (D-09), membership administration (PRD-RBAC-003).

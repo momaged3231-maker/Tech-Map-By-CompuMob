@@ -1,1 +1,63 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { VlanSummary } from '@techmap/contracts';
+import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
+import { NetworkService } from '../application/network.service';
+import { CreateVlanDto, UpdateVlanDto } from './dto';
 
+@ApiTags('networks')
+@ApiBearerAuth()
+@Controller({ path: 'vlans', version: '1' })
+@UseGuards(AuthGuard)
+export class VlansController {
+  constructor(
+    private readonly network: NetworkService,
+    private readonly contextFactory: RequestContextFactory,
+  ) {}
+
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List VLANs, optionally for one site' })
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('siteId') siteId?: string,
+  ): Promise<{ data: VlanSummary[] }> {
+    const context = await this.context(request);
+    return { data: await this.network.listVlans(context, siteId) };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Document a VLAN on a site' })
+  async create(@Req() request: AuthenticatedRequest, @Body() body: CreateVlanDto): Promise<{ data: VlanSummary }> {
+    const context = await this.context(request);
+    return {
+      data: await this.network.createVlan(context, {
+        siteId: body.siteId,
+        vlanNumber: body.vlanNumber,
+        name: body.name.trim(),
+        description: body.description?.trim() || null,
+      }),
+    };
+  }
+
+  @Put(':vlanId')
+  @ApiOperation({ summary: 'Change a VLAN number, name or description' })
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param('vlanId') vlanId: string,
+    @Body() body: UpdateVlanDto,
+  ): Promise<{ data: VlanSummary }> {
+    const context = await this.context(request);
+    const changes: { vlanNumber?: number; name?: string; description?: string | null } = {};
+    if (body.vlanNumber !== undefined) changes.vlanNumber = body.vlanNumber;
+    if (body.name !== undefined) changes.name = body.name.trim();
+    if (body.description !== undefined) changes.description = body.description?.trim() || null;
+    return { data: await this.network.updateVlan(context, vlanId, changes) };
+  }
+}

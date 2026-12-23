@@ -1,10 +1,29 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import type { InvitationSummary, MemberSummary, MembershipListData } from '@techmap/contracts';
+import type { InvitationSummary, MemberSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { MembershipService } from '../application/membership.service';
+import { MEMBER_SORTS } from '../infrastructure/membership-admin.repository';
 import { InviteMemberDto, UpdateMemberDto } from './dto';
 
 @ApiTags('membership')
@@ -23,9 +42,15 @@ export class MembershipsController {
 
   @Get()
   @ApiOperation({ summary: 'Members of the active tenant and pending invitations' })
-  async list(@Req() request: AuthenticatedRequest): Promise<{ data: MembershipListData }> {
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query() query: RawPageQuery,
+  ): Promise<Paged<MemberSummary>> {
     const context = await this.context(request);
-    return { data: await this.memberships.list(context) };
+    return this.memberships.list(context, {
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, MEMBER_SORTS),
+    });
   }
 
   @Post()

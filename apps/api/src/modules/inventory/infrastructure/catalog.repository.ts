@@ -1,15 +1,36 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
+
+/** Sort allowlist for catalog lists. */
+export const CATALOG_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'lower(name)', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'name',
+  defaultDirection: 'asc',
+};
 
 @Injectable()
 export class CatalogRepository {
-  async listManufacturers(client: PoolClient, tenantId: string): Promise<ManufacturerSummary[]> {
-    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
-      'select id, name, created_at from manufacturers where tenant_id = $1 order by lower(name)',
-      [tenantId],
-    );
-    return rows.map((row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }));
+  async listManufacturers(
+    client: PoolClient,
+    tenantId: string,
+    options: { search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<ManufacturerSummary>> {
+    return pagedQuery<{ id: string; name: string; created_at: Date }, ManufacturerSummary>({
+      client,
+      select: 'id, name, created_at',
+      from: 'manufacturers',
+      where: ['tenant_id = $1'],
+      values: [tenantId],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name.toLowerCase(), id: row.id }),
+      map: (row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }),
+    });
   }
 
   async insertManufacturer(
@@ -28,20 +49,24 @@ export class CatalogRepository {
   async listDeviceModels(
     client: PoolClient,
     tenantId: string,
-    manufacturerId?: string,
-  ): Promise<DeviceModelSummary[]> {
-    const { rows } = await client.query<{ id: string; manufacturer_id: string; name: string; created_at: Date }>(
-      `select id, manufacturer_id, name, created_at from device_models
-        where tenant_id = $1 and ($2::uuid is null or manufacturer_id = $2::uuid)
-        order by lower(name)`,
-      [tenantId, manufacturerId ?? null],
-    );
-    return rows.map((row) => ({
-      id: row.id,
-      manufacturerId: row.manufacturer_id,
-      name: row.name,
-      createdAt: row.created_at.toISOString(),
-    }));
+    options: { manufacturerId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DeviceModelSummary>> {
+    return pagedQuery<{ id: string; manufacturer_id: string; name: string; created_at: Date }, DeviceModelSummary>({
+      client,
+      select: 'id, manufacturer_id, name, created_at',
+      from: 'device_models',
+      where: ['tenant_id = $1', '($2::uuid is null or manufacturer_id = $2::uuid)'],
+      values: [tenantId, options.manufacturerId ?? null],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name.toLowerCase(), id: row.id }),
+      map: (row) => ({
+        id: row.id,
+        manufacturerId: row.manufacturer_id,
+        name: row.name,
+        createdAt: row.created_at.toISOString(),
+      }),
+    });
   }
 
   async insertDeviceModel(

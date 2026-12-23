@@ -117,7 +117,8 @@ describe('DocumentService (unit)', () => {
     const insertCalls = repository.insertDocument.mock.calls as unknown as Array<
       [unknown, { storagePath: string; originalFilename: string }]
     >;
-    const inserted = insertCalls[0]?.[1];
+    const [firstInsert] = insertCalls;
+    const inserted = firstInsert?.[1] ?? { storagePath: '', originalFilename: '' };
     expect(inserted.storagePath).toBe(puts[0]?.path);
     expect(inserted.originalFilename).toBe('evil.pdf');
   });

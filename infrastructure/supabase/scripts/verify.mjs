@@ -63,6 +63,10 @@ const FORBIDDEN_PRIVILEGES = ['DELETE', 'TRUNCATE', 'TRIGGER', 'REFERENCES', 'AL
 
 const CLIENT_ROLES = ['anon', 'authenticated'];
 
+/** Must match packages/contracts and migration 20261223180000. */
+const DOCUMENT_MAX_BYTES = 26214400;
+const DOCUMENT_ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+
 const results = [];
 function record(ok, label, detail = '') {
   results.push({ ok, label, detail });
@@ -166,6 +170,43 @@ try {
       unexpected.length === 0,
       `${role} holds only the privileges the API uses`,
       unexpected.map((row) => `${row.table_name}:${row.privilege_type}`).join(', ') || 'as expected',
+    );
+  }
+
+  // 5b. Document storage: the bucket and its policies. Skipped where the storage
+  //     schema is not installed, which is every environment without Supabase.
+  const storageSchema = await client.query(
+    "select 1 from information_schema.schemata where schema_name = 'storage'",
+  );
+  if (storageSchema.rows.length === 0) {
+    record(true, 'storage schema is absent, bucket checks skipped');
+  } else {
+    const bucket = await client.query(
+      "select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'asset-documents'",
+    );
+    record(bucket.rows.length === 1, 'the asset-documents bucket exists', bucket.rows.length ? '' : 'missing');
+    const row = bucket.rows[0];
+    if (row) {
+      record(row.public === false, 'the bucket is private');
+      record(
+        Number(row.file_size_limit) === DOCUMENT_MAX_BYTES,
+        'the bucket size limit matches the API default',
+        `${row.file_size_limit} vs ${DOCUMENT_MAX_BYTES}`,
+      );
+      const actual = [...(row.allowed_mime_types ?? [])].map(String).sort();
+      record(
+        JSON.stringify(actual) === JSON.stringify([...DOCUMENT_ALLOWED_MIME_TYPES].sort()),
+        'the bucket MIME list matches the API allowlist',
+        actual.join(', '),
+      );
+    }
+    const storagePolicies = await client.query(
+      "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'techmap_documents_%'",
+    );
+    record(
+      storagePolicies.rows.length === 2,
+      'the document storage policies exist',
+      storagePolicies.rows.map((policy) => policy.policyname).join(', ') || 'none',
     );
   }
 

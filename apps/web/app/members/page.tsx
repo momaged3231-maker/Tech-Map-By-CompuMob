@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary, type PagedData } from '@techmap/contracts';
+import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 export default function MembersPage() {
-  const members = useApi<PagedData<MemberSummary>>('/api/v1/memberships');
-  const invitations = useApi<PagedData<InvitationSummary>>('/api/v1/invitations');
+  const members = usePagedApi<MemberSummary>('/api/v1/memberships');
+  const invitations = usePagedApi<InvitationSummary>('/api/v1/invitations');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('viewer');
   const [message, setMessage] = useState('');
@@ -115,11 +116,11 @@ export default function MembersPage() {
       ) : (
         <>
           <h2>Members</h2>
-          {(members.data?.data ?? []).length === 0 ? (
+          {(members.data ?? []).length === 0 ? (
             <p>No members yet.</p>
           ) : (
             <ul>
-              {(members.data?.data ?? []).map((member) => (
+              {(members.data ?? []).map((member) => (
                 <li key={member.id}>
                   {member.email} <small>({member.status})</small>{' '}
                   <select
@@ -160,11 +161,11 @@ export default function MembersPage() {
           )}
 
           <h2>Pending invitations</h2>
-          {(invitations.data?.data ?? []).filter((invitation) => invitation.status === 'pending').length === 0 ? (
+          {(invitations.data ?? []).filter((invitation) => invitation.status === 'pending').length === 0 ? (
             <p>No pending invitations.</p>
           ) : (
             <ul>
-              {(invitations.data?.data ?? [])
+              {(invitations.data ?? [])
                 .filter((invitation) => invitation.status === 'pending')
                 .map((invitation) => (
                   <li key={invitation.id}>
@@ -202,6 +203,8 @@ export default function MembersPage() {
       <p>
         <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a>
       </p>
+      <Pager page={members.page} atFirstPage={members.atFirstPage} onNext={members.next} onPrevious={members.previous} />
+      <Pager page={invitations.page} atFirstPage={invitations.atFirstPage} onNext={invitations.next} onPrevious={invitations.previous} />
     </main>
   );
 }

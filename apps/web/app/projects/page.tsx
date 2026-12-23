@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 interface Customer {
   id: string;
@@ -24,8 +25,8 @@ interface Site {
 }
 
 export default function ProjectsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers');
-  const projects = useApi<Project[]>('/api/v1/projects');
+  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
+  const projects = usePagedApi<Project>('/api/v1/projects');
 
   const [customerId, setCustomerId] = useState('');
   const [name, setName] = useState('');
@@ -275,6 +276,7 @@ export default function ProjectsPage() {
       <p>
         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
       </p>
+      <Pager page={projects.page} atFirstPage={projects.atFirstPage} onNext={projects.next} onPrevious={projects.previous} />
     </main>
   );
 }

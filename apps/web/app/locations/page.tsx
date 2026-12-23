@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { LOCATION_KINDS, type LocationKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 interface Customer {
   id: string;
@@ -49,11 +50,11 @@ function toRows(locations: Location[]): TreeRow[] {
 }
 
 export default function LocationsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers');
+  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
   const [customerId, setCustomerId] = useState('');
-  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const locations = useApi<Location[]>(siteId ? `/api/v1/locations?siteId=${siteId}` : null);
+  const locations = usePagedApi<Location>(siteId ? `/api/v1/locations?siteId=${siteId}` : null);
 
   const [name, setName] = useState('');
   const [kind, setKind] = useState<LocationKind>('area');
@@ -278,6 +279,7 @@ export default function LocationsPage() {
       <p>
         <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/assets">Assets</a>
       </p>
+      <Pager page={locations.page} atFirstPage={locations.atFirstPage} onNext={locations.next} onPrevious={locations.previous} />
     </main>
   );
 }

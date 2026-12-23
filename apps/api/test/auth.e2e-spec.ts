@@ -1,8 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import { UnauthorizedException, VersioningType } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
+import { configureApp } from './../src/app.setup';
 import { TOKEN_VERIFIER, type VerifiedToken } from './../src/auth/token-verifier.port';
 
 /**
@@ -33,7 +34,7 @@ describe('Auth (e2e)', () => {
       })
       .compile();
     app = moduleFixture.createNestApplication();
-    app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
+    configureApp(app);
     await app.init();
   });
 

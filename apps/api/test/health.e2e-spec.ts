@@ -1,8 +1,8 @@
 import type { INestApplication } from '@nestjs/common';
-import { VersioningType } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
+import { configureApp } from './../src/app.setup';
 
 describe('Health (e2e)', () => {
   let app: INestApplication;
@@ -12,7 +12,7 @@ describe('Health (e2e)', () => {
       imports: [AppModule],
     }).compile();
     app = moduleFixture.createNestApplication();
-    app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
+    configureApp(app);
     await app.init();
   });
 

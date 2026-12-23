@@ -23,14 +23,20 @@ file and row disagree.
 | 8 | 20261223150000 | documents, document links, diagrams, nodes, edges | no |
 | 9 | 20261223160000 | networks, segments, VLANs, connections, endpoints | no |
 | 10 | 20261223170000 | invitations, membership acceptance function, `archived_at` | yes |
-| 11 | 20261223180000 | the `asset-documents` bucket and its storage policies | yes |
+| 11 | 20261223180000 | the `asset-documents` bucket (policies are a dashboard step, below) | yes |
 
 Migrations 1, 3, 4, 10 and 11 need ownership the runner's role does not have (a
 role, grants, policies, a definer function, and the `storage` schema), so run those
-in the SQL editor. For the bucket specifically there is a ready-made script:
-`infrastructure/supabase/scripts/storage-bucket.editor.sql`, which also prints a
-PASS/FAIL line per check and a rolled-back probe proving a tenant can write inside
-its own prefix and not outside it.
+in the SQL editor. For the bucket there is a ready-made script:
+`infrastructure/supabase/scripts/storage-bucket.editor.sql`, which prints a PASS or
+FAIL line per check and a rolled-back probe.
+
+**Then one manual step that no SQL connection can do.** The two policies on
+`storage.objects` must be created through the dashboard's storage policy editor,
+from `infrastructure/supabase/scripts/storage-policies.dashboard.sql`. `storage.objects`
+is owned by `supabase_storage_admin`, so the SQL editor, running as `postgres`, fails
+with 42501 "must be owner of table objects" and rolls back. Until the policies exist,
+every client upload and download is denied. `db:verify` fails if either is missing.
 
 The API's constants are the source of truth for the upload limits:
 `DOCUMENT_MAX_BYTES` (26214400, which is 25 MiB, not 25 MB) and
@@ -73,10 +79,12 @@ they drift.
    with a matching checksum, that all twenty-six tables exist with RLS on and at least
    one policy, that `anon` and `authenticated` hold no DELETE, TRUNCATE, TRIGGER or
    REFERENCES, and that a cross-tenant insert is refused.
-2. **The `asset-documents` bucket exists and matches the API.** `db:verify` checks the
-   bucket's privacy, size limit and MIME list against the API's constants, and that
-   both storage policies exist. `GET /api/v1/documents/storage-policy` prints what the
-   API is enforcing.
+2. **The `asset-documents` bucket exists and matches the API, and both storage
+   policies exist.** `db:verify` checks the bucket's privacy, size limit and MIME list
+   against the API's constants, and fails if either policy is missing. Run it with an
+   owner connection to see the bucket checks; as `techmap_api` it says it cannot read
+   `storage.buckets` and still checks the policies. `GET /api/v1/documents/storage-policy`
+   prints what the API is enforcing.
 3. **At least one active owner exists, with a verified TOTP factor.** Privileged roles
    require `aal2`; an owner without MFA can sign in but cannot administer anything.
 4. **`NEXT_PUBLIC_API_BASE_URL` is set in the web project before the build.** It is

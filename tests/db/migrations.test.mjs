@@ -27,6 +27,32 @@ const files = () =>
 
 let db;
 
+/**
+ * A PGlite database prepared the way the runner expects: the roles Supabase
+ * provides, and the runner's own schema_migrations table. Both setup blocks in
+ * this file use it so every migration is applied to the same shape of database.
+ */
+async function freshDatabase() {
+  const database = await PGlite.create();
+  await database.exec(`
+    create role authenticated nologin nobypassrls;
+    create role anon nologin nobypassrls;
+    create role techmap_api login nobypassrls;
+    grant authenticated to techmap_api;
+  `);
+  // Mirrors ensureTable() in infrastructure/supabase/scripts/migrate.mjs.
+  await database.exec(`
+    create table if not exists schema_migrations (
+      version text primary key,
+      name text not null,
+      checksum text not null,
+      applied_at timestamptz not null default now()
+    )
+  `);
+  return database;
+}
+
+
 async function asTenant(claims, fn) {
   await db.exec('set role authenticated');
   await db.exec('begin');
@@ -42,26 +68,7 @@ async function asTenant(claims, fn) {
 }
 
 before(async () => {
-  db = await PGlite.create();
-  // Roles Supabase provides; created here so the migrations can be applied as-is.
-  await db.exec(`
-    create role authenticated nologin nobypassrls;
-    create role anon nologin nobypassrls;
-    create role techmap_api login nobypassrls;
-    grant authenticated to techmap_api;
-  `);
-  // The runner creates this table before applying anything (see
-  // infrastructure/supabase/scripts/migrate.mjs, ensureTable). The harness applies
-  // the migration files directly, so it has to create the same table first or a
-  // migration that touches schema_migrations fails here while passing in production.
-  await db.exec(`
-    create table if not exists schema_migrations (
-      version text primary key,
-      name text not null,
-      checksum text not null,
-      applied_at timestamptz not null default now()
-    )
-  `);
+  db = await freshDatabase();
   for (const file of files()) {
     await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   }
@@ -136,13 +143,7 @@ test('a tenant may update its own row', async () => {
 });
 
 test('the down migration removes the foundation tables', async () => {
-  const probe = await PGlite.create();
-  await probe.exec(`
-    create role authenticated nologin nobypassrls;
-    create role anon nologin nobypassrls;
-    create role techmap_api login nobypassrls;
-    grant authenticated to techmap_api;
-  `);
+  const probe = await freshDatabase();
   for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   for (const file of files().reverse()) {
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));

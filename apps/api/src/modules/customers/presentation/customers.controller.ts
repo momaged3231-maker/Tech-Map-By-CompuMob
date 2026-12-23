@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { CustomerService } from '../application/customer.service';
+import { CUSTOMER_SORTS } from '../infrastructure/customer.repository';
 import { CreateCustomerDto, CreateSiteDto, RenameCustomerDto } from './dto';
 
 @ApiTags('customers')
@@ -26,10 +33,14 @@ export class CustomersController {
   @ApiOkResponse({ description: 'Customers visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('includeArchived') includeArchived?: string,
-  ): Promise<{ data: CustomerSummary[] }> {
+    @Query() query: RawPageQuery & { includeArchived?: string },
+  ): Promise<Paged<CustomerSummary>> {
     const context = await this.context(request);
-    return { data: await this.customers.list(context, includeArchived === 'true') };
+    return this.customers.list(context, {
+      includeArchived: query.includeArchived === 'true',
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, CUSTOMER_SORTS),
+    });
   }
 
   @Post()

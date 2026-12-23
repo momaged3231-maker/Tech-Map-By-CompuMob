@@ -26,9 +26,10 @@ export class NetworksController {
   async list(
     @Req() request: AuthenticatedRequest,
     @Query('siteId') siteId?: string,
+    @Query('includeArchived') includeArchived?: string,
   ): Promise<{ data: NetworkSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.network.listNetworks(context, siteId) };
+    return { data: await this.network.listNetworks(context, siteId, includeArchived === 'true') };
   }
 
   @Post()

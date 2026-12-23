@@ -3,21 +3,26 @@ import { inspectUpload, safeFilename } from './upload-policy';
 
 const pdf = Buffer.from('%PDF-1.7\n% test', 'utf8');
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
 const text = Buffer.from('site,rack\nA,1\n', 'utf8');
 
 describe('upload policy', () => {
-  it('accepts a real PDF, PNG, docx and text file', () => {
+  it('accepts the four types the bucket allows', () => {
     expect(inspectUpload({ filename: 'a.pdf', mimeType: 'application/pdf', bytes: pdf })).toBeNull();
     expect(inspectUpload({ filename: 'a.png', mimeType: 'image/png', bytes: png })).toBeNull();
+    expect(inspectUpload({ filename: 'a.jpg', mimeType: 'image/jpeg', bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0]) })).toBeNull();
     expect(
       inspectUpload({
-        filename: 'a.docx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        bytes: zip,
+        filename: 'a.webp',
+        mimeType: 'image/webp',
+        bytes: Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP')]),
       }),
     ).toBeNull();
-    expect(inspectUpload({ filename: 'a.csv', mimeType: 'text/csv', bytes: text })).toBeNull();
+  });
+
+  it('refuses a type the bucket does not allow, even though it is text', () => {
+    expect(inspectUpload({ filename: 'a.csv', mimeType: 'text/csv', bytes: text })?.code).toBe(
+      'DOCUMENT_TYPE_NOT_ALLOWED',
+    );
   });
 
   it('refuses a file whose content does not match its declared type', () => {
@@ -38,11 +43,6 @@ describe('upload policy', () => {
     expect(inspectUpload({ filename: 'a.pdf', mimeType: 'application/pdf', bytes: big })?.code).toBe(
       'DOCUMENT_TOO_LARGE',
     );
-  });
-
-  it('refuses binary content declared as text', () => {
-    const problem = inspectUpload({ filename: 'a.txt', mimeType: 'text/plain', bytes: Buffer.from([0x00, 0x01, 0x02]) });
-    expect(problem?.code).toBe('DOCUMENT_CONTENT_MISMATCH');
   });
 
   it('strips a path from the display filename', () => {

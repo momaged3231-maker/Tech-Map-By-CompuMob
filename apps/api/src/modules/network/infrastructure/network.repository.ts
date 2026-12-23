@@ -181,12 +181,19 @@ export class NetworkRepository {
     return row ? toVlan(row) : null;
   }
 
-  async listNetworks(client: PoolClient, tenantId: string, siteId?: string): Promise<NetworkSummary[]> {
+  async listNetworks(
+    client: PoolClient,
+    tenantId: string,
+    siteId?: string,
+    includeArchived = false,
+  ): Promise<NetworkSummary[]> {
     const { rows } = await client.query<NetworkRow>(
       `select ${NETWORK_COLUMNS} from networks
-        where tenant_id = $1 and ($2::uuid is null or site_id = $2::uuid)
+        where tenant_id = $1
+          and ($2::uuid is null or site_id = $2::uuid)
+          and ($3::boolean or archived_at is null)
         order by name`,
-      [tenantId, siteId ?? null],
+      [tenantId, siteId ?? null, includeArchived],
     );
     return rows.map(toNetwork);
   }
@@ -317,11 +324,17 @@ export class NetworkRepository {
     return toMember(row);
   }
 
-  async listConnections(client: PoolClient, tenantId: string, siteId?: string): Promise<ConnectionSummary[]> {
+  async listConnections(
+    client: PoolClient,
+    tenantId: string,
+    siteId?: string,
+    includeArchived = false,
+  ): Promise<ConnectionSummary[]> {
     const { rows } = await client.query<ConnectionRow>(
       `select ${CONNECTION_COLUMNS.split(', ').map((column) => `c.${column}`).join(', ')}
          from connections c
         where c.tenant_id = $1
+          and ($3::boolean or c.archived_at is null)
           and ($2::uuid is null or exists (
             select 1
               from connection_endpoints e
@@ -330,7 +343,7 @@ export class NetworkRepository {
              where e.connection_id = c.id and a.site_id = $2::uuid
           ))
         order by c.created_at desc`,
-      [tenantId, siteId ?? null],
+      [tenantId, siteId ?? null, includeArchived],
     );
     const connections = rows.map((row) => ({
       id: row.id,

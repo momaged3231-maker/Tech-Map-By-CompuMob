@@ -45,24 +45,11 @@ function startsWith(bytes: Buffer, signature: number[], offset = 0): boolean {
   return signature.every((value, index) => bytes[offset + index] === value);
 }
 
-function looksLikeZip(bytes: Buffer): boolean {
-  return startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]);
-}
-
-function looksLikeText(bytes: Buffer): boolean {
-  const window = bytes.subarray(0, 1024);
-  return !window.includes(0);
-}
-
 const SIGNATURES: Record<string, (bytes: Buffer) => boolean> = {
   'application/pdf': (bytes) => startsWith(bytes, [0x25, 0x50, 0x44, 0x46]),
   'image/png': (bytes) => startsWith(bytes, [0x89, 0x50, 0x4e, 0x47]),
   'image/jpeg': (bytes) => startsWith(bytes, [0xff, 0xd8, 0xff]),
   'image/webp': (bytes) => startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8),
-  'text/plain': looksLikeText,
-  'text/csv': looksLikeText,
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': looksLikeZip,
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': looksLikeZip,
 };
 
 export function inspectUpload(candidate: UploadCandidate, policy: DocumentPolicy = documentPolicy()): UploadProblem | null {

@@ -42,7 +42,7 @@
 | 23 | Scaffold/app baseline after approval | B | No app source/config exists. | Eng | Approved scaffold commit | Yes | Yes | Yes |
 | 24 | CI and dev/test environments | B | PENDING. | Eng | CI + isolated dev/test env | Yes | Yes | Yes |
 | 25 | Tenant isolation implementation and evidence | B | PENDING (RLS/policies/server-side tests). | Eng | Implementation + tests | Yes | Yes | Yes |
-| 26 | D-02 session/recovery numeric policies | B | OPEN. | PO/Eng | PO-approved values/defaults | Yes (auth impl.) | Yes | Yes |
+| 26 | D-02 session/recovery numeric policies | Resolved (2026-12-23) | D-02 values APPROVED: session lifetime 8 hours; recovery by all methods, email first, phone once an SMS provider exists (ADR-P0-010). | PO | Recorded | No | No | No |
 | 27 | D-28 onboarding flow details | B | OPEN; boundaries set by D-15a/D-03. | PO/Eng | PO-approved flow/AC | Partially | Yes | Yes |
 | 28 | Phase 1 vertical-slice plan | B | Required by exit criteria. | Eng | Plan artifact | Yes | Yes | Yes |
 | 29 | Tenant isolation test strategy / testable authz rules | B | Required by gates. | Eng | Test strategy artifact | Yes | Yes | Yes |
@@ -70,11 +70,11 @@
 
 | Class | Count | Rows |
 |---|---:|---|
-| Resolved | 17 | 1-17 |
+| Resolved | 18 | 1-17, 26 |
 | A (PO decision before Phase 1) | 0 | — |
 | A-cond (conditional on feature enablement; deferral/disabling = no Phase 1 block) | 2 | 18-19 |
 | B/C (deferred feature/default; not Phase 1 blocker) | 2 | 20-21 |
-| B (Engineering readiness before Phase 1) | 13 | 22-34 |
+| B (Engineering readiness before Phase 1) | 12 | 22-25, 27-34 |
 | C (Pilot launch requirement) | 10 | 35-44 |
 | D (Pre-production requirement) | 3 | 45-47 |
 | E (Deferred) | 1 | 48 |

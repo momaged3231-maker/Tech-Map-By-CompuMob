@@ -53,6 +53,37 @@ async function freshDatabase() {
 }
 
 
+/**
+ * Supabase ships the `storage` schema; PGlite does not. These are the columns the
+ * storage migration touches, so the bucket and its policies are exercised for real
+ * rather than skipped.
+ */
+const STORAGE_FIXTURE = `
+  create schema if not exists storage;
+  create table if not exists storage.buckets (
+    id text primary key,
+    name text not null,
+    owner uuid,
+    public boolean default false,
+    file_size_limit bigint,
+    allowed_mime_types text[],
+    created_at timestamptz default now(),
+    updated_at timestamptz default now()
+  );
+  create table if not exists storage.objects (
+    id uuid primary key default gen_random_uuid(),
+    bucket_id text references storage.buckets (id),
+    name text,
+    owner uuid,
+    created_at timestamptz default now(),
+    updated_at timestamptz default now(),
+    metadata jsonb
+  );
+  alter table storage.objects enable row level security;
+  grant usage on schema storage to authenticated;
+  grant select, insert on storage.objects to authenticated;
+`;
+
 async function asTenant(claims, fn) {
   await db.exec('set role authenticated');
   await db.exec('begin');
@@ -69,6 +100,7 @@ async function asTenant(claims, fn) {
 
 before(async () => {
   db = await freshDatabase();
+  await db.exec(STORAGE_FIXTURE);
   for (const file of files()) {
     await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   }
@@ -828,6 +860,79 @@ test('archiving is a timestamp on the row, not a delete', async () => {
   assert.equal(restored.rows.length, 1);
 });
 
+test('the storage bucket is created with the limits the API enforces', async () => {
+  const bucket = await db.query(
+    "select id, public, file_size_limit, allowed_mime_types from storage.buckets where id = 'asset-documents'",
+  );
+  assert.equal(bucket.rows.length, 1);
+  assert.equal(bucket.rows[0].public, false);
+  assert.equal(Number(bucket.rows[0].file_size_limit), 26214400);
+  assert.deepEqual([...bucket.rows[0].allowed_mime_types].sort(), [
+    'application/pdf',
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+  ]);
+
+  // The bucket and the API cannot drift apart silently: both numbers come from the
+  // contract file, so a change on one side fails here.
+  const contracts = readFileSync(
+    fileURLToPath(new URL('../../packages/contracts/src/index.ts', import.meta.url)),
+    'utf8',
+  );
+  const maxBytesExpression = /export const DOCUMENT_MAX_BYTES = ([0-9\s*]+);/.exec(contracts)?.[1] ?? '0';
+  const maxBytes = maxBytesExpression
+    .split('*')
+    .map((part) => Number(part.trim()))
+    .reduce((total, factor) => total * factor, 1);
+  assert.equal(maxBytes, Number(bucket.rows[0].file_size_limit), 'bucket size limit matches DOCUMENT_MAX_BYTES');
+
+  const mimeBlock = /export const DOCUMENT_ALLOWED_MIME_TYPES[^=]*=\s*\[([^\]]*)\]/.exec(contracts)?.[1] ?? '';
+  const mimeTypes = [...mimeBlock.matchAll(/'([^']+)'/g)].map((match) => match[1]).sort();
+  assert.deepEqual([...bucket.rows[0].allowed_mime_types].sort(), mimeTypes, 'bucket types match the contract');
+});
+
+test('storage objects are confined to the tenant path prefix', async () => {
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claimsA)]);
+
+    const inside = await db.query(
+      `insert into storage.objects (bucket_id, name) values ('asset-documents', '${TENANT_A}/document-1') returning name`,
+    );
+    assert.equal(inside.rows.length, 1);
+
+    // A refused statement aborts the transaction, so fence it with a savepoint
+    // before checking what the tenant can still see.
+    await db.exec('savepoint before_cross_tenant_write');
+    await assert.rejects(
+      db.query(
+        `insert into storage.objects (bucket_id, name) values ('asset-documents', '${TENANT_B}/document-2')`,
+      ),
+      /row-level security|policy/i,
+      'a tenant cannot write into another tenant prefix',
+    );
+    await db.exec('rollback to savepoint before_cross_tenant_write');
+
+    const visible = await db.query('select name from storage.objects');
+    assert.deepEqual(visible.rows.map((row) => row.name), [`${TENANT_A}/document-1`]);
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
+});
+
+test('the storage policies exist on storage.objects', async () => {
+  const policies = await db.query(
+    "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' order by policyname",
+  );
+  assert.deepEqual(policies.rows.map((row) => row.policyname), [
+    'techmap_documents_insert',
+    'techmap_documents_select',
+  ]);
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -872,10 +977,13 @@ test('a failed audit write rolls the mutation back', async () => {
 
 test('the down migrations remove every table the migrations created', async () => {
   const probe = await freshDatabase();
+  await probe.exec(STORAGE_FIXTURE);
   for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   for (const file of files().reverse()) {
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
+  const bucketLeft = await probe.query("select count(*)::int as n from storage.buckets where id = 'asset-documents'");
+  assert.equal(bucketLeft.rows[0].n, 0, 'the empty bucket is removed by the down migration');
   const left = await probe.query(
     "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges','vlans','networks','network_segments','segment_members','connections','connection_endpoints','tenant_invitations')",
   );

@@ -31,6 +31,7 @@ function stackOf(value: unknown): string | undefined {
 
 interface DescribedError {
   message: string;
+  code?: string;
   details?: unknown[];
 }
 
@@ -72,6 +73,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
   }
 
   private codeFor(status: number, described: DescribedError): string {
+    if (described.code) return described.code;
     if (status === HttpStatus.BAD_REQUEST && described.details) return 'VALIDATION_ERROR';
     return CODE_BY_STATUS[status] ?? (status >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_FAILED');
   }
@@ -88,13 +90,15 @@ export class ApiExceptionFilter implements ExceptionFilter {
     }
 
     if (payload && typeof payload === 'object') {
+      const explicitCode = (payload as { code?: unknown }).code;
+      const code = typeof explicitCode === 'string' && explicitCode.length > 0 ? explicitCode : undefined;
       const raw = (payload as { message?: unknown }).message;
       if (Array.isArray(raw)) {
         const messages = raw.filter((item): item is string => typeof item === 'string');
-        return { message: 'Request validation failed', details: messages };
+        return { message: 'Request validation failed', ...(code ? { code } : {}), details: messages };
       }
       if (typeof raw === 'string' && raw.length > 0) {
-        return { message: raw };
+        return { message: raw, ...(code ? { code } : {}) };
       }
     }
 

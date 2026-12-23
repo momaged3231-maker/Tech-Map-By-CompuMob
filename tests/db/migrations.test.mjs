@@ -313,6 +313,129 @@ test('no DELETE grant exists on the slice A tables', async () => {
   }
 });
 
+test('assets are tenant-scoped and the database allocates the tag', async () => {
+  await db.exec(`
+    insert into assets (id, tenant_id, site_id, name, status) values
+      ('a0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Core switch', 'active'),
+      ('a0000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'd0000000-0000-0000-0000-00000000000b', 'Edge router', 'planned');
+  `);
+
+  const rows = await db.query('select asset_tag from assets order by id');
+  assert.ok(
+    rows.rows.every((row) => /^TM-[0-9]{6,}$/.test(row.asset_tag)),
+    `tags look generated: ${rows.rows.map((r) => r.asset_tag).join(', ')}`,
+  );
+  assert.equal(new Set(rows.rows.map((r) => r.asset_tag)).size, rows.rows.length, 'tags are unique');
+
+  const seen = await asTenant(claimsA, () => db.query('select id from assets'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['a0000000-0000-0000-0000-00000000000a']);
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(`insert into assets (tenant_id, site_id, name, status) values ('${TENANT_B}', 'd0000000-0000-0000-0000-00000000000b', 'Sneaky', 'planned')`),
+    ),
+    /row-level security|policy/i,
+  );
+});
+
+test('an asset tag cannot be changed', async () => {
+  await assert.rejects(
+    db.query("update assets set asset_tag = 'TM-999999' where id = 'a0000000-0000-0000-0000-00000000000a'"),
+    /immutable/i,
+  );
+});
+
+test('a tenant request can only record documented facts', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into assets (tenant_id, site_id, name, status, provenance)
+         values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Seen by a collector', 'active', 'observed')`,
+      ),
+    ),
+    /documented/i,
+  );
+
+  // The collector path (a privileged connection) may record an observation, and it
+  // stays distinguishable from documentation.
+  await db.query(
+    `insert into assets (id, tenant_id, site_id, name, status, provenance)
+     values ('a0000000-0000-0000-0000-00000000000c', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Discovered printer', 'active', 'observed')`,
+  );
+  const seen = await asTenant(claimsA, () =>
+    db.query("select provenance from assets where id = 'a0000000-0000-0000-0000-00000000000c'"),
+  );
+  assert.equal(seen.rows[0].provenance, 'observed');
+});
+
+test('interfaces belong to an asset in the same tenant', async () => {
+  await db.exec(`
+    insert into network_interfaces (id, tenant_id, asset_id, name, mac_address, kind) values
+      ('b0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'a0000000-0000-0000-0000-00000000000a', 'eth0', 'aa:bb:cc:dd:ee:01', 'ethernet');
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select id from network_interfaces'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['b0000000-0000-0000-0000-00000000000a']);
+
+  // Another tenant's asset cannot be adopted.
+  await assert.rejects(
+    db.query(
+      `insert into network_interfaces (tenant_id, asset_id, name) values ('${TENANT_A}', 'a0000000-0000-0000-0000-00000000000b', 'wrong')`,
+    ),
+    /foreign key/i,
+  );
+
+  // One name per asset, and one MAC format.
+  await assert.rejects(
+    db.query(
+      `insert into network_interfaces (tenant_id, asset_id, name) values ('${TENANT_A}', 'a0000000-0000-0000-0000-00000000000a', 'eth0')`,
+    ),
+    /duplicate key|unique/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into network_interfaces (tenant_id, asset_id, name, mac_address) values ('${TENANT_A}', 'a0000000-0000-0000-0000-00000000000a', 'eth1', 'AA-BB-CC')`,
+    ),
+    /check constraint|violates/i,
+  );
+});
+
+test('one interface holds many addresses, v4 and v6, without duplicates', async () => {
+  await db.exec(`
+    insert into interface_addresses (tenant_id, interface_id, address, is_primary) values
+      ('${TENANT_A}', 'b0000000-0000-0000-0000-00000000000a', '10.0.0.5', true),
+      ('${TENANT_A}', 'b0000000-0000-0000-0000-00000000000a', '2001:db8::5', false);
+  `);
+
+  const seen = await asTenant(claimsA, () =>
+    db.query('select address, family(address) as family from interface_addresses order by family'),
+  );
+  assert.deepEqual(seen.rows.map((r) => r.family), [4, 6]);
+
+  await assert.rejects(
+    db.query(
+      `insert into interface_addresses (tenant_id, interface_id, address) values ('${TENANT_A}', 'b0000000-0000-0000-0000-00000000000a', '10.0.0.5')`,
+    ),
+    /duplicate key|unique/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into interface_addresses (tenant_id, interface_id, address) values ('${TENANT_A}', 'b0000000-0000-0000-0000-00000000000a', '999.1.1.1')`,
+    ),
+    /invalid input syntax|inet/i,
+  );
+});
+
+test('no DELETE grant exists on the slice B tables', async () => {
+  for (const table of ['manufacturers', 'device_models', 'assets', 'network_interfaces', 'interface_addresses']) {
+    await assert.rejects(
+      asTenant(claimsA, () => db.query(`delete from ${table}`)),
+      /permission denied/i,
+      `${table} must not be deletable by an application role`,
+    );
+  }
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -362,7 +485,7 @@ test('the down migrations remove every table the migrations created', async () =
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
   const left = await probe.query(
-    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations')",
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses')",
   );
   assert.equal(left.rows[0].n, 0);
   await probe.close();

@@ -1,10 +1,17 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ProjectLinkResult, ProjectSummary, SiteSummary } from '@techmap/contracts';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
 import { ProjectService } from '../application/project.service';
+import { PROJECT_SORTS } from '../infrastructure/project.repository';
 import { CreateProjectDto, LinkSiteDto, UpdateProjectDto } from './dto';
 
 @ApiTags('projects')
@@ -26,11 +33,15 @@ export class ProjectsController {
   @ApiOkResponse({ description: 'Projects visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('customerId') customerId?: string,
-    @Query('includeArchived') includeArchived?: string,
-  ): Promise<{ data: ProjectSummary[] }> {
+    @Query() query: RawPageQuery & { customerId?: string; includeArchived?: string },
+  ): Promise<Paged<ProjectSummary>> {
     const context = await this.context(request);
-    return { data: await this.projects.list(context, customerId, includeArchived === 'true') };
+    return this.projects.list(context, {
+      customerId: query.customerId,
+      includeArchived: query.includeArchived === 'true',
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, PROJECT_SORTS),
+    });
   }
 
   @Post()

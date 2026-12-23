@@ -1,21 +1,36 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
+
+/** Sort allowlist for customer lists. */
+export const CUSTOMER_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
 
 @Injectable()
 export class CustomerRepository {
-  async listCustomers(client: PoolClient, tenantId: string, includeArchived = false): Promise<CustomerSummary[]> {
-    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
-      `select id, name, created_at from customers
-        where tenant_id = $1 and ($2::boolean or archived_at is null)
-        order by created_at desc`,
-      [tenantId, includeArchived],
-    );
-    return rows.map((row: { id: string; name: string; created_at: Date }) => ({
-      id: row.id,
-      name: row.name,
-      createdAt: row.created_at.toISOString(),
-    }));
+  async listCustomers(
+    client: PoolClient,
+    tenantId: string,
+    options: { includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<CustomerSummary>> {
+    return pagedQuery<{ id: string; name: string; created_at: Date }, CustomerSummary>({
+      client,
+      select: 'id, name, created_at',
+      from: 'customers',
+      where: ['tenant_id = $1', '($2::boolean or archived_at is null)'],
+      values: [tenantId, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: (row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }),
+    });
   }
 
   async insertCustomer(

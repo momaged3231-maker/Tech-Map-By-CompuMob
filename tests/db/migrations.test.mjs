@@ -50,6 +50,18 @@ before(async () => {
     create role techmap_api login nobypassrls;
     grant authenticated to techmap_api;
   `);
+  // The runner creates this table before applying anything (see
+  // infrastructure/supabase/scripts/migrate.mjs, ensureTable). The harness applies
+  // the migration files directly, so it has to create the same table first or a
+  // migration that touches schema_migrations fails here while passing in production.
+  await db.exec(`
+    create table if not exists schema_migrations (
+      version text primary key,
+      name text not null,
+      checksum text not null,
+      applied_at timestamptz not null default now()
+    )
+  `);
   for (const file of files()) {
     await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   }

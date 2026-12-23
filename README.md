@@ -44,6 +44,22 @@ npm run test:integration:web-api
 Every response carries `meta.requestId`; the same value is echoed in the
 `x-request-id` response header and propagated when a client supplies one.
 
+## Authentication (BFF)
+
+The browser never holds a Supabase key and never persists a token. The Next.js BFF
+(`apps/web/app/auth/*`) signs in server-side, returns the access token to browser
+memory and keeps the refresh token in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie
+scoped to `/auth` with an 8 hour lifetime (D-02). The API verifies the Bearer token
+against the project JWKS and resolves memberships from the database; Tenant Owner and
+Tenant Admin require `aal2` (`MFA_REQUIRED` otherwise).
+
+Endpoints: `POST /auth/signup`, `/auth/login`, `/auth/token`, `/auth/logout`,
+`/auth/mfa/enroll`, `/auth/mfa/verify`. All of them require the `x-techmap-bff: 1`
+header and a same-origin `Origin`.
+
+Live check against a real project (opt-in, skipped without secrets):
+`TEST_VERIFIED_EMAIL=... TEST_VERIFIED_PASSWORD=... SUPABASE_URL=... SUPABASE_PUBLISHABLE_KEY=... npm run test:auth:live`
+
 ## Database
 
 The schema lives in `infrastructure/supabase/migrations` as numbered SQL, each with

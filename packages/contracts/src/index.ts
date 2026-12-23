@@ -50,3 +50,19 @@ export interface ReadinessData {
 }
 
 export type ReadinessResponse = ApiSuccessEnvelope<ReadinessData>;
+
+export interface MembershipSummary {
+  tenantId: string;
+  role: string;
+  status: string;
+}
+
+export interface MeData {
+  userId: string;
+  email?: string;
+  aal: 'aal1' | 'aal2';
+  mfaRequired: boolean;
+  memberships: MembershipSummary[];
+}
+
+export type MeResponse = ApiSuccessEnvelope<MeData>;

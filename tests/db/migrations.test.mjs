@@ -130,6 +130,13 @@ test('no DELETE grant exists for any tenant table', async () => {
   );
 });
 
+test('a user sees only their own memberships without a tenant claim', async () => {
+  const rows = await asTenant({ sub: USER_A }, () =>
+    db.query('select user_id from tenant_memberships order by user_id'),
+  );
+  assert.deepEqual(rows.rows.map((r) => r.user_id), [USER_A]);
+});
+
 test('missing claims see nothing', async () => {
   const rows = await asTenant(null, () => db.query('select id from tenant_memberships'));
   assert.equal(rows.rows.length, 0);

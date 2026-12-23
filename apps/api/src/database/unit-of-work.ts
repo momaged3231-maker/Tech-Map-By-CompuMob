@@ -26,6 +26,22 @@ export class UnitOfWork {
   constructor(private readonly pool: Pool) {}
 
   async withTenantContext<T>(claims: TenantClaims, work: (client: PoolClient) => Promise<T>): Promise<T> {
+    return this.run(claims, work);
+  }
+
+  /**
+   * No tenant claim, only the subject. Used for the one legitimate pre-tenant
+   * read: a user listing their own memberships. The RLS policy allows it, and
+   * nothing else, so this cannot read another tenant's rows.
+   */
+  async withUserContext<T>(userId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
+    return this.run({ sub: userId }, work);
+  }
+
+  private async run<T>(
+    claims: TenantClaims | Record<string, unknown>,
+    work: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
     const client = await this.pool.connect();
     try {
       await client.query('begin');

@@ -20,5 +20,6 @@ jobs:
       - run: npm run test:contracts
       - run: npm run test:api:e2e
       - run: npm run test:db
+      - run: npm run test:db:migrations
       - run: npm audit --audit-level=high
       - run: npm run test:integration:web-api

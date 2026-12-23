@@ -1,0 +1,143 @@
+/**
+ * Applies the real migrations in infrastructure/supabase/migrations to an
+ * in-memory PGlite database and proves the tenant isolation policies behave.
+ *
+ * What this proves: the SQL applies cleanly in order, the down migration is a
+ * real rollback, and the RLS policies scope reads and writes by tenant context.
+ * What it does not prove: connection-pool isolation or Supabase-specific
+ * behaviour (pooler, auth schema, GoTrue). Those need a real project.
+ */
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+
+const MIGRATIONS = fileURLToPath(new URL('../../infrastructure/supabase/migrations/', import.meta.url));
+const TENANT_A = '11111111-1111-1111-1111-111111111111';
+const TENANT_B = '22222222-2222-2222-2222-222222222222';
+const USER_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+const USER_B = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+const USER_C = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+
+const files = () =>
+  readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql'))
+    .sort();
+
+let db;
+
+async function asTenant(claims, fn) {
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  try {
+    if (claims) {
+      await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
+    }
+    return await fn();
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
+}
+
+before(async () => {
+  db = await PGlite.create();
+  // Roles Supabase provides; created here so the migrations can be applied as-is.
+  await db.exec(`
+    create role authenticated nologin nobypassrls;
+    create role anon nologin nobypassrls;
+    create role techmap_api login nobypassrls;
+    grant authenticated to techmap_api;
+  `);
+  for (const file of files()) {
+    await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
+  }
+  await db.exec(`
+    insert into tenants (id, name, slug) values ('${TENANT_A}','Tenant A','a'), ('${TENANT_B}','Tenant B','b');
+    insert into users (id, email) values ('${USER_A}','a@x.test'), ('${USER_B}','b@x.test'), ('${USER_C}','c@x.test');
+    insert into tenant_memberships (tenant_id, user_id, role, status) values
+      ('${TENANT_A}','${USER_A}','tenant_owner','active'),
+      ('${TENANT_A}','${USER_B}','viewer','active'),
+      ('${TENANT_B}','${USER_C}','tenant_owner','active');
+  `);
+});
+
+after(async () => {
+  await db.close();
+});
+
+const claimsA = { sub: USER_A, tenant_id: TENANT_A, role: 'authenticated', aal: 'aal2' };
+
+test('every migration file has a matching down file', () => {
+  for (const file of files()) {
+    assert.ok(
+      readdirSync(MIGRATIONS).includes(file.replace(/\.sql$/, '.down.sql')),
+      `${file} has no .down.sql`,
+    );
+  }
+});
+
+test('memberships and tenants are scoped to the claim tenant', async () => {
+  const rows = await asTenant(claimsA, () => db.query('select tenant_id from tenant_memberships'));
+  assert.equal(rows.rows.length, 2);
+  assert.ok(rows.rows.every((r) => r.tenant_id === TENANT_A));
+  const tenants = await asTenant(claimsA, () => db.query('select id from tenants'));
+  assert.deepEqual(tenants.rows.map((r) => r.id), [TENANT_A]);
+});
+
+test('users are visible only to self and same-tenant members', async () => {
+  const rows = await asTenant(claimsA, () => db.query('select id from users order by id'));
+  assert.deepEqual(rows.rows.map((r) => r.id), [USER_A, USER_B]);
+});
+
+test('cross-tenant insert is denied by policy', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(`insert into tenant_memberships (tenant_id, user_id, role) values ('${TENANT_B}','${USER_C}','viewer')`),
+    ),
+    /row-level security|policy/i,
+  );
+});
+
+test('no DELETE grant exists for any tenant table', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () => db.query('delete from users')),
+    /permission denied/i,
+  );
+  await assert.rejects(
+    asTenant(claimsA, () => db.query('delete from tenant_memberships')),
+    /permission denied/i,
+  );
+});
+
+test('missing claims see nothing', async () => {
+  const rows = await asTenant(null, () => db.query('select id from tenant_memberships'));
+  assert.equal(rows.rows.length, 0);
+});
+
+test('a tenant may update its own row', async () => {
+  const result = await asTenant(claimsA, () =>
+    db.query(`update tenants set name='A renamed' where id='${TENANT_A}'`),
+  );
+  assert.equal(result.affectedRows, 1);
+});
+
+test('the down migration removes the foundation tables', async () => {
+  const probe = await PGlite.create();
+  await probe.exec(`
+    create role authenticated nologin nobypassrls;
+    create role anon nologin nobypassrls;
+    create role techmap_api login nobypassrls;
+    grant authenticated to techmap_api;
+  `);
+  for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));
+  for (const file of files().reverse()) {
+    await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
+  }
+  const left = await probe.query(
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships')",
+  );
+  assert.equal(left.rows[0].n, 0);
+  await probe.close();
+});

@@ -44,6 +44,22 @@ npm run test:integration:web-api
 Every response carries `meta.requestId`; the same value is echoed in the
 `x-request-id` response header and propagated when a client supplies one.
 
+## Database
+
+The schema lives in `infrastructure/supabase/migrations` as numbered SQL, each with
+a `.down.sql` rollback. The runner owns transaction control, so migrations must not
+contain `BEGIN`/`COMMIT`. Commands need `DATABASE_URL`:
+
+```bash
+npm run db:status     # applied and pending
+npm run db:migrate    # apply pending in order (add --dry-run to preview)
+npm run db:rollback   # roll back the latest, or --to <version>
+npm run db:baseline   # record files as applied without executing
+```
+
+`/api/v1/health` reports the Postgres readiness check only when `DATABASE_URL` is
+configured; otherwise `checks` is empty and the API runs without a database.
+
 ## Boundaries
 
 - Web never accesses PostgreSQL directly and holds no service-role key.

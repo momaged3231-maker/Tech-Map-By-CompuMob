@@ -29,6 +29,10 @@ export const apiEnvSchema = z.object({
   // privileged operations require a separately designed restricted boundary.
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+  // Database access. Absent means the API runs without a database (tests, CI);
+  // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
+  DATABASE_URL: z.string().min(1).optional(),
+  DATABASE_SSL: z.enum(['require', 'disable']).default('require'),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

@@ -3,7 +3,9 @@ import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DocumentsModule } from './modules/documents/documents.module';
+import { ArchiveModule } from './modules/archive/archive.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { MembershipModule } from './modules/membership/membership.module';
 import { NetworkModule } from './modules/network/network.module';
 import { StructureModule } from './modules/structure/structure.module';
 import { TopologyModule } from './modules/topology/topology.module';
@@ -26,6 +28,8 @@ import { HealthModule } from './modules/health/health.module';
     DocumentsModule,
     TopologyModule,
     NetworkModule,
+    MembershipModule,
+    ArchiveModule,
   ],
 })
 export class AppModule {}

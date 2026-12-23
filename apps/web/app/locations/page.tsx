@@ -276,7 +276,7 @@ export default function LocationsPage() {
       )}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/sites">Sites</a>
+        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/assets">Assets</a>
       </p>
     </main>
   );

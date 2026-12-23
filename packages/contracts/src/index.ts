@@ -321,3 +321,63 @@ export interface ConnectionSummary {
   provenance: Provenance;
   endpoints: ConnectionEndpointSummary[];
 }
+
+export type MembershipStatus = 'invited' | 'active' | 'suspended' | 'removed';
+
+export const MEMBERSHIP_STATUSES: readonly MembershipStatus[] = ['invited', 'active', 'suspended', 'removed'];
+
+export const ASSIGNABLE_ROLES: readonly string[] = [
+  'tenant_owner',
+  'tenant_admin',
+  'it_manager',
+  'engineer',
+  'technician',
+  'viewer',
+  'auditor',
+];
+
+export interface MemberSummary {
+  id: string;
+  userId: string;
+  email: string;
+  role: string;
+  status: MembershipStatus;
+  createdAt: string;
+}
+
+export interface InvitationSummary {
+  id: string;
+  email: string;
+  role: string;
+  status: 'pending' | 'accepted' | 'revoked';
+  createdAt: string;
+}
+
+export interface MembershipListData {
+  members: MemberSummary[];
+  invitations: InvitationSummary[];
+}
+
+/** Resources that can be archived (D-09). */
+export type ArchivableResource = 'customer' | 'project' | 'site' | 'asset' | 'network' | 'connection';
+
+export const ARCHIVABLE_RESOURCES: readonly ArchivableResource[] = [
+  'customer',
+  'project',
+  'site',
+  'asset',
+  'network',
+  'connection',
+];
+
+export interface ArchiveResult {
+  resource: ArchivableResource;
+  id: string;
+  archivedAt: string | null;
+}
+
+export interface DocumentStoragePolicy {
+  bucket: string;
+  maxBytes: number;
+  allowedMimeTypes: string[];
+}

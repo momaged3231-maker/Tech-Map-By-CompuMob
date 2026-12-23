@@ -7,6 +7,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import { randomUUID, createHash } from 'node:crypto';
 import type {
   DocumentDownload,
@@ -47,11 +48,11 @@ export class DocumentService {
 
   async list(
     context: RequestContext,
-    filter: { assetId?: string; siteId?: string } = {},
-  ): Promise<DocumentSummary[]> {
+    options: { assetId?: string | undefined; siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<DocumentSummary>> {
     assertCan(context.role, 'document', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listDocuments(client, context.tenantId, filter),
+      this.repository.listDocuments(client, context.tenantId, options),
     );
   }
 

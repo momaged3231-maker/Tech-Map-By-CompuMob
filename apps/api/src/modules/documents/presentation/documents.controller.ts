@@ -51,7 +51,12 @@ export class DocumentsController {
     @Query('siteId') siteId?: string,
   ): Promise<{ data: DocumentSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.documents.list(context, { assetId, siteId }) };
+    return {
+      data: await this.documents.list(context, {
+        ...(assetId === undefined ? {} : { assetId }),
+        ...(siteId === undefined ? {} : { siteId }),
+      }),
+    };
   }
 
   @Post()

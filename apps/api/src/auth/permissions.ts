@@ -9,7 +9,10 @@ export type Resource =
   | 'interface'
   | 'address'
   | 'document'
-  | 'diagram';
+  | 'diagram'
+  | 'network'
+  | 'vlan'
+  | 'connection';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -61,6 +64,21 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
   },
   diagram: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  network: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  vlan: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  connection: {
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],

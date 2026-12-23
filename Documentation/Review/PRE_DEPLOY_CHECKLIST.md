@@ -23,9 +23,20 @@ file and row disagree.
 | 8 | 20261223150000 | documents, document links, diagrams, nodes, edges | no |
 | 9 | 20261223160000 | networks, segments, VLANs, connections, endpoints | no |
 | 10 | 20261223170000 | invitations, membership acceptance function, `archived_at` | yes |
+| 11 | 20261223180000 | the `asset-documents` bucket and its storage policies | yes |
 
-Migrations 3, 4, 10 and 1 need table ownership (grants, policies, a definer
-function), which `techmap_api` does not have: run those in the SQL editor.
+Migrations 1, 3, 4, 10 and 11 need ownership the runner's role does not have (a
+role, grants, policies, a definer function, and the `storage` schema), so run those
+in the SQL editor. For the bucket specifically there is a ready-made script:
+`infrastructure/supabase/scripts/storage-bucket.editor.sql`, which also prints a
+PASS/FAIL line per check and a rolled-back probe proving a tenant can write inside
+its own prefix and not outside it.
+
+The API's constants are the source of truth for the upload limits:
+`DOCUMENT_MAX_BYTES` (26214400, which is 25 MiB, not 25 MB) and
+`DOCUMENT_ALLOWED_MIME_TYPES` in `packages/contracts`. The bucket in migration 11
+must list exactly those values; the migration suite compares the two and fails if
+they drift.
 
 ## 2. Environment variables
 
@@ -62,9 +73,10 @@ function), which `techmap_api` does not have: run those in the SQL editor.
    with a matching checksum, that all twenty-six tables exist with RLS on and at least
    one policy, that `anon` and `authenticated` hold no DELETE, TRUNCATE, TRIGGER or
    REFERENCES, and that a cross-tenant insert is refused.
-2. **The storage bucket's limits are at least the API's.** Check the bucket settings
-   against `GET /api/v1/documents/storage-policy`. If the bucket is stricter, lower the
-   API's variables rather than discovering it on the first upload.
+2. **The `asset-documents` bucket exists and matches the API.** `db:verify` checks the
+   bucket's privacy, size limit and MIME list against the API's constants, and that
+   both storage policies exist. `GET /api/v1/documents/storage-policy` prints what the
+   API is enforcing.
 3. **At least one active owner exists, with a verified TOTP factor.** Privileged roles
    require `aal2`; an owner without MFA can sign in but cannot administer anything.
 4. **`NEXT_PUBLIC_API_BASE_URL` is set in the web project before the build.** It is

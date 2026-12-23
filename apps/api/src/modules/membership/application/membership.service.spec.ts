@@ -7,6 +7,7 @@ import { MembershipAdminRepository } from '../infrastructure/membership-admin.re
 import { parsePageQuery } from '../../../common/pagination';
 import { MEMBER_SORTS } from '../infrastructure/membership-admin.repository';
 import { MembershipService } from './membership.service';
+import type { MailPort } from '../../../mail/mail.port';
 
 const owner: RequestContext = {
   userId: 'user-owner',
@@ -27,7 +28,7 @@ const member = {
   createdAt: '2026-12-23T00:00:00.000Z',
 };
 
-function harness() {
+function harness(options: { mailThrows?: boolean } = {}) {
   const client = {} as PoolClient;
   const auditCalls: { event: AuditEvent; client: PoolClient }[] = [];
   const unitOfWork = {
@@ -63,8 +64,16 @@ function harness() {
     revokeInvitation: jest.fn(async () => true),
     acceptInvitations: jest.fn(async () => 1),
   };
-  const service = new MembershipService(unitOfWork, audit, repository as unknown as MembershipAdminRepository);
-  return { service, auditCalls, client, repository };
+  const sent: { to: string; subject: string; text: string }[] = [];
+  const mail: MailPort = {
+    transport: 'log',
+    send: async (message) => {
+      if (options.mailThrows) throw new Error('smtp down');
+      sent.push(message);
+    },
+  };
+  const service = new MembershipService(unitOfWork, audit, mail, repository as unknown as MembershipAdminRepository);
+  return { service, auditCalls, client, repository, sent };
 }
 
 describe('MembershipService (unit)', () => {
@@ -149,5 +158,33 @@ describe('MembershipService (unit)', () => {
     const { service, repository } = harness();
     repository.findMember.mockResolvedValueOnce(null as never);
     await expect(service.changeRole(owner, 'missing', 'viewer')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('emails the invitation and reports how it went', async () => {
+    const { service, sent, repository } = harness();
+    repository.findUserIdByEmail.mockResolvedValueOnce(null as never);
+    const result = await service.invite(owner, { email: 'new@x.test', role: 'viewer' });
+    expect(result.invitation?.email).toBe('new@x.test');
+    expect(result.mail).toBe('logged');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.to).toBe('new@x.test');
+    expect(sent[0]?.text).toContain('/members');
+  });
+
+  it('does not email when the person is already a member', async () => {
+    const { service, sent } = harness();
+    const result = await service.invite(owner, { email: 'member@x.test', role: 'viewer' });
+    expect(result.member).not.toBeNull();
+    expect(result.mail).toBeNull();
+    expect(sent).toHaveLength(0);
+  });
+
+  it('keeps the invitation when the mail server fails, and says so', async () => {
+    const { service, sent, repository } = harness({ mailThrows: true });
+    repository.findUserIdByEmail.mockResolvedValueOnce(null as never);
+    const result = await service.invite(owner, { email: 'new@x.test', role: 'viewer' });
+    expect(result.invitation).not.toBeNull();
+    expect(result.mail).toBe('failed');
+    expect(sent).toHaveLength(0);
   });
 });

@@ -11,6 +11,7 @@
     "test": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "@techmap/config": "*",
     "@techmap/contracts": "*",
     "next": "^15.5.0",

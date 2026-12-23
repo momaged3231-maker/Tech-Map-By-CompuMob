@@ -27,6 +27,7 @@ export default function CustomersPage() {
   const [needsMfa, setNeedsMfa] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [busy, setBusy] = useState(true);
+  const [includeArchived, setIncludeArchived] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -37,7 +38,7 @@ export default function CustomersPage() {
 
     let response: Response;
     try {
-      response = await apiFetch('/api/v1/customers');
+      response = await apiFetch(`/api/v1/customers${includeArchived ? '?includeArchived=true' : ''}`);
     } catch (caught) {
       // Never leave the page on "Loading…": a missing API origin and an unreachable
       // API are different problems with different fixes.
@@ -75,7 +76,7 @@ export default function CustomersPage() {
     const body = (await response.json()) as { data: Customer[] };
     setCustomers(body.data);
     setBusy(false);
-  }, []);
+  }, [includeArchived]);
 
   useEffect(() => {
     void load();
@@ -149,6 +150,17 @@ export default function CustomersPage() {
         </p>
       ) : null}
 
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
+
       <form onSubmit={onCreate}>
         <label htmlFor="name">New customer</label>{' '}
         <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />
@@ -163,14 +175,24 @@ export default function CustomersPage() {
         <ul>
           {customers.map((customer) => (
             <li key={customer.id}>
-              {customer.name} <small>({new Date(customer.createdAt).toLocaleDateString()})</small>
+              {customer.name} <small>({new Date(customer.createdAt).toLocaleDateString()})</small>{' '}
+              <button
+                type="button"
+                onClick={() =>
+                  void apiFetch(`/api/v1/archive/customer/${customer.id}`, { method: 'POST' })
+                    .then(() => load())
+                    .catch(() => setError('The API did not answer. Try again in a moment.'))
+                }
+              >
+                Archive
+              </button>
             </li>
           ))}
         </ul>
       )}
 
       <p>
-        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> ·{' '}
+        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> · <a href="/members">Members</a> ·{' '}
         <a href="/mfa">Two-factor</a> · <a href="/signin">Sign in</a>
       </p>
     </main>

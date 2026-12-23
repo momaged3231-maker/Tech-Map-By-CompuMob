@@ -1,6 +1,15 @@
 import { ForbiddenException } from '@nestjs/common';
 
-export type Resource = 'customer' | 'site' | 'project' | 'location' | 'asset' | 'interface' | 'address';
+export type Resource =
+  | 'customer'
+  | 'site'
+  | 'project'
+  | 'location'
+  | 'asset'
+  | 'interface'
+  | 'address'
+  | 'document'
+  | 'diagram';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -42,6 +51,16 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
   },
   address: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  document: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  diagram: {
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],

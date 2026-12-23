@@ -100,3 +100,10 @@
 - **Why it was taken rather than left open:** the slice ships endpoints for all three, and ADR-P0-011 forbids inferring.
 - **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_B_INVENTORY.md` (ADR-P2-008).
 - **Open remainder:** networks, VLANs, connections, drawings, work orders, exports, archive and restore (D-09).
+
+## ADR-P0-014 — Document and Diagram Permissions (Taken 2026-12-23, pending product-owner review)
+
+- **Status:** TAKEN by the build for Phase 2 slice C, pending Product Owner confirmation. Revisitable.
+- **Decision:** documents and diagrams take the ADR-P0-011 rows unchanged: Tenant Owner and Tenant Admin do everything, IT Manager and Engineer create and update, Technician, Viewer and Auditor read, and no role deletes.
+- **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_C_DOCUMENTS_TOPOLOGY.md` (ADR-P2-012).
+- **Open remainder:** networks, VLANs, connections, work orders, maintenance, exports, archive and restore (D-09).

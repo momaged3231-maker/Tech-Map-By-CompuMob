@@ -450,7 +450,7 @@ export default function AssetsPage() {
 
       <p>
         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> ·{' '}
-        <a href="/projects">Projects</a>
+        <a href="/projects">Projects</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a>
       </p>
     </main>
   );

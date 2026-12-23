@@ -174,3 +174,83 @@ export interface AddressSummary {
   provenance: Provenance;
   createdAt: string;
 }
+
+export type DocumentKind = 'drawing' | 'photo' | 'manual' | 'certificate' | 'report' | 'other';
+
+export const DOCUMENT_KINDS: readonly DocumentKind[] = ['drawing', 'photo', 'manual', 'certificate', 'report', 'other'];
+
+/** Upload policy. The API enforces it; the bucket must allow at least this much. */
+export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
+
+export const DOCUMENT_ALLOWED_MIME_TYPES: readonly string[] = [
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/plain',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+];
+
+export interface DocumentSummary {
+  id: string;
+  title: string;
+  kind: DocumentKind;
+  originalFilename: string;
+  mimeType: string;
+  byteSize: number;
+  provenance: Provenance;
+  createdAt: string;
+}
+
+export interface DocumentLinkSummary {
+  id: string;
+  documentId: string;
+  assetId: string | null;
+  siteId: string | null;
+  createdAt: string;
+}
+
+/** A short-lived, server-mediated download. The bucket itself stays private. */
+export interface DocumentDownload {
+  url: string;
+  expiresAt: string;
+}
+
+export type DiagramShape = 'device' | 'area' | 'text' | 'note';
+
+export const DIAGRAM_SHAPES: readonly DiagramShape[] = ['device', 'area', 'text', 'note'];
+
+export type EdgeKind = 'physical' | 'logical' | 'annotation';
+
+export const EDGE_KINDS: readonly EdgeKind[] = ['physical', 'logical', 'annotation'];
+
+export interface DiagramSummary {
+  id: string;
+  siteId: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+}
+
+export interface DiagramNodeSummary {
+  id: string;
+  diagramId: string;
+  assetId: string | null;
+  label: string;
+  shape: DiagramShape;
+  pageNumber: number;
+  x: number;
+  y: number;
+}
+
+export interface DiagramEdgeSummary {
+  id: string;
+  diagramId: string;
+  fromNodeId: string;
+  toNodeId: string;
+  label: string | null;
+  kind: EdgeKind;
+  pageNumber: number;
+}

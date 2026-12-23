@@ -25,10 +25,14 @@ export const apiEnvSchema = z.object({
   API_PORT: z.coerce.number().int().positive().default(3001),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   // Optional Supabase config — validated for shape only when present.
-  // Batch 1 has no Supabase integration and NO service-role key. Future
-  // privileged operations require a separately designed restricted boundary.
+  // The service-role key is confined to the storage adapter (slice C); no other
+  // module reads it, and it is never placed in a response.
   SUPABASE_URL: z.string().url().optional(),
   SUPABASE_PUBLISHABLE_KEY: z.string().min(1).optional(),
+  // Privileged storage credential. Used only by the document storage adapter, to
+  // write into the private asset-documents bucket; never leaves the API process
+  // and is never sent to a browser. Absent means uploads answer 503.
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   // Database access. Absent means the API runs without a database (tests, CI);
   // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
   DATABASE_URL: z.string().min(1).optional(),
@@ -40,7 +44,6 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 export function loadApiEnv(source: NodeJS.ProcessEnv = process.env): ApiEnv {
   return apiEnvSchema.parse(source);
 }
-
 /** Single implementation of CORS origin parsing (API-owned; see packages/config note). */
 export function parseCorsOrigins(raw: string | undefined): string[] {
   if (!raw) return ['http://localhost:3000'];

@@ -87,6 +87,26 @@
 **Decision:** the ADR-P0-011 matrix, unchanged, for assets, interfaces and addresses; manufacturers and device models follow the asset rows.
 **Status:** Taken by the build for Phase 2 slice B, pending product-owner review.
 **Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-013.
+
+## ADR-0021 — Document storage
+**Decision:** uploads go through the API with server-side size, type and content validation; the object path is derived from tenant and document id; downloads are sixty-second signed URLs after a permission check; the service-role key lives only in the storage adapter.
+**Status:** Taken by the build for Phase 2 slice C, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_C_DOCUMENTS_TOPOLOGY.md` (ADR-P2-009).
+
+## ADR-0022 — Document links
+**Decision:** one row per attachment, exactly one of asset or site, both enforced by check constraint and composite foreign keys.
+**Status:** Taken by the build for Phase 2 slice C, pending product-owner review.
+**Record:** `ADR_SLICE_C_DOCUMENTS_TOPOLOGY.md` (ADR-P2-010).
+
+## ADR-0023 — Diagram topology
+**Decision:** diagrams belong to a site, nodes may reference an asset of that site, edges connect nodes of one diagram, and provenance is constrained to `documented`.
+**Status:** Taken by the build for Phase 2 slice C, pending product-owner review.
+**Record:** `ADR_SLICE_C_DOCUMENTS_TOPOLOGY.md` (ADR-P2-011).
+
+## ADR-0024 — Document and diagram permissions
+**Decision:** the ADR-P0-011 matrix, unchanged.
+**Status:** Taken by the build for Phase 2 slice C, pending product-owner review.
+**Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-014.
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

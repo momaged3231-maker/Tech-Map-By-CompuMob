@@ -86,12 +86,16 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   const base = resolveApiBaseUrl();
   if (!accessToken) await refreshAccessToken();
 
+  // A FormData body must keep the browser's own multipart content type, with its
+  // boundary; anything else is JSON.
+  const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData;
+
   const call = (token: string | null) =>
     withTimeout(`${base}${path}`, {
       ...init,
       headers: {
         ...(init.headers ?? {}),
-        'content-type': 'application/json',
+        ...(isFormData ? {} : { 'content-type': 'application/json' }),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
     });

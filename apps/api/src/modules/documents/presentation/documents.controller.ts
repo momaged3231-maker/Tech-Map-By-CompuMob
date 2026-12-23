@@ -1,0 +1,122 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { DOCUMENT_MAX_BYTES, type DocumentDownload, type DocumentLinkSummary, type DocumentSummary } from '@techmap/contracts';
+import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
+import { DocumentService } from '../application/document.service';
+import { CreateDocumentLinkDto, UploadDocumentDto } from './dto';
+
+/** The subset of a multipart file this endpoint uses. */
+interface UploadedFileLike {
+  originalname: string;
+  mimetype: string;
+  size: number;
+  buffer: Buffer;
+}
+
+@ApiTags('documents')
+@ApiBearerAuth()
+@Controller({ path: 'documents', version: '1' })
+@UseGuards(AuthGuard)
+export class DocumentsController {
+  constructor(
+    private readonly documents: DocumentService,
+    private readonly contextFactory: RequestContextFactory,
+  ) {}
+
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List documents, optionally for one asset or one site' })
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('assetId') assetId?: string,
+    @Query('siteId') siteId?: string,
+  ): Promise<{ data: DocumentSummary[] }> {
+    const context = await this.context(request);
+    return {
+      data: await this.documents.list(context, {
+        ...(assetId === undefined ? {} : { assetId }),
+        ...(siteId === undefined ? {} : { siteId }),
+      }),
+    };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: DOCUMENT_MAX_BYTES } }))
+  @ApiOperation({ summary: 'Upload a document; the API validates type and size before storing it' })
+  async upload(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: UploadDocumentDto,
+    @UploadedFile() file?: UploadedFileLike,
+  ): Promise<{ data: DocumentSummary }> {
+    if (!file) throw new BadRequestException({ message: 'A file is required', code: 'DOCUMENT_FILE_REQUIRED' });
+    const context = await this.context(request);
+    return {
+      data: await this.documents.upload(context, {
+        title: body.title.trim(),
+        kind: body.kind ?? 'other',
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        bytes: file.buffer,
+      }),
+    };
+  }
+
+  @Get(':documentId/download')
+  @ApiOperation({ summary: 'Get a short-lived download URL for a document' })
+  async download(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+  ): Promise<{ data: DocumentDownload }> {
+    const context = await this.context(request);
+    return { data: await this.documents.download(context, documentId) };
+  }
+
+  @Get(':documentId/links')
+  @ApiOperation({ summary: 'List where a document is attached' })
+  async listLinks(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+  ): Promise<{ data: DocumentLinkSummary[] }> {
+    const context = await this.context(request);
+    return { data: await this.documents.listLinks(context, documentId) };
+  }
+
+  @Post(':documentId/links')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Attach a document to an asset or to a site' })
+  async link(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+    @Body() body: CreateDocumentLinkDto,
+  ): Promise<{ data: DocumentLinkSummary }> {
+    const context = await this.context(request);
+    return {
+      data: await this.documents.link(context, {
+        documentId,
+        assetId: body.assetId ?? null,
+        siteId: body.siteId ?? null,
+      }),
+    };
+  }
+}

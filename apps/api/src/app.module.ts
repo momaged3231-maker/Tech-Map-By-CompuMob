@@ -2,16 +2,28 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { DocumentsModule } from './modules/documents/documents.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { StructureModule } from './modules/structure/structure.module';
+import { TopologyModule } from './modules/topology/topology.module';
 import { HealthModule } from './modules/health/health.module';
 
 /**
  * Root composition module.
- * Health, authentication, customers, the phase 2 structure slice and the inventory slice.
+ * Health, authentication, and the phase 2 slices: structure, inventory, documents
+ * and topology.
  * Future modules (identity-tenancy, audit, ...) are added here when approved.
  */
 @Module({
-  imports: [HealthModule, AuthModule, AuditModule, CustomersModule, StructureModule, InventoryModule],
+  imports: [
+    HealthModule,
+    AuthModule,
+    AuditModule,
+    CustomersModule,
+    StructureModule,
+    InventoryModule,
+    DocumentsModule,
+    TopologyModule,
+  ],
 })
 export class AppModule {}

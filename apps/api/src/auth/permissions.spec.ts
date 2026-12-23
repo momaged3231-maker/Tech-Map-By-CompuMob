@@ -58,6 +58,21 @@ describe('permission matrix (ADR-P0-011)', () => {
     }
   });
 
+  it('applies the same matrix to documents and diagrams', () => {
+    for (const role of all) {
+      expect(can(role, 'document', 'read')).toBe(true);
+      expect(can(role, 'diagram', 'read')).toBe(true);
+    }
+    for (const role of ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer']) {
+      expect(can(role, 'document', 'create')).toBe(true);
+      expect(can(role, 'diagram', 'update')).toBe(true);
+    }
+    for (const role of ['technician', 'viewer', 'auditor']) {
+      expect(can(role, 'document', 'create')).toBe(false);
+      expect(can(role, 'diagram', 'update')).toBe(false);
+    }
+  });
+
   it('denies an unknown role everything', () => {
     expect(can('some_new_role', 'customer', 'read')).toBe(false);
   });

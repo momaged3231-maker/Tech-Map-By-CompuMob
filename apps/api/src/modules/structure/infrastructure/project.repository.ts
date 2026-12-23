@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
+import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { ProjectSummary, SiteSummary } from '@techmap/contracts';
 
 interface ProjectRow {
@@ -22,23 +23,38 @@ function toProject(row: ProjectRow): ProjectSummary {
   };
 }
 
+/** Sort allowlist for project lists. */
+export const PROJECT_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'desc',
+};
+
 @Injectable()
 export class ProjectRepository {
   async listProjects(
     client: PoolClient,
     tenantId: string,
-    customerId?: string,
-    includeArchived = false,
-  ): Promise<ProjectSummary[]> {
-    const { rows } = await client.query<ProjectRow>(
-      `select ${PROJECT_COLUMNS} from projects
-        where tenant_id = $1
-          and ($2::uuid is null or customer_id = $2::uuid)
-          and ($3::boolean or archived_at is null)
-        order by created_at desc`,
-      [tenantId, customerId ?? null, includeArchived],
-    );
-    return rows.map(toProject);
+    options: { customerId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<ProjectSummary>> {
+    return pagedQuery<ProjectRow, ProjectSummary>({
+      client,
+      select: PROJECT_COLUMNS,
+      from: 'projects',
+      where: [
+        'tenant_id = $1',
+        '($2::uuid is null or customer_id = $2::uuid)',
+        '($3::boolean or archived_at is null)',
+      ],
+      values: [tenantId, options.customerId ?? null, options.includeArchived ?? false],
+      page: options.page,
+      search: { expr: 'name', value: options.search ?? null },
+      cursorOf: (row) => ({ key: row.name, id: row.id }),
+      map: toProject,
+    });
   }
 
   async findProject(client: PoolClient, tenantId: string, projectId: string): Promise<ProjectSummary | null> {

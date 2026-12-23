@@ -85,7 +85,6 @@ const STORAGE_FIXTURE = `
 `;
 
 async function asTenant(claims, fn) {
-  await db.exec(STORAGE_FIXTURE);
   await db.exec('set role authenticated');
   await db.exec('begin');
   try {
@@ -101,6 +100,7 @@ async function asTenant(claims, fn) {
 
 before(async () => {
   db = await freshDatabase();
+  await db.exec(STORAGE_FIXTURE);
   for (const file of files()) {
     await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
   }

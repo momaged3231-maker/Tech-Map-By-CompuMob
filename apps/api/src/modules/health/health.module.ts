@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import type { Pool } from 'pg';
-import { DatabaseModule } from '../../../database/database.module';
-import { PG_POOL } from '../../../database/pg-pool.provider';
-import { PostgresHealthCheck } from '../../../database/postgres.health-check';
+import { DatabaseModule } from '../../database/database.module';
+import { PG_POOL } from '../../database/pg-pool.provider';
+import { PostgresHealthCheck } from '../../database/postgres.health-check';
 import { GetHealthUseCase } from './application/use-cases/get-health.use-case';
 import { GetReadinessUseCase } from './application/use-cases/get-readiness.use-case';
 import { HEALTH_PROBER } from './application/ports/health-prober.port';

@@ -5,6 +5,7 @@ import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind }
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -64,8 +65,11 @@ export default function AssetsPage() {
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [query, setQuery] = useState('');
   const assets = usePagedApi<Asset>(
-    siteId ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}` : null,
+    siteId
+      ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}&q=${encodeURIComponent(query)}`
+      : null,
   );
   const manufacturers = useApi<Manufacturer[]>('/api/v1/manufacturers?limit=100');
 
@@ -477,6 +481,7 @@ export default function AssetsPage() {
         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> ·{' '}
         <a href="/projects">Projects</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> · <a href="/members">Members</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={assets.page} atFirstPage={assets.atFirstPage} onNext={assets.next} onPrevious={assets.previous} />
     </main>
   );

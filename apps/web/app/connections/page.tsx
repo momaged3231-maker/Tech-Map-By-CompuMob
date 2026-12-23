@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 interface Customer {
   id: string;
@@ -45,12 +46,12 @@ interface Connection {
 }
 
 export default function ConnectionsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers');
+  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
   const [customerId, setCustomerId] = useState('');
-  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const connections = useApi<Connection[]>(siteId ? `/api/v1/connections?siteId=${siteId}` : null);
-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+  const connections = usePagedApi<Connection>(siteId ? `/api/v1/connections?siteId=${siteId}` : null);
+  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
 
   const [endAssets, setEndAssets] = useState<[string, string]>(['', '']);
   const [endInterfaces, setEndInterfaces] = useState<[string, string]>(['', '']);
@@ -254,6 +255,7 @@ export default function ConnectionsPage() {
       <p>
         <a href="/networks">Networks</a> · <a href="/assets">Assets</a> · <a href="/diagrams">Diagrams</a>
       </p>
+      <Pager page={connections.page} atFirstPage={connections.atFirstPage} onNext={connections.next} onPrevious={connections.previous} />
     </main>
   );
 }

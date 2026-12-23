@@ -34,8 +34,12 @@ export class UnitOfWork {
    * read: a user listing their own memberships. The RLS policy allows it, and
    * nothing else, so this cannot read another tenant's rows.
    */
-  async withUserContext<T>(userId: string, work: (client: PoolClient) => Promise<T>): Promise<T> {
-    return this.run({ sub: userId }, work);
+  async withUserContext<T>(
+    user: string | { sub: string; email?: string },
+    work: (client: PoolClient) => Promise<T>,
+  ): Promise<T> {
+    const claims = typeof user === 'string' ? { sub: user } : user;
+    return this.run({ ...claims }, work);
   }
 
   private async run<T>(

@@ -68,6 +68,8 @@ These entries were taken so the slice could ship. They are recorded as decisions
 | D-08 | A connection has endpoint rows naming an interface or an asset at a unique position; two ends at creation, more later. | ADR-0025 / `Phase-2-Domain/ADR_SLICE_D_NETWORK.md` ADR-P2-013 |
 | D-06 (VLAN part) | VLAN belongs to a site, number unique per site, referenced by segments of a matching site. | ADR-0026 / `ADR_SLICE_D_NETWORK.md` ADR-P2-014 |
 | D-03 (networks, VLANs, connections only) | The ADR-P0-011 matrix extended unchanged. | ADR-0028 / `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-015 |
+| D-09 | Archive is an `archived_at` timestamp on six record types; lists exclude archived rows unless asked; nothing is deleted. | ADR-0031 / `Phase-2-Domain/ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` ADR-P2-019 |
+| D-03 (membership only) | Membership administration is owner and admin only, read included. | ADR-0033 / `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-016 |
 The ADR OPEN DECISIONS list (12-ADR_REGISTER.md "OPEN DECISIONS") and 04-DATA_MODEL.md §4 (Open schema decisions) are authoritative for D-01…D-15. The additional entries (D-16…D-28) were derived from explicit OPEN markers and cross-document gaps recorded in `DOCUMENTATION_CONSISTENCY_AUDIT.md` (findings F-02, F-07, F-10, F-15, F-16, F-17, F-18, F-19, F-20, F-24, F-26, F-27, F-28, F-31, F-33) and from ambiguities in terminology and path design (F-21, F-30).
 
 No decision in this register has been made and no approval has been granted for any of them.

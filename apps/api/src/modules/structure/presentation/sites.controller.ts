@@ -27,9 +27,10 @@ export class SitesController {
   async list(
     @Req() request: AuthenticatedRequest,
     @Query('customerId') customerId?: string,
+    @Query('includeArchived') includeArchived?: string,
   ): Promise<{ data: SiteSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.sites.list(context, customerId) };
+    return { data: await this.sites.list(context, customerId, includeArchived === 'true') };
   }
 
   @Put(':siteId')

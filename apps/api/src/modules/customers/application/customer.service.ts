@@ -24,10 +24,10 @@ export class CustomerService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext): Promise<CustomerSummary[]> {
+  async list(context: RequestContext, includeArchived = false): Promise<CustomerSummary[]> {
     assertCan(context.role, 'customer', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listCustomers(client, context.tenantId),
+      this.repository.listCustomers(client, context.tenantId, includeArchived),
     );
   }
 
@@ -74,10 +74,10 @@ export class CustomerService {
     });
   }
 
-  async listSites(context: RequestContext, customerId: string): Promise<SiteSummary[]> {
+  async listSites(context: RequestContext, customerId: string, includeArchived = false): Promise<SiteSummary[]> {
     assertCan(context.role, 'site', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listSites(client, context.tenantId, customerId),
+      this.repository.listSites(client, context.tenantId, customerId, includeArchived),
     );
   }
 

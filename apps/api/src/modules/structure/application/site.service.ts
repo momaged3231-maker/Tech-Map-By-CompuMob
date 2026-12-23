@@ -20,10 +20,10 @@ export class SiteService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, customerId?: string): Promise<SiteSummary[]> {
+  async list(context: RequestContext, customerId?: string, includeArchived = false): Promise<SiteSummary[]> {
     assertCan(context.role, 'site', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listSites(client, context.tenantId, customerId),
+      this.repository.listSites(client, context.tenantId, customerId, includeArchived),
     );
   }
 

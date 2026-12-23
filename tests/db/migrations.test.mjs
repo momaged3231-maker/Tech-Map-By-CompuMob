@@ -732,6 +732,102 @@ test('no DELETE grant exists on the slice D tables', async () => {
   }
 });
 
+test('invitations are tenant-scoped and acceptance needs the email claim', async () => {
+  await db.exec(`
+    insert into tenant_invitations (tenant_id, email, role) values
+      ('${TENANT_A}', 'new.person@x.test', 'viewer'),
+      ('${TENANT_B}', 'someone.else@x.test', 'viewer');
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select email from tenant_invitations'));
+  assert.deepEqual(seen.rows.map((r) => r.email), ['new.person@x.test']);
+
+  await assert.rejects(
+    db.query(
+      `insert into tenant_invitations (tenant_id, email, role) values ('${TENANT_A}', 'NEW.PERSON@x.test', 'engineer')`,
+    ),
+    /duplicate key|unique/i,
+  );
+
+  // Accepting requires an email claim, and only acts on that email.
+  const newUser = '99999999-9999-9999-9999-999999999999';
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  try {
+    await assert.rejects(
+      db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify({ sub: newUser })]).then(() =>
+        db.query('select accept_tenant_invitations()'),
+      ),
+      /email claim/i,
+    );
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
+
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  let accepted;
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: newUser, email: 'New.Person@x.test' }),
+    ]);
+    accepted = await db.query('select accept_tenant_invitations() as n');
+  } finally {
+    await db.exec('commit');
+    await db.exec('reset role');
+  }
+  assert.equal(accepted.rows[0].n, 1);
+
+  const membership = await db.query(
+    `select role, status from tenant_memberships where tenant_id = '${TENANT_A}' and user_id = '${newUser}'`,
+  );
+  assert.deepEqual(membership.rows[0], { role: 'viewer', status: 'active' });
+  const invitation = await db.query("select status from tenant_invitations where email = 'new.person@x.test'");
+  assert.equal(invitation.rows[0].status, 'accepted');
+
+  // A second call accepts nothing: the invitation is no longer pending.
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  let again;
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: newUser, email: 'new.person@x.test' }),
+    ]);
+    again = await db.query('select accept_tenant_invitations() as n');
+  } finally {
+    await db.exec('commit');
+    await db.exec('reset role');
+  }
+  assert.equal(again.rows[0].n, 0);
+});
+
+test('archiving is a timestamp on the row, not a delete', async () => {
+  await db.query(
+    `update customers set archived_at = now() where id = 'c0000000-0000-0000-0000-00000000000a'`,
+  );
+  const archived = await db.query(
+    "select archived_at from customers where id = 'c0000000-0000-0000-0000-00000000000a'",
+  );
+  assert.ok(archived.rows[0].archived_at instanceof Date);
+
+  const visible = await asTenant(claimsA, () =>
+    db.query('select id from customers where tenant_id = $1 and archived_at is null', [TENANT_A]),
+  );
+  assert.equal(visible.rows.length, 0);
+
+  const all = await asTenant(claimsA, () => db.query('select id from customers'));
+  assert.equal(all.rows.length, 1, 'the row is still there for the archive view and for audit');
+
+  await db.query(
+    `update customers set archived_at = null where id = 'c0000000-0000-0000-0000-00000000000a'`,
+  );
+  const restored = await asTenant(claimsA, () =>
+    db.query('select id from customers where tenant_id = $1 and archived_at is null', [TENANT_A]),
+  );
+  assert.equal(restored.rows.length, 1);
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -781,7 +877,7 @@ test('the down migrations remove every table the migrations created', async () =
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
   const left = await probe.query(
-    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges','vlans','networks','network_segments','segment_members','connections','connection_endpoints')",
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges','vlans','networks','network_segments','segment_members','connections','connection_endpoints','tenant_invitations')",
   );
   assert.equal(left.rows[0].n, 0);
   await probe.close();

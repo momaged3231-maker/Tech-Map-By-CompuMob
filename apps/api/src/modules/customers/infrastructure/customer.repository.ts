@@ -4,10 +4,12 @@ import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 
 @Injectable()
 export class CustomerRepository {
-  async listCustomers(client: PoolClient, tenantId: string): Promise<CustomerSummary[]> {
+  async listCustomers(client: PoolClient, tenantId: string, includeArchived = false): Promise<CustomerSummary[]> {
     const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
-      'select id, name, created_at from customers where tenant_id = $1 order by created_at desc',
-      [tenantId],
+      `select id, name, created_at from customers
+        where tenant_id = $1 and ($2::boolean or archived_at is null)
+        order by created_at desc`,
+      [tenantId, includeArchived],
     );
     return rows.map((row: { id: string; name: string; created_at: Date }) => ({
       id: row.id,
@@ -41,10 +43,17 @@ export class CustomerRepository {
     return row ? { id: row.id, name: row.name, createdAt: row.created_at.toISOString() } : null;
   }
 
-  async listSites(client: PoolClient, tenantId: string, customerId: string): Promise<SiteSummary[]> {
+  async listSites(
+    client: PoolClient,
+    tenantId: string,
+    customerId: string,
+    includeArchived = false,
+  ): Promise<SiteSummary[]> {
     const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
-      'select id, customer_id, name, created_at from sites where tenant_id = $1 and customer_id = $2 order by created_at desc',
-      [tenantId, customerId],
+      `select id, customer_id, name, created_at from sites
+        where tenant_id = $1 and customer_id = $2 and ($3::boolean or archived_at is null)
+        order by created_at desc`,
+      [tenantId, customerId, includeArchived],
     );
     return rows.map((row: { id: string; customer_id: string; name: string; created_at: Date }) => ({
       id: row.id,

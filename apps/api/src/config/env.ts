@@ -33,6 +33,11 @@ export const apiEnvSchema = z.object({
   // write into the private asset-documents bucket; never leaves the API process
   // and is never sent to a browser. Absent means uploads answer 503.
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  // Upload limits. Set these at or below the bucket's own limits; the API refuses
+  // what it is told to refuse, and the storage adapter reports a bucket refusal
+  // distinctly rather than as a server fault.
+  DOCUMENT_MAX_BYTES: z.coerce.number().int().positive().optional(),
+  DOCUMENT_ALLOWED_MIME_TYPES: z.string().optional(),
   // Database access. Absent means the API runs without a database (tests, CI);
   // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
   DATABASE_URL: z.string().min(1).optional(),

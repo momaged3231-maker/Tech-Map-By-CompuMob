@@ -25,10 +25,10 @@ export class ProjectService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, customerId?: string): Promise<ProjectSummary[]> {
+  async list(context: RequestContext, customerId?: string, includeArchived = false): Promise<ProjectSummary[]> {
     assertCan(context.role, 'project', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listProjects(client, context.tenantId, customerId),
+      this.repository.listProjects(client, context.tenantId, customerId, includeArchived),
     );
   }
 

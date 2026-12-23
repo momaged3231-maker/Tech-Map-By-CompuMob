@@ -12,7 +12,8 @@ export type Resource =
   | 'diagram'
   | 'network'
   | 'vlan'
-  | 'connection';
+  | 'connection'
+  | 'membership';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -82,6 +83,12 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  // Membership is administration, not documentation: only an owner or an admin.
+  membership: {
+    read: ['tenant_owner', 'tenant_admin'],
+    create: ['tenant_owner', 'tenant_admin'],
+    update: ['tenant_owner', 'tenant_admin'],
   },
 };
 

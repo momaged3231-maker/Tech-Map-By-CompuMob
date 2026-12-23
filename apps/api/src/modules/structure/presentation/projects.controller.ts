@@ -27,9 +27,10 @@ export class ProjectsController {
   async list(
     @Req() request: AuthenticatedRequest,
     @Query('customerId') customerId?: string,
+    @Query('includeArchived') includeArchived?: string,
   ): Promise<{ data: ProjectSummary[] }> {
     const context = await this.context(request);
-    return { data: await this.projects.list(context, customerId) };
+    return { data: await this.projects.list(context, customerId, includeArchived === 'true') };
   }
 
   @Post()

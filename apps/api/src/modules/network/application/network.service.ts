@@ -138,10 +138,10 @@ export class NetworkService {
     });
   }
 
-  async listNetworks(context: RequestContext, siteId?: string): Promise<NetworkSummary[]> {
+  async listNetworks(context: RequestContext, siteId?: string, includeArchived = false): Promise<NetworkSummary[]> {
     assertCan(context.role, 'network', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listNetworks(client, context.tenantId, siteId),
+      this.repository.listNetworks(client, context.tenantId, siteId, includeArchived),
     );
   }
 
@@ -367,10 +367,10 @@ export class NetworkService {
     });
   }
 
-  async listConnections(context: RequestContext, siteId?: string): Promise<ConnectionSummary[]> {
+  async listConnections(context: RequestContext, siteId?: string, includeArchived = false): Promise<ConnectionSummary[]> {
     assertCan(context.role, 'connection', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listConnections(client, context.tenantId, siteId),
+      this.repository.listConnections(client, context.tenantId, siteId, includeArchived),
     );
   }
 

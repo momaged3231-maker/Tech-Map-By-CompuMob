@@ -47,6 +47,7 @@ const EXPECTED_TABLES = [
   'segment_members',
   'connections',
   'connection_endpoints',
+  'tenant_invitations',
 ];
 
 /** audit_events is append-only for application roles; everything else is read/write. */

@@ -24,12 +24,19 @@ function toProject(row: ProjectRow): ProjectSummary {
 
 @Injectable()
 export class ProjectRepository {
-  async listProjects(client: PoolClient, tenantId: string, customerId?: string): Promise<ProjectSummary[]> {
+  async listProjects(
+    client: PoolClient,
+    tenantId: string,
+    customerId?: string,
+    includeArchived = false,
+  ): Promise<ProjectSummary[]> {
     const { rows } = await client.query<ProjectRow>(
       `select ${PROJECT_COLUMNS} from projects
-        where tenant_id = $1 and ($2::uuid is null or customer_id = $2::uuid)
+        where tenant_id = $1
+          and ($2::uuid is null or customer_id = $2::uuid)
+          and ($3::boolean or archived_at is null)
         order by created_at desc`,
-      [tenantId, customerId ?? null],
+      [tenantId, customerId ?? null, includeArchived],
     );
     return rows.map(toProject);
   }

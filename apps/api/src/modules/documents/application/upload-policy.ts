@@ -1,5 +1,28 @@
 import { DOCUMENT_ALLOWED_MIME_TYPES, DOCUMENT_MAX_BYTES } from '@techmap/contracts';
 
+export interface DocumentPolicy {
+  maxBytes: number;
+  allowedMimeTypes: readonly string[];
+}
+
+/**
+ * The limits the API enforces, overridable by environment so they can be set below
+ * a bucket's own limits rather than assumed. A value that does not parse is ignored
+ * in favour of the default, so a typo cannot open the door.
+ */
+export function documentPolicy(env: NodeJS.ProcessEnv = process.env): DocumentPolicy {
+  const configuredMax = Number(env.DOCUMENT_MAX_BYTES ?? '');
+  const maxBytes = Number.isFinite(configuredMax) && configuredMax > 0 ? Math.floor(configuredMax) : DOCUMENT_MAX_BYTES;
+  const configured = (env.DOCUMENT_ALLOWED_MIME_TYPES ?? '')
+    .split(',')
+    .map((value) => value.trim())
+    .filter(Boolean);
+  return {
+    maxBytes,
+    allowedMimeTypes: configured.length > 0 ? configured : DOCUMENT_ALLOWED_MIME_TYPES,
+  };
+}
+
 export interface UploadCandidate {
   filename: string;
   mimeType: string;
@@ -42,17 +65,17 @@ const SIGNATURES: Record<string, (bytes: Buffer) => boolean> = {
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': looksLikeZip,
 };
 
-export function inspectUpload(candidate: UploadCandidate, maxBytes: number = DOCUMENT_MAX_BYTES): UploadProblem | null {
+export function inspectUpload(candidate: UploadCandidate, policy: DocumentPolicy = documentPolicy()): UploadProblem | null {
   if (candidate.bytes.length === 0) {
     return { code: 'DOCUMENT_EMPTY', message: 'The file is empty' };
   }
-  if (candidate.bytes.length > maxBytes) {
+  if (candidate.bytes.length > policy.maxBytes) {
     return {
       code: 'DOCUMENT_TOO_LARGE',
-      message: `The file is larger than the ${Math.floor(maxBytes / (1024 * 1024))} MiB limit`,
+      message: `The file is larger than the ${Math.floor(policy.maxBytes / (1024 * 1024))} MiB limit`,
     };
   }
-  if (!DOCUMENT_ALLOWED_MIME_TYPES.includes(candidate.mimeType)) {
+  if (!policy.allowedMimeTypes.includes(candidate.mimeType)) {
     return { code: 'DOCUMENT_TYPE_NOT_ALLOWED', message: `Files of type ${candidate.mimeType} are not accepted` };
   }
   const check = SIGNATURES[candidate.mimeType];

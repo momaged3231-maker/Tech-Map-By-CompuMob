@@ -53,10 +53,10 @@ export class AssetService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, siteId?: string): Promise<AssetSummary[]> {
+  async list(context: RequestContext, siteId?: string, includeArchived = false): Promise<AssetSummary[]> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listAssets(client, context.tenantId, siteId),
+      this.repository.listAssets(client, context.tenantId, siteId, includeArchived),
     );
   }
 

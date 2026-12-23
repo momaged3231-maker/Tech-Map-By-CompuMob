@@ -14,7 +14,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { DOCUMENT_MAX_BYTES, type DocumentDownload, type DocumentLinkSummary, type DocumentSummary } from '@techmap/contracts';
+import {
+  DOCUMENT_MAX_BYTES,
+  type DocumentDownload,
+  type DocumentLinkSummary,
+  type DocumentStoragePolicy,
+  type DocumentSummary,
+} from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
@@ -80,6 +86,12 @@ export class DocumentsController {
         bytes: file.buffer,
       }),
     };
+  }
+
+  @Get('storage-policy')
+  @ApiOperation({ summary: 'The upload limits this API enforces' })
+  storagePolicy(): { data: DocumentStoragePolicy } {
+    return { data: this.documents.storagePolicy() };
   }
 
   @Get(':documentId/download')

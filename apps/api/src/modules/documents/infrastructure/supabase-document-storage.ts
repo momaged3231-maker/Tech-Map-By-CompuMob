@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { DocumentStoragePort, PutObjectInput } from '../application/document-storage.port';
 
 const BUCKET = 'asset-documents';
@@ -33,6 +33,20 @@ export class SupabaseDocumentStorage implements DocumentStoragePort {
       body: new Uint8Array(input.bytes),
     });
     if (!response.ok) {
+      // A bucket whose own limits are lower than the API's is a configuration
+      // mistake, not a server fault: say which limit refused it.
+      if (response.status === 413) {
+        throw new UnprocessableEntityException({
+          message: 'The storage bucket rejects files this large; lower the API limit or raise the bucket limit',
+          code: 'BUCKET_SIZE_LIMIT',
+        });
+      }
+      if (response.status === 415) {
+        throw new UnprocessableEntityException({
+          message: 'The storage bucket does not accept this file type',
+          code: 'BUCKET_TYPE_LIMIT',
+        });
+      }
       throw new ServiceUnavailableException({
         message: 'The storage service rejected the upload',
         code: 'STORAGE_UPLOAD_FAILED',

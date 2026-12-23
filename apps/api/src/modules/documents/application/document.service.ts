@@ -8,7 +8,13 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { randomUUID, createHash } from 'node:crypto';
-import type { DocumentDownload, DocumentKind, DocumentLinkSummary, DocumentSummary } from '@techmap/contracts';
+import type {
+  DocumentDownload,
+  DocumentKind,
+  DocumentLinkSummary,
+  DocumentStoragePolicy,
+  DocumentSummary,
+} from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
 import { isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
@@ -16,7 +22,7 @@ import { claimsFor, type RequestContext } from '../../../common/request-context'
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { DocumentRepository } from '../infrastructure/document.repository';
 import { DOCUMENT_STORAGE, type DocumentStoragePort } from './document-storage.port';
-import { inspectUpload, safeFilename } from './upload-policy';
+import { documentPolicy, inspectUpload, safeFilename } from './upload-policy';
 
 const DOWNLOAD_SECONDS = 60;
 
@@ -55,7 +61,8 @@ export class DocumentService {
   ): Promise<DocumentSummary> {
     assertCan(context.role, 'document', 'create');
 
-    const problem = inspectUpload({ filename: input.filename, mimeType: input.mimeType, bytes: input.bytes });
+    const policy = documentPolicy();
+    const problem = inspectUpload({ filename: input.filename, mimeType: input.mimeType, bytes: input.bytes }, policy);
     if (problem) throw new UnprocessableEntityException({ message: problem.message, code: problem.code });
 
     const documentId = randomUUID();
@@ -98,6 +105,12 @@ export class DocumentService {
       });
       return created;
     });
+  }
+
+  /** The effective limits, so an operator can compare them with the bucket's own. */
+  storagePolicy(): DocumentStoragePolicy {
+    const policy = documentPolicy();
+    return { bucket: 'asset-documents', maxBytes: policy.maxBytes, allowedMimeTypes: [...policy.allowedMimeTypes] };
   }
 
   async download(context: RequestContext, documentId: string): Promise<DocumentDownload> {

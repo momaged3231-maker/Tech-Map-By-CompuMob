@@ -11,6 +11,19 @@ export default function MembersPage() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('viewer');
   const [message, setMessage] = useState('');
+  const [copied, setCopied] = useState(false);
+  const inviteLink =
+    typeof window === 'undefined' ? '/members' : `${window.location.origin}/members`;
+
+  async function copyInviteLink() {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setMessage('Could not copy the link. Select it and copy it by hand.');
+    }
+  }
 
   async function send(path: string, init: RequestInit, onDone: () => void) {
     setMessage('');
@@ -20,6 +33,10 @@ export default function MembersPage() {
         onDone();
         members.reload();
         invitations.reload();
+        const body = (await response.json().catch(() => null)) as { data?: { mail?: string } } | null;
+        if (body?.data?.mail === 'failed') {
+          setMessage('The invitation is saved, but the email could not be sent. Share the link below instead.');
+        }
         return;
       }
       const problem = await readApiError(response);
@@ -78,6 +95,20 @@ export default function MembersPage() {
         </select>{' '}
         <button type="submit">Add or invite</button>
       </form>
+
+      <p>
+        <small>
+          An invitation is emailed when the API has SMTP configured. If it is not, nothing
+          is sent: share this link with the person, and they accept it after signing in with
+          the invited address.
+        </small>
+      </p>
+      <p>
+        <code>{inviteLink}</code>{' '}
+        <button type="button" onClick={() => void copyInviteLink()}>
+          {copied ? 'Copied' : 'Copy link'}
+        </button>
+      </p>
 
       {members.busy ? (
         <p>Loading…</p>

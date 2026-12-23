@@ -1,0 +1,47 @@
+import { Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import type { SiteSummary } from '@techmap/contracts';
+import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
+import { assertCan } from '../../../auth/permissions';
+import { claimsFor, type RequestContext } from '../../../common/request-context';
+import { UnitOfWork } from '../../../database/unit-of-work';
+import { SiteRepository } from '../infrastructure/site.repository';
+
+/** Sites by tenant, and the rename the customers module did not have yet. */
+@Injectable()
+export class SiteService {
+  constructor(
+    @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
+    @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    private readonly repository: SiteRepository,
+  ) {}
+
+  private get db(): UnitOfWork {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    return this.unitOfWork;
+  }
+
+  async list(context: RequestContext, customerId?: string): Promise<SiteSummary[]> {
+    assertCan(context.role, 'site', 'read');
+    return this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.listSites(client, context.tenantId, customerId),
+    );
+  }
+
+  async rename(context: RequestContext, siteId: string, name: string): Promise<SiteSummary> {
+    assertCan(context.role, 'site', 'update');
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const updated = await this.repository.renameSite(client, { tenantId: context.tenantId, siteId, name });
+      if (!updated) throw new NotFoundException('Site not found');
+      await this.audit.record(client, {
+        tenantId: context.tenantId,
+        actorUserId: context.userId,
+        action: 'site.renamed',
+        targetType: 'site',
+        targetId: updated.id,
+        requestId: context.requestId,
+        metadata: { name: updated.name },
+      });
+      return updated;
+    });
+  }
+}

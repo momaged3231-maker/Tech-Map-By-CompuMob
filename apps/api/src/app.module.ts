@@ -7,6 +7,7 @@ import { ArchiveModule } from './modules/archive/archive.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { MembershipModule } from './modules/membership/membership.module';
 import { NetworkModule } from './modules/network/network.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { StructureModule } from './modules/structure/structure.module';
 import { TopologyModule } from './modules/topology/topology.module';
 import { HealthModule } from './modules/health/health.module';
@@ -24,6 +25,7 @@ import { HealthModule } from './modules/health/health.module';
     AuditModule,
     CustomersModule,
     StructureModule,
+    ReportsModule,
     InventoryModule,
     DocumentsModule,
     TopologyModule,

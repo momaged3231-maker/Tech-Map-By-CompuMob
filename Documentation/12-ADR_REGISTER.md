@@ -107,13 +107,33 @@
 **Decision:** the ADR-P0-011 matrix, unchanged.
 **Status:** Taken by the build for Phase 2 slice C, pending product-owner review.
 **Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-014.
+
+## ADR-0025 — Connection endpoints (D-08, taken 2026-12-23)
+**Decision:** a connection has endpoint rows, each naming one interface or one asset at a unique position; a connection is created with its two ends in one transaction and can gain more later.
+**Status:** Taken by the build for Phase 2 slice D, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_D_NETWORK.md` (ADR-P2-013).
+
+## ADR-0026 — Networks, segments and VLANs
+**Decision:** a network is site-scoped or tenant-wide; a segment is a Postgres `cidr` with a gateway constrained inside it; a VLAN belongs to a site with a number unique per site and may be referenced by a segment of a matching site.
+**Status:** Taken by the build for Phase 2 slice D, pending product-owner review.
+**Record:** `ADR_SLICE_D_NETWORK.md` (ADR-P2-014).
+
+## ADR-0027 — Documented and observed connectivity
+**Decision:** every slice D table carries provenance; a tenant request may only write `documented`, and nothing in the slice configures a device.
+**Status:** Taken by the build for Phase 2 slice D, pending product-owner review.
+**Record:** `ADR_SLICE_D_NETWORK.md` (ADR-P2-015).
+
+## ADR-0028 — Network, VLAN and connection permissions
+**Decision:** the ADR-P0-011 matrix, unchanged.
+**Status:** Taken by the build for Phase 2 slice D, pending product-owner review.
+**Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-015.
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.
 - Authentication provider, MFA, session duration, and account recovery.
 - ~~Asset tag sequence scope and format beyond `TM-` prefix.~~ Resolved by ADR-0016 (pending product-owner review).
 - ~~Exact site/location hierarchy and supported location types.~~ Resolved for the pilot shape by ADR-0014 (pending product-owner review).
-- ~~Network/IP/VLAN schema details and IPv6 normalization rules.~~ Address storage resolved by ADR-0017; VLAN schema still open.
+- ~~Network/IP/VLAN schema details and IPv6 normalization rules.~~ Address storage resolved by ADR-0017; networks, segments and VLANs by ADR-0026.
 - Diagram editor library and supported file formats/size limits.
 - Work-order states, assignment, and closeout rules.
 - Offline dataset preparation and retention policy on shared devices.

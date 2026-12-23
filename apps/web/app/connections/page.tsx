@@ -209,7 +209,7 @@ export default function ConnectionsPage() {
               }}
             >
               <option value="">Whole asset</option>
-              {(interfaces[endAssets[index]] ?? []).map((iface) => (
+              {(interfaces[endAssets[index] ?? ''] ?? []).map((iface) => (
                 <option key={iface.id} value={iface.id}>
                   {iface.name}
                 </option>

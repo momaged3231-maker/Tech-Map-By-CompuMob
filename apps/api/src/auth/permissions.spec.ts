@@ -90,6 +90,19 @@ describe('permission matrix (ADR-P0-011)', () => {
     }
   });
 
+  it('keeps membership administration to owners and admins', () => {
+    for (const role of ['tenant_owner', 'tenant_admin']) {
+      expect(can(role, 'membership', 'read')).toBe(true);
+      expect(can(role, 'membership', 'create')).toBe(true);
+      expect(can(role, 'membership', 'update')).toBe(true);
+    }
+    for (const role of ['it_manager', 'engineer', 'technician', 'viewer', 'auditor']) {
+      expect(can(role, 'membership', 'read')).toBe(false);
+      expect(can(role, 'membership', 'create')).toBe(false);
+      expect(can(role, 'membership', 'update')).toBe(false);
+    }
+  });
+
   it('denies an unknown role everything', () => {
     expect(can('some_new_role', 'customer', 'read')).toBe(false);
   });

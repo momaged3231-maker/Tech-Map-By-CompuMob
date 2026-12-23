@@ -114,3 +114,9 @@
 - **Decision:** networks, VLANs and connections take the ADR-P0-011 rows unchanged; segments and segment membership follow the network rows.
 - **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_D_NETWORK.md` (ADR-P2-016).
 - **Open remainder:** work orders, maintenance, exports, archive and restore (D-09), membership administration (PRD-RBAC-003).
+
+## ADR-P0-016 — Membership Administration Permissions (Taken 2026-12-23, pending product-owner review)
+
+- **Status:** TAKEN by the build for Phase 2 slice E, pending Product Owner confirmation. Revisitable.
+- **Decision:** membership administration is limited to Tenant Owner and Tenant Admin, for read as well as write. Every other role is denied, including IT Manager.
+- **Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` (ADR-P2-021).

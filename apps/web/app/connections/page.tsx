@@ -5,6 +5,7 @@ import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -50,7 +51,10 @@ export default function ConnectionsPage() {
   const [customerId, setCustomerId] = useState('');
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const connections = usePagedApi<Connection>(siteId ? `/api/v1/connections?siteId=${siteId}` : null);
+  const [query, setQuery] = useState('');
+  const connections = usePagedApi<Connection>(
+    siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+  );
   const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
 
   const [endAssets, setEndAssets] = useState<[string, string]>(['', '']);
@@ -255,6 +259,7 @@ export default function ConnectionsPage() {
       <p>
         <a href="/networks">Networks</a> · <a href="/assets">Assets</a> · <a href="/diagrams">Diagrams</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={connections.page} atFirstPage={connections.atFirstPage} onNext={connections.next} onPrevious={connections.previous} />
     </main>
   );

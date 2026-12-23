@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 interface Customer {
   id: string;
@@ -53,17 +54,17 @@ interface Asset {
 }
 
 export default function NetworksPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers');
+  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
   const [customerId, setCustomerId] = useState('');
-  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
 
-  const vlans = useApi<Vlan[]>(siteId ? `/api/v1/vlans?siteId=${siteId}` : null);
-  const networks = useApi<Network[]>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}` : null);
+  const networks = usePagedApi<Network>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
+  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
 
   const [networkId, setNetworkId] = useState('');
-  const segments = useApi<Segment[]>(networkId ? `/api/v1/network-segments?networkId=${networkId}` : null);
+  const segments = usePagedApi<Segment>(networkId ? `/api/v1/network-segments?networkId=${networkId}` : null);
   const [segmentId, setSegmentId] = useState('');
   const members = useApi<Member[]>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
 
@@ -359,6 +360,9 @@ export default function NetworksPage() {
       <p>
         <a href="/assets">Assets</a> · <a href="/connections">Connections</a> · <a href="/diagrams">Diagrams</a>
       </p>
+      <Pager page={vlans.page} atFirstPage={vlans.atFirstPage} onNext={vlans.next} onPrevious={vlans.previous} />
+      <Pager page={networks.page} atFirstPage={networks.atFirstPage} onNext={networks.next} onPrevious={networks.previous} />
+      <Pager page={segments.page} atFirstPage={segments.atFirstPage} onNext={segments.next} onPrevious={segments.previous} />
     </main>
   );
 }

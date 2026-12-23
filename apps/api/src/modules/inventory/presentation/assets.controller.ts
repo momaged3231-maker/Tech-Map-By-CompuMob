@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import type { AssetSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { AssetService, type AssetInput } from '../application/asset.service';
+import { ASSET_SORTS } from '../infrastructure/asset.repository';
 import { CreateAssetDto, UpdateAssetDto } from './dto';
 
 @ApiTags('assets')
@@ -26,11 +33,15 @@ export class AssetsController {
   @ApiOkResponse({ description: 'Assets visible to the caller, with their asset tags' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('siteId') siteId?: string,
-    @Query('includeArchived') includeArchived?: string,
-  ): Promise<{ data: AssetSummary[] }> {
+    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
+  ): Promise<Paged<AssetSummary>> {
     const context = await this.context(request);
-    return { data: await this.assets.list(context, siteId, includeArchived === 'true') };
+    return this.assets.list(context, {
+      siteId: query.siteId,
+      includeArchived: query.includeArchived === 'true',
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, ASSET_SORTS),
+    });
   }
 
   @Post()

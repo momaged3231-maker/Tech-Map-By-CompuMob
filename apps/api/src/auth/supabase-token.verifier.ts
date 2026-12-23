@@ -44,14 +44,16 @@ export class SupabaseTokenVerifier implements TokenVerifier {
     const aal = payload.aal === 'aal2' ? 'aal2' : payload.aal === 'aal1' ? 'aal1' : null;
     if (!aal) throw new UnauthorizedException('Invalid or expired token');
 
+    // Optional claims are added only when present: exactOptionalPropertyTypes
+    // rejects an explicit undefined for an optional property.
     return {
       sub: payload.sub,
-      email: typeof payload.email === 'string' ? payload.email : undefined,
       aal,
       role: typeof payload.role === 'string' ? payload.role : 'authenticated',
-      sessionId: typeof payload.session_id === 'string' ? payload.session_id : undefined,
       issuedAt: typeof payload.iat === 'number' ? payload.iat : 0,
       expiresAt: typeof payload.exp === 'number' ? payload.exp : 0,
+      ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
+      ...(typeof payload.session_id === 'string' ? { sessionId: payload.session_id } : {}),
     };
   }
 }

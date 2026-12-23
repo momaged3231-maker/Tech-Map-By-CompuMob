@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { apiFetch } from '../../lib/session-client';
+import { ApiConfigError, ApiNetworkError, apiFetch } from '../../lib/session-client';
 
 interface Customer {
   id: string;
@@ -23,6 +23,7 @@ export default function CustomersPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  const [canRetry, setCanRetry] = useState(false);
   const [needsMfa, setNeedsMfa] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [busy, setBusy] = useState(true);
@@ -30,7 +31,28 @@ export default function CustomersPage() {
   const load = useCallback(async () => {
     setBusy(true);
     setError('');
-    const response = await apiFetch('/api/v1/customers');
+    setCanRetry(false);
+    setNeedsMfa(false);
+    setNeedsSignIn(false);
+
+    let response: Response;
+    try {
+      response = await apiFetch('/api/v1/customers');
+    } catch (caught) {
+      // Never leave the page on "Loading…": a missing API origin and an unreachable
+      // API are different problems with different fixes.
+      if (caught instanceof ApiConfigError) {
+        setError(caught.message);
+      } else if (caught instanceof ApiNetworkError) {
+        setError('The API did not answer. It may be down or the address may be wrong.');
+        setCanRetry(true);
+      } else {
+        setError('Something went wrong while loading customers.');
+        setCanRetry(true);
+      }
+      setBusy(false);
+      return;
+    }
 
     if (!response.ok) {
       const problem = await readError(response);
@@ -44,6 +66,7 @@ export default function CustomersPage() {
         setError('The API has no database configured.');
       } else {
         setError(problem.message ?? 'Could not load customers.');
+        setCanRetry(true);
       }
       setBusy(false);
       return;
@@ -62,15 +85,30 @@ export default function CustomersPage() {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const response = await apiFetch('/api/v1/customers', {
-      method: 'POST',
-      body: JSON.stringify({ name: trimmed }),
-    });
+    setError('');
+
+    let response: Response;
+    try {
+      response = await apiFetch('/api/v1/customers', {
+        method: 'POST',
+        body: JSON.stringify({ name: trimmed }),
+      });
+    } catch (caught) {
+      setError(
+        caught instanceof ApiConfigError
+          ? caught.message
+          : 'The API did not answer. Try again in a moment.',
+      );
+      setCanRetry(true);
+      return;
+    }
+
     if (response.status === 201) {
       setName('');
       await load();
       return;
     }
+
     const problem = await readError(response);
     if (problem.code === 'MFA_REQUIRED') {
       setNeedsMfa(true);
@@ -100,17 +138,22 @@ export default function CustomersPage() {
         </p>
       ) : null}
 
+      {error ? (
+        <p role="alert" style={{ color: '#b91c1c' }}>
+          {error}{' '}
+          {canRetry ? (
+            <button type="button" onClick={() => void load()}>
+              Try again
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+
       <form onSubmit={onCreate}>
         <label htmlFor="name">New customer</label>{' '}
         <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />
         <button type="submit">Add</button>
       </form>
-
-      {error ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {error}
-        </p>
-      ) : null}
 
       {busy ? (
         <p>Loading…</p>

@@ -1,0 +1,37 @@
+import { ForbiddenException } from '@nestjs/common';
+
+export type Resource = 'customer' | 'site';
+export type Action = 'read' | 'create' | 'update';
+
+/**
+ * ADR-P0-011. Owner and admin do everything, IT Manager and Engineer create and
+ * edit, Technician, Viewer and Auditor read. No role may delete anything.
+ *
+ * An unknown role is denied rather than assumed harmless: the check is an
+ * allowlist per action, so a role added later gets nothing until it is listed.
+ */
+const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[]>>>> = {
+  customer: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  site: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+};
+
+export function can(role: string, resource: Resource, action: Action): boolean {
+  return MATRIX[resource][action].includes(role);
+}
+
+export function assertCan(role: string, resource: Resource, action: Action): void {
+  if (!can(role, resource, action)) {
+    throw new ForbiddenException({
+      message: `Role ${role} may not ${action} ${resource}s`,
+      code: 'PERMISSION_DENIED',
+    });
+  }
+}

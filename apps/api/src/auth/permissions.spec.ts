@@ -1,0 +1,42 @@
+import { ForbiddenException } from '@nestjs/common';
+import { assertCan, can } from './permissions';
+
+describe('permission matrix (ADR-P0-011)', () => {
+  const all = ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'];
+
+  it('lets every role read customers and sites', () => {
+    for (const role of all) {
+      expect(can(role, 'customer', 'read')).toBe(true);
+      expect(can(role, 'site', 'read')).toBe(true);
+    }
+  });
+
+  it('lets owner, admin, it_manager and engineer create and update', () => {
+    for (const role of ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer']) {
+      expect(can(role, 'customer', 'create')).toBe(true);
+      expect(can(role, 'customer', 'update')).toBe(true);
+      expect(can(role, 'site', 'create')).toBe(true);
+    }
+  });
+
+  it('refuses create and update for technician, viewer and auditor', () => {
+    for (const role of ['technician', 'viewer', 'auditor']) {
+      expect(can(role, 'customer', 'create')).toBe(false);
+      expect(can(role, 'site', 'update')).toBe(false);
+    }
+  });
+
+  it('denies an unknown role everything', () => {
+    expect(can('some_new_role', 'customer', 'read')).toBe(false);
+  });
+
+  it('raises PERMISSION_DENIED with a stable code', () => {
+    try {
+      assertCan('viewer', 'customer', 'create');
+      throw new Error('should have thrown');
+    } catch (error) {
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect((error as ForbiddenException).getResponse()).toMatchObject({ code: 'PERMISSION_DENIED' });
+    }
+  });
+});

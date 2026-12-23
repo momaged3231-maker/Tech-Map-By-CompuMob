@@ -62,7 +62,10 @@ function harness() {
   };
   const repository = {
     siteExists: jest.fn(async () => true),
-    listAssets: jest.fn(async () => [asset]),
+    listAssets: jest.fn(async () => ({
+      data: [asset],
+      page: { limit: 25, total: 1, nextCursor: null },
+    })),
     findAsset: jest.fn(async () => asset),
     insertAsset: jest.fn(async () => asset),
     updateAsset: jest.fn(async () => asset),

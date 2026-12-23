@@ -38,6 +38,13 @@ export const apiEnvSchema = z.object({
   // distinctly rather than as a server fault.
   DOCUMENT_MAX_BYTES: z.coerce.number().int().positive().optional(),
   DOCUMENT_ALLOWED_MIME_TYPES: z.string().optional(),
+  // Outbound mail for membership invitations. Absent means the log transport: the
+  // invitation is created and its link is shown in the members screen, and nothing
+  // is mailed. SMTP_URL takes a standard URL, e.g. smtp://user:pass@smtp.example:587.
+  SMTP_URL: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
+  // Where an invitation link points. Defaults to the local web app in development.
+  APP_BASE_URL: z.string().url().optional(),
   // Database access. Absent means the API runs without a database (tests, CI);
   // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
   DATABASE_URL: z.string().min(1).optional(),

@@ -66,3 +66,16 @@ export interface MeData {
 }
 
 export type MeResponse = ApiSuccessEnvelope<MeData>;
+
+export interface CustomerSummary {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+export interface SiteSummary {
+  id: string;
+  customerId: string;
+  name: string;
+  createdAt: string;
+}

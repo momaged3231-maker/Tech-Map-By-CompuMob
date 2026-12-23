@@ -75,3 +75,11 @@
 - **Decision:** Session lifetime is **8 hours**. Account recovery is supported by **all available methods, with email first**; recovery by phone is added once an SMS provider is in place.
 - **Consequences:** The Batch 2 BFF design (`BATCH2_SUPABASE_AUTH_BFF_PREPARATION.md` §3.2) no longer has an unresolved cookie/session lifetime for the access-session boundary: the approved session lifetime is 8 hours, and the refresh cookie policy follows it. Recovery flows must offer email first and must not require a phone number to exist.
 - **Open remainder:** Ordinary-user MFA policy (unchanged from ADR-P0-002). Refresh-token rotation window and idle timeout are not set by this decision and are not invented here; only the 8-hour session lifetime and the recovery method order are approved.
+
+## ADR-P0-011 — Customer and Site Permissions (Resolved 2026-12-23)
+
+- **Status:** APPROVED (2026-12-23) for customers and sites only.
+- **Decision:** Tenant Owner and Tenant Admin may do everything on customers and sites. IT Manager and Engineer may create and edit both. Technician, Viewer and Auditor are read-only on both.
+- **Scope:** This resolves the D-03 remainder for these two resources and nothing else. Permissions for projects, locations, assets, networks, drawings, work orders and exports remain OPEN and must not be inferred from this table.
+- **Consequences:** The API enforces these rules server-side from a single matrix module; the client never decides. Every customer and site mutation writes an audit event in the same transaction as the change, so a failed audit fails the mutation (D-26). There is no DELETE permission for any role: records are archived, never purged (D-15a).
+- **Open remainder:** permission rows for every other resource; archive and restore mechanics (D-09).

@@ -16,6 +16,6 @@ import { TOKEN_VERIFIER } from './token-verifier.port';
     AuthGuard,
     MembershipRepository,
   ],
-  exports: [AuthGuard, TOKEN_VERIFIER],
+  exports: [AuthGuard, TOKEN_VERIFIER, MembershipRepository],
 })
 export class AuthModule {}

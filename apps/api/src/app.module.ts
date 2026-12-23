@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 
 /**
@@ -8,6 +10,6 @@ import { HealthModule } from './modules/health/health.module';
  * Future modules (identity-tenancy, audit, ...) are added here when approved.
  */
 @Module({
-  imports: [HealthModule, AuthModule],
+  imports: [HealthModule, AuthModule, AuditModule, CustomersModule],
 })
 export class AppModule {}

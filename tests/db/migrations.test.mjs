@@ -149,6 +149,73 @@ test('a tenant may update its own row', async () => {
   assert.equal(result.affectedRows, 1);
 });
 
+test('customers and sites are tenant-scoped', async () => {
+  await db.exec(`
+    insert into customers (id, tenant_id, name) values
+      ('c0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'Acme A'),
+      ('c0000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'Acme B');
+    insert into sites (id, tenant_id, customer_id, name) values
+      ('d0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'c0000000-0000-0000-0000-00000000000a', 'HQ A');
+  `);
+  const customers = await asTenant(claimsA, () => db.query('select id from customers'));
+  assert.deepEqual(customers.rows.map((r) => r.id), ['c0000000-0000-0000-0000-00000000000a']);
+  const sites = await asTenant(claimsA, () => db.query('select id from sites'));
+  assert.deepEqual(sites.rows.map((r) => r.id), ['d0000000-0000-0000-0000-00000000000a']);
+});
+
+test('a site cannot be created against another tenant\'s customer', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into sites (tenant_id, customer_id, name) values ('${TENANT_A}', 'c0000000-0000-0000-0000-00000000000b', 'Wrong')`,
+      ),
+    ),
+    /row-level security|foreign key|policy/i,
+  );
+});
+
+test('audit events are append-only for application roles', async () => {
+  // Seeded as the owner: the helper below always rolls back its transaction.
+  await db.query(
+    `insert into audit_events (tenant_id, action, target_type) values ('${TENANT_A}', 'customer.created', 'customer')`,
+  );
+  const seen = await asTenant(claimsA, () => db.query('select count(*)::int as n from audit_events'));
+  assert.ok(seen.rows[0].n >= 1);
+
+  // A tenant may append its own event inside its own transaction.
+  const appended = await asTenant(claimsA, async () => {
+    const result = await db.query(
+      `insert into audit_events (tenant_id, action, target_type) values ('${TENANT_A}', 'site.created', 'site')`,
+    );
+    return result.affectedRows;
+  });
+  assert.equal(appended, 1);
+
+  await assert.rejects(
+    asTenant(claimsA, () => db.query("update audit_events set action='tampered'")),
+    /permission denied/i,
+  );
+  await assert.rejects(asTenant(claimsA, () => db.query('delete from audit_events')), /permission denied/i);
+});
+
+test('a failed audit write rolls the mutation back', async () => {
+  await db.exec('begin');
+  await db.exec('set role authenticated');
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claimsA)]);
+    await db.query(`insert into customers (tenant_id, name) values ('${TENANT_A}', 'Rollback Co')`);
+    await assert.rejects(
+      db.query(`insert into audit_events (tenant_id, action, target_type) values ('${TENANT_A}', '', 'customer')`),
+      /check constraint|violates/i,
+    );
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
+  const after = await db.query("select count(*)::int as n from customers where name = 'Rollback Co'");
+  assert.equal(after.rows[0].n, 0);
+});
+
 test('the down migration removes the foundation tables', async () => {
   const probe = await freshDatabase();
   for (const file of files()) await probe.exec(readFileSync(MIGRATIONS + file, 'utf8'));

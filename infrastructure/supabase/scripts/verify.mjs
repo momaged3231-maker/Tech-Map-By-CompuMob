@@ -41,12 +41,20 @@ const EXPECTED_TABLES = [
   'diagrams',
   'diagram_nodes',
   'diagram_edges',
+  'vlans',
+  'networks',
+  'network_segments',
+  'segment_members',
+  'connections',
+  'connection_endpoints',
 ];
 
 /** audit_events is append-only for application roles; everything else is read/write. */
 const EXPECTED_PRIVILEGES = {
   audit_events: ['SELECT', 'INSERT'],
   document_links: ['SELECT', 'INSERT'],
+  segment_members: ['SELECT', 'INSERT'],
+  connection_endpoints: ['SELECT', 'INSERT'],
   default: ['SELECT', 'INSERT', 'UPDATE'],
 };
 

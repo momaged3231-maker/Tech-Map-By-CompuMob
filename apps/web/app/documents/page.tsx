@@ -5,6 +5,7 @@ import { DOCUMENT_KINDS, type DocumentKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -33,7 +34,10 @@ export default function DocumentsPage() {
   const [customerId, setCustomerId] = useState('');
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const documents = usePagedApi<DocumentRow>(siteId ? `/api/v1/documents?siteId=${siteId}` : null);
+  const [query, setQuery] = useState('');
+  const documents = usePagedApi<DocumentRow>(
+    siteId ? `/api/v1/documents?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+  );
 
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
@@ -218,6 +222,7 @@ export default function DocumentsPage() {
       <p>
         <a href="/assets">Assets</a> · <a href="/sites">Sites</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={documents.page} atFirstPage={documents.atFirstPage} onNext={documents.next} onPrevious={documents.previous} />
     </main>
   );

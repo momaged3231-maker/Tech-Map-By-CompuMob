@@ -5,6 +5,7 @@ import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@t
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -59,7 +60,10 @@ export default function DiagramsPage() {
   const [customerId, setCustomerId] = useState('');
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const diagrams = usePagedApi<Diagram>(siteId ? `/api/v1/diagrams?siteId=${siteId}` : null);
+  const [query, setQuery] = useState('');
+  const diagrams = usePagedApi<Diagram>(
+    siteId ? `/api/v1/diagrams?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+  );
   const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
 
   const [diagramId, setDiagramId] = useState('');
@@ -358,6 +362,7 @@ export default function DiagramsPage() {
       <p>
         <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/sites">Sites</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={diagrams.page} atFirstPage={diagrams.atFirstPage} onNext={diagrams.next} onPrevious={diagrams.previous} />
       <Pager page={nodes.page} atFirstPage={nodes.atFirstPage} onNext={nodes.next} onPrevious={nodes.previous} />
       <Pager page={edges.page} atFirstPage={edges.atFirstPage} onNext={edges.next} onPrevious={edges.previous} />

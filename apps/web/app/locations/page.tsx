@@ -5,6 +5,7 @@ import { LOCATION_KINDS, type LocationKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -54,7 +55,10 @@ export default function LocationsPage() {
   const [customerId, setCustomerId] = useState('');
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const locations = usePagedApi<Location>(siteId ? `/api/v1/locations?siteId=${siteId}` : null);
+  const [query, setQuery] = useState('');
+  const locations = usePagedApi<Location>(
+    siteId ? `/api/v1/locations?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+  );
 
   const [name, setName] = useState('');
   const [kind, setKind] = useState<LocationKind>('area');
@@ -279,6 +283,7 @@ export default function LocationsPage() {
       <p>
         <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/assets">Assets</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={locations.page} atFirstPage={locations.atFirstPage} onNext={locations.next} onPrevious={locations.previous} />
     </main>
   );

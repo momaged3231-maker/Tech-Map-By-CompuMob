@@ -5,6 +5,7 @@ import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
 
 interface Customer {
   id: string;
@@ -59,12 +60,17 @@ export default function NetworksPage() {
   const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
 
-  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}` : null);
-  const networks = usePagedApi<Network>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
+  const [query, setQuery] = useState('');
+  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}&q=${encodeURIComponent(query)}` : null);
+  const networks = usePagedApi<Network>(
+    siteId ? `/api/v1/networks?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+  );
   const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
 
   const [networkId, setNetworkId] = useState('');
-  const segments = usePagedApi<Segment>(networkId ? `/api/v1/network-segments?networkId=${networkId}` : null);
+  const segments = usePagedApi<Segment>(
+    networkId ? `/api/v1/network-segments?networkId=${networkId}&q=${encodeURIComponent(query)}` : null,
+  );
   const [segmentId, setSegmentId] = useState('');
   const members = useApi<Member[]>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
 
@@ -360,6 +366,7 @@ export default function NetworksPage() {
       <p>
         <a href="/assets">Assets</a> · <a href="/connections">Connections</a> · <a href="/diagrams">Diagrams</a>
       </p>
+      <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <Pager page={vlans.page} atFirstPage={vlans.atFirstPage} onNext={vlans.next} onPrevious={vlans.previous} />
       <Pager page={networks.page} atFirstPage={networks.atFirstPage} onNext={networks.next} onPrevious={networks.previous} />
       <Pager page={segments.page} atFirstPage={segments.atFirstPage} onNext={segments.next} onPrevious={segments.previous} />

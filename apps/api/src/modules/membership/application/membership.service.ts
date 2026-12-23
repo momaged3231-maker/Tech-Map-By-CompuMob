@@ -10,6 +10,7 @@ import {
 import type { Paged, PageQuery } from '../../../common/pagination';
 import type { InvitationSummary, MemberSummary, MembershipStatus } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
+import { MAIL_PORT, type MailPort } from '../../../mail/mail.port';
 import { assertCan } from '../../../auth/permissions';
 import { isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
@@ -34,6 +35,7 @@ export class MembershipService {
   constructor(
     @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    @Inject(MAIL_PORT) private readonly mail: MailPort,
     private readonly repository: MembershipAdminRepository,
   ) {}
 
@@ -70,13 +72,18 @@ export class MembershipService {
   async invite(
     context: RequestContext,
     input: { email: string; role: string },
-  ): Promise<{ member: MemberSummary | null; invitation: InvitationSummary | null }> {
+  ): Promise<{
+    member: MemberSummary | null;
+    invitation: InvitationSummary | null;
+    /** How the invitation reached the person: mailed, only logged, or failed. */
+    mail: 'sent' | 'logged' | 'failed' | null;
+  }> {
     assertCan(context.role, 'membership', 'create');
     if (input.role === OWNER && context.role !== OWNER) {
       throw new ForbiddenException({ message: 'Only an owner may grant the owner role', code: 'OWNER_ROLE_RESERVED' });
     }
 
-    return this.db.withTenantContext(claimsFor(context), async (client) => {
+    const result = await this.db.withTenantContext(claimsFor(context), async (client) => {
       const userId = await this.repository.findUserIdByEmail(client, input.email);
 
       if (userId) {
@@ -130,8 +137,42 @@ export class MembershipService {
         requestId: context.requestId,
         metadata: { email: invitation.email, role: invitation.role },
       });
-      return { member: null, invitation };
+      return { member: null as MemberSummary | null, invitation: invitation as InvitationSummary | null };
     });
+
+    if (!result.invitation) return { ...result, mail: null };
+    return { ...result, mail: await this.sendInvitation(context, result.invitation) };
+  }
+
+  /**
+   * Emails the invitation. Best effort on purpose: the invitation row is already
+   * committed, and failing the request because a mail server was slow would leave the
+   * caller thinking nothing happened while a pending invitation sits in the database.
+   * The outcome is reported back so the screen can say "we could not send it, share
+   * this link instead" rather than claiming an email went out.
+   */
+  private async sendInvitation(
+    context: RequestContext,
+    invitation: InvitationSummary,
+  ): Promise<'sent' | 'logged' | 'failed'> {
+    const base = (process.env.APP_BASE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+    const link = `${base}/members`;
+    try {
+      await this.mail.send({
+        to: invitation.email,
+        subject: 'You have been invited to a TechMap workspace',
+        text: [
+          `You have been invited to join a TechMap workspace as ${invitation.role}.`,
+          '',
+          `Sign in with this address, then choose "Accept my invitations": ${link}`,
+          '',
+          'If you were not expecting this, you can ignore this message.',
+        ].join('\n'),
+      });
+      return this.mail.transport === 'smtp' ? 'sent' : 'logged';
+    } catch {
+      return 'failed';
+    }
   }
 
   async changeRole(context: RequestContext, membershipId: string, role: string): Promise<MemberSummary> {

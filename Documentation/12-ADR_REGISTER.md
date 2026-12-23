@@ -127,6 +127,31 @@
 **Decision:** the ADR-P0-011 matrix, unchanged.
 **Status:** Taken by the build for Phase 2 slice D, pending product-owner review.
 **Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-015.
+
+## ADR-0029 — Invitations and acceptance
+**Decision:** an invitation is a row keyed by tenant and email; acceptance is a SECURITY DEFINER function that acts only on the caller's verified email claim.
+**Status:** Taken by the build for Phase 2 slice E, pending product-owner review. Revisitable.
+**Record:** `Documentation/Review/Phase-2-Domain/ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` (ADR-P2-017).
+
+## ADR-0030 — Membership administration rules
+**Decision:** owners and admins administer membership; nobody changes their own role or status; only an owner grants or revokes the owner role; the last active owner cannot be demoted or suspended.
+**Status:** Taken by the build for Phase 2 slice E, pending product-owner review.
+**Record:** `ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` (ADR-P2-018).
+
+## ADR-0031 — Archive and restore (D-09)
+**Decision:** `archived_at` on customers, projects, sites, assets, networks and connections; lists exclude archived rows unless asked; archive and restore are audited; nothing is deleted.
+**Status:** Taken by the build for Phase 2 slice E, pending product-owner review.
+**Record:** `ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` (ADR-P2-019).
+
+## ADR-0032 — Upload limits are configuration
+**Decision:** `DOCUMENT_MAX_BYTES` and `DOCUMENT_ALLOWED_MIME_TYPES` override the defaults, a policy endpoint reports them, and a bucket refusal is reported as a limit error rather than a server fault.
+**Status:** Taken by the build for Phase 2 slice E, pending product-owner review.
+**Record:** `ADR_SLICE_E_MEMBERSHIP_ARCHIVE.md` (ADR-P2-020).
+
+## ADR-0033 — Membership permissions
+**Decision:** membership administration is owner and admin only, read included.
+**Status:** Taken by the build for Phase 2 slice E, pending product-owner review.
+**Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-016.
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

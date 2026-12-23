@@ -6,6 +6,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { Paged, PageQuery } from '../../../common/pagination';
 import type { AssetStatus, AssetSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
@@ -53,10 +54,13 @@ export class AssetService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, siteId?: string, includeArchived = false): Promise<AssetSummary[]> {
+  async list(
+    context: RequestContext,
+    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+  ): Promise<Paged<AssetSummary>> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listAssets(client, context.tenantId, siteId, includeArchived),
+      this.repository.listAssets(client, context.tenantId, options),
     );
   }
 

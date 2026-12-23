@@ -1,1 +1,364 @@
+'use client';
 
+import { useEffect, useState } from 'react';
+import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
+import { apiFetch } from '../../lib/session-client';
+import { readApiError, useApi } from '../../lib/use-api';
+
+interface Customer {
+  id: string;
+  name: string;
+}
+
+interface Site {
+  id: string;
+  customerId: string;
+  name: string;
+}
+
+interface Vlan {
+  id: string;
+  siteId: string;
+  vlanNumber: number;
+  name: string;
+}
+
+interface Network {
+  id: string;
+  siteId: string | null;
+  name: string;
+  kind: NetworkKind;
+}
+
+interface Segment {
+  id: string;
+  networkId: string;
+  cidr: string;
+  name: string;
+  gateway: string | null;
+  vlanId: string | null;
+}
+
+interface Member {
+  id: string;
+  segmentId: string;
+  interfaceId: string | null;
+  assetId: string | null;
+}
+
+interface Asset {
+  id: string;
+  assetTag: string;
+  name: string;
+}
+
+export default function NetworksPage() {
+  const customers = useApi<Customer[]>('/api/v1/customers');
+  const [customerId, setCustomerId] = useState('');
+  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const [siteId, setSiteId] = useState('');
+
+  const vlans = useApi<Vlan[]>(siteId ? `/api/v1/vlans?siteId=${siteId}` : null);
+  const networks = useApi<Network[]>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
+  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+
+  const [networkId, setNetworkId] = useState('');
+  const segments = useApi<Segment[]>(networkId ? `/api/v1/network-segments?networkId=${networkId}` : null);
+  const [segmentId, setSegmentId] = useState('');
+  const members = useApi<Member[]>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
+
+  const [vlanNumber, setVlanNumber] = useState('10');
+  const [vlanName, setVlanName] = useState('');
+  const [networkName, setNetworkName] = useState('');
+  const [networkKind, setNetworkKind] = useState<NetworkKind>('lan');
+  const [cidr, setCidr] = useState('');
+  const [segmentName, setSegmentName] = useState('');
+  const [gateway, setGateway] = useState('');
+  const [segmentVlanId, setSegmentVlanId] = useState('');
+  const [memberAssetId, setMemberAssetId] = useState('');
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    const first = customers.data?.[0];
+    if (!customerId && first) setCustomerId(first.id);
+  }, [customers.data, customerId]);
+
+  useEffect(() => {
+    const first = sites.data?.[0];
+    if (!siteId && first) setSiteId(first.id);
+  }, [sites.data, siteId]);
+
+  async function send(path: string, body: unknown, onDone: () => void) {
+    setMessage('');
+    try {
+      const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
+      if (response.status === 201) {
+        onDone();
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED' ? 'Your role cannot change networks.' : (problem.message ?? 'That did not work.'),
+      );
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  const failure = customers.error || sites.error || vlans.error || networks.error || segments.error;
+  const assetLabel = (id: string) => {
+    const asset = (assets.data ?? []).find((candidate) => candidate.id === id);
+    return asset ? `${asset.assetTag} ${asset.name}` : id;
+  };
+
+  return (
+    <main>
+      <h1>Networks</h1>
+
+      {failure ? (
+        <p role="alert" style={{ color: '#b91c1c' }}>
+          {failure}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              customers.reload();
+              sites.reload();
+              vlans.reload();
+              networks.reload();
+              segments.reload();
+            }}
+          >
+            Try again
+          </button>
+        </p>
+      ) : null}
+
+      {message ? (
+        <p role="alert" style={{ color: '#b91c1c' }}>
+          {message}
+        </p>
+      ) : null}
+
+      <p>
+        <label htmlFor="customer">Customer</label>{' '}
+        <select
+          id="customer"
+          value={customerId}
+          onChange={(event) => {
+            setCustomerId(event.target.value);
+            setSiteId('');
+            setNetworkId('');
+            setSegmentId('');
+          }}
+        >
+          {(customers.data ?? []).map((customer) => (
+            <option key={customer.id} value={customer.id}>
+              {customer.name}
+            </option>
+          ))}
+        </select>{' '}
+        <label htmlFor="site">Site</label>{' '}
+        <select
+          id="site"
+          value={siteId}
+          onChange={(event) => {
+            setSiteId(event.target.value);
+            setNetworkId('');
+            setSegmentId('');
+          }}
+        >
+          {(sites.data ?? []).map((site) => (
+            <option key={site.id} value={site.id}>
+              {site.name}
+            </option>
+          ))}
+        </select>
+      </p>
+
+      <h2>VLANs</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const trimmed = vlanName.trim();
+          if (!trimmed || !siteId) return;
+          void send('/api/v1/vlans', { siteId, vlanNumber: Number(vlanNumber) || 1, name: trimmed }, () => {
+            setVlanName('');
+            vlans.reload();
+          });
+        }}
+      >
+        <label htmlFor="vlan-number">Number</label>{' '}
+        <input id="vlan-number" value={vlanNumber} onChange={(event) => setVlanNumber(event.target.value)} style={{ width: '5rem' }} />{' '}
+        <label htmlFor="vlan-name">Name</label>{' '}
+        <input id="vlan-name" value={vlanName} onChange={(event) => setVlanName(event.target.value)} maxLength={200} />{' '}
+        <button type="submit">Add VLAN</button>
+      </form>
+      {(vlans.data ?? []).length === 0 ? (
+        <p>No VLANs documented on this site yet.</p>
+      ) : (
+        <ul>
+          {(vlans.data ?? []).map((vlan) => (
+            <li key={vlan.id}>
+              VLAN {vlan.vlanNumber} <small>{vlan.name}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <h2>Networks</h2>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          const trimmed = networkName.trim();
+          if (!trimmed || !siteId) return;
+          void send('/api/v1/networks', { siteId, name: trimmed, kind: networkKind }, () => {
+            setNetworkName('');
+            networks.reload();
+          });
+        }}
+      >
+        <label htmlFor="network-name">Name</label>{' '}
+        <input id="network-name" value={networkName} onChange={(event) => setNetworkName(event.target.value)} maxLength={200} />{' '}
+        <label htmlFor="network-kind">Kind</label>{' '}
+        <select id="network-kind" value={networkKind} onChange={(event) => setNetworkKind(event.target.value as NetworkKind)}>
+          {NETWORK_KINDS.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="submit">Add network</button>
+      </form>
+      {(networks.data ?? []).length === 0 ? (
+        <p>No networks on this site yet.</p>
+      ) : (
+        <ul>
+          {(networks.data ?? []).map((network) => (
+            <li key={network.id}>
+              {network.name} <small>({network.kind})</small>{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setNetworkId(network.id);
+                  setSegmentId('');
+                }}
+              >
+                Segments
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {networkId ? (
+        <section>
+          <h2>Segments</h2>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const trimmedCidr = cidr.trim();
+              const trimmedName = segmentName.trim();
+              if (!trimmedCidr || !trimmedName) return;
+              void send(
+                '/api/v1/network-segments',
+                {
+                  networkId,
+                  cidr: trimmedCidr,
+                  name: trimmedName,
+                  gateway: gateway.trim() || null,
+                  vlanId: segmentVlanId || null,
+                },
+                () => {
+                  setCidr('');
+                  setSegmentName('');
+                  setGateway('');
+                  segments.reload();
+                },
+              );
+            }}
+          >
+            <label htmlFor="cidr">Subnet</label>{' '}
+            <input id="cidr" value={cidr} onChange={(event) => setCidr(event.target.value)} placeholder="10.0.0.0/24" maxLength={64} />{' '}
+            <label htmlFor="segment-name">Name</label>{' '}
+            <input id="segment-name" value={segmentName} onChange={(event) => setSegmentName(event.target.value)} maxLength={200} />{' '}
+            <label htmlFor="gateway">Gateway</label>{' '}
+            <input id="gateway" value={gateway} onChange={(event) => setGateway(event.target.value)} placeholder="10.0.0.1" maxLength={64} />{' '}
+            <label htmlFor="segment-vlan">VLAN</label>{' '}
+            <select id="segment-vlan" value={segmentVlanId} onChange={(event) => setSegmentVlanId(event.target.value)}>
+              <option value="">None</option>
+              {(vlans.data ?? []).map((vlan) => (
+                <option key={vlan.id} value={vlan.id}>
+                  {vlan.vlanNumber} {vlan.name}
+                </option>
+              ))}
+            </select>{' '}
+            <button type="submit">Add segment</button>
+          </form>
+
+          {(segments.data ?? []).length === 0 ? (
+            <p>No segments yet.</p>
+          ) : (
+            <ul>
+              {(segments.data ?? []).map((segment) => (
+                <li key={segment.id}>
+                  <strong>{segment.cidr}</strong> {segment.name}
+                  {segment.gateway ? <small> gateway {segment.gateway}</small> : null}{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSegmentId(segment.id);
+                      setMemberAssetId('');
+                    }}
+                  >
+                    Members
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      {segmentId ? (
+        <section>
+          <h2>Segment members</h2>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!memberAssetId) return;
+              void send(`/api/v1/network-segments/${segmentId}/members`, { assetId: memberAssetId }, () => {
+                setMemberAssetId('');
+                members.reload();
+              });
+            }}
+          >
+            <label htmlFor="member-asset">Add an asset</label>{' '}
+            <select id="member-asset" value={memberAssetId} onChange={(event) => setMemberAssetId(event.target.value)}>
+              <option value="">Choose…</option>
+              {(assets.data ?? []).map((asset) => (
+                <option key={asset.id} value={asset.id}>
+                  {asset.assetTag} {asset.name}
+                </option>
+              ))}
+            </select>{' '}
+            <button type="submit">Add</button>
+          </form>
+
+          {(members.data ?? []).length === 0 ? (
+            <p>Nothing in this segment yet.</p>
+          ) : (
+            <ul>
+              {(members.data ?? []).map((member) => (
+                <li key={member.id}>{member.assetId ? assetLabel(member.assetId) : member.interfaceId}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+
+      <p>
+        <a href="/assets">Assets</a> · <a href="/connections">Connections</a> · <a href="/diagrams">Diagrams</a>
+      </p>
+    </main>
+  );
+}

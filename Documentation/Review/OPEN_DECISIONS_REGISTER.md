@@ -60,6 +60,10 @@ These entries were taken so the slice could ship. They are recorded as decisions
 | D-20 | Project and site are many-to-many through `project_sites`; both sides must name the same customer, enforced by composite foreign keys. | ADR-0013 / `Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` ADR-P2-001 |
 | D-05 | One self-referencing location tree per site, descriptive `kind`, parent constrained to the same site and tenant, cycles refused by trigger, eight-level cap. | ADR-0014 / `Phase-2-Domain/ADR_SLICE_A_STRUCTURE.md` ADR-P2-002 |
 | D-03 (projects and locations only) | The ADR-P0-011 matrix extended unchanged to both resources. | ADR-0015 / `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-012 |
+| D-04 | Asset tags come from one database sequence, `TM-` plus six digits, unique and immutable, never reused. | ADR-0016 / `Phase-2-Domain/ADR_SLICE_B_INVENTORY.md` ADR-P2-004 |
+| D-06 | Addresses are Postgres `inet`, unique per interface, family derived by the database. | ADR-0017 / `ADR_SLICE_B_INVENTORY.md` ADR-P2-005 |
+| D-07 | Current address assignment only; no temporal history in the MVP. | ADR-0018 / `ADR_SLICE_B_INVENTORY.md` ADR-P2-006 |
+| D-03 (assets, interfaces, addresses only) | The ADR-P0-011 matrix extended unchanged. | ADR-0020 / `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-013 |
 The ADR OPEN DECISIONS list (12-ADR_REGISTER.md "OPEN DECISIONS") and 04-DATA_MODEL.md §4 (Open schema decisions) are authoritative for D-01…D-15. The additional entries (D-16…D-28) were derived from explicit OPEN markers and cross-document gaps recorded in `DOCUMENTATION_CONSISTENCY_AUDIT.md` (findings F-02, F-07, F-10, F-15, F-16, F-17, F-18, F-19, F-20, F-24, F-26, F-27, F-28, F-31, F-33) and from ambiguities in terminology and path design (F-21, F-30).
 
 No decision in this register has been made and no approval has been granted for any of them.

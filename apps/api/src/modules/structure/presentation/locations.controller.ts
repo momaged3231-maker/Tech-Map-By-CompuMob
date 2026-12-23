@@ -13,10 +13,17 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { LocationSummary } from '@techmap/contracts';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
 import { LocationService } from '../application/location.service';
+import { LOCATION_SORTS } from '../infrastructure/location.repository';
 import { CreateLocationDto, UpdateLocationDto } from './dto';
 
 @ApiTags('locations')
@@ -38,11 +45,15 @@ export class LocationsController {
   @ApiOkResponse({ description: 'Flat list; the client builds the tree from parentId' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('siteId') siteId?: string,
-  ): Promise<{ data: LocationSummary[] }> {
-    if (!siteId) throw new BadRequestException('siteId is required');
+    @Query() query: RawPageQuery & { siteId?: string },
+  ): Promise<Paged<LocationSummary>> {
+    if (!query.siteId) throw new BadRequestException('siteId is required');
     const context = await this.context(request);
-    return { data: await this.locations.list(context, siteId) };
+    return this.locations.list(context, {
+      siteId: query.siteId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, LOCATION_SORTS),
+    });
   }
 
   @Post()

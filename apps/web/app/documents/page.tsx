@@ -215,7 +215,7 @@ export default function DocumentsPage() {
       )}
 
       <p>
-        <a href="/assets">Assets</a> · <a href="/sites">Sites</a> · <a href="/diagrams">Diagrams</a>
+        <a href="/assets">Assets</a> · <a href="/sites">Sites</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a>
       </p>
     </main>
   );

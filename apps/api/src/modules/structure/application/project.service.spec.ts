@@ -4,6 +4,8 @@ import type { AuditEvent, AuditPort } from '../../../audit/audit.port';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import type { RequestContext } from '../../../common/request-context';
 import { ProjectRepository } from '../infrastructure/project.repository';
+import { parsePageQuery } from '../../../common/pagination';
+import { PROJECT_SORTS } from '../infrastructure/project.repository';
 import { ProjectService } from './project.service';
 
 const context: RequestContext = {
@@ -45,7 +47,10 @@ function harness() {
     },
   };
   const repository = {
-    listProjects: jest.fn(async () => [project]),
+    listProjects: jest.fn(async () => ({
+      data: [project],
+      page: { limit: 25, total: 1, nextCursor: null },
+    })),
     findProject: jest.fn(async () => project),
     insertProject: jest.fn(async () => project),
     updateProject: jest.fn(async () => project),
@@ -68,7 +73,9 @@ describe('ProjectService (unit)', () => {
 
   it('lets a technician read but not create', async () => {
     const { service } = harness();
-    await expect(service.list({ ...context, role: 'technician' })).resolves.toHaveLength(1);
+    const listed = await service.list({ ...context, role: 'technician' }, { page: parsePageQuery({}, PROJECT_SORTS) });
+    expect(listed.data).toHaveLength(1);
+    expect(listed.page.total).toBe(1);
     await expect(
       service.create({ ...context, role: 'technician' }, { customerId: 'customer-1', name: 'x', description: null }),
     ).rejects.toBeInstanceOf(ForbiddenException);

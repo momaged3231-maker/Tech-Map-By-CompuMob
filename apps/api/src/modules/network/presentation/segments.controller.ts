@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { SegmentMemberSummary, SegmentSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
+import { SEGMENT_SORTS } from '../infrastructure/network.repository';
 import { AddSegmentMemberDto, CreateSegmentDto, UpdateSegmentDto } from './dto';
 
 @ApiTags('networks')
@@ -25,11 +32,15 @@ export class SegmentsController {
   @ApiOperation({ summary: 'List the segments of a network' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('networkId') networkId?: string,
-  ): Promise<{ data: SegmentSummary[] }> {
-    if (!networkId) throw new BadRequestException('networkId is required');
+    @Query() query: RawPageQuery & { networkId?: string },
+  ): Promise<Paged<SegmentSummary>> {
+    if (!query.networkId) throw new BadRequestException('networkId is required');
     const context = await this.context(request);
-    return { data: await this.network.listSegments(context, networkId) };
+    return this.network.listSegments(context, {
+      networkId: query.networkId,
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, SEGMENT_SORTS),
+    });
   }
 
   @Post()

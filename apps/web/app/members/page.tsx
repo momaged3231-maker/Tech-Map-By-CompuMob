@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { ASSIGNABLE_ROLES, type MembershipListData } from '@techmap/contracts';
+import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary, type PagedData } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi } from '../../lib/use-api';
 
 export default function MembersPage() {
-  const members = useApi<MembershipListData>('/api/v1/memberships');
+  const members = useApi<PagedData<MemberSummary>>('/api/v1/memberships');
+  const invitations = useApi<PagedData<InvitationSummary>>('/api/v1/invitations');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState('viewer');
   const [message, setMessage] = useState('');
@@ -18,6 +19,7 @@ export default function MembersPage() {
       if (response.ok) {
         onDone();
         members.reload();
+        invitations.reload();
         return;
       }
       const problem = await readApiError(response);
@@ -82,11 +84,11 @@ export default function MembersPage() {
       ) : (
         <>
           <h2>Members</h2>
-          {(members.data?.members ?? []).length === 0 ? (
+          {(members.data?.data ?? []).length === 0 ? (
             <p>No members yet.</p>
           ) : (
             <ul>
-              {(members.data?.members ?? []).map((member) => (
+              {(members.data?.data ?? []).map((member) => (
                 <li key={member.id}>
                   {member.email} <small>({member.status})</small>{' '}
                   <select
@@ -127,11 +129,11 @@ export default function MembersPage() {
           )}
 
           <h2>Pending invitations</h2>
-          {(members.data?.invitations ?? []).filter((invitation) => invitation.status === 'pending').length === 0 ? (
+          {(invitations.data?.data ?? []).filter((invitation) => invitation.status === 'pending').length === 0 ? (
             <p>No pending invitations.</p>
           ) : (
             <ul>
-              {(members.data?.invitations ?? [])
+              {(invitations.data?.data ?? [])
                 .filter((invitation) => invitation.status === 'pending')
                 .map((invitation) => (
                   <li key={invitation.id}>

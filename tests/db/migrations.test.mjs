@@ -59,6 +59,11 @@ async function freshDatabase() {
  * rather than skipped.
  */
 const STORAGE_FIXTURE = `
+  do $$ begin
+    if not exists (select 1 from pg_roles where rolname = 'supabase_storage_admin') then
+      create role supabase_storage_admin nologin;
+    end if;
+  end $$;
   create schema if not exists storage;
   create table if not exists storage.buckets (
     id text primary key,
@@ -79,10 +84,19 @@ const STORAGE_FIXTURE = `
     updated_at timestamptz default now(),
     metadata jsonb
   );
+  alter table storage.objects owner to supabase_storage_admin;
   alter table storage.objects enable row level security;
   grant usage on schema storage to authenticated;
+  grant usage on schema storage to supabase_storage_admin;
+  grant usage on schema storage to public;
   grant select, insert on storage.objects to authenticated;
 `;
+
+/** The dashboard step, applied as the storage owner, from the file a maintainer pastes. */
+const STORAGE_POLICIES = readFileSync(
+  fileURLToPath(new URL('../../infrastructure/supabase/scripts/storage-policies.dashboard.sql', import.meta.url)),
+  'utf8',
+);
 
 async function asTenant(claims, fn) {
   await db.exec('set role authenticated');
@@ -892,6 +906,29 @@ test('the storage bucket is created with the limits the API enforces', async () 
   assert.deepEqual([...bucket.rows[0].allowed_mime_types].sort(), mimeTypes, 'bucket types match the contract');
 });
 
+test('the migration creates the bucket and no policies, because it cannot', async () => {
+  const policies = await db.query(
+    "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects'",
+  );
+  assert.equal(policies.rows.length, 0, 'an ordinary connection must not pretend it can create storage policies');
+
+  // The policies are applied the way the dashboard does it: as the table owner.
+  await db.exec('set role supabase_storage_admin');
+  try {
+    await db.exec(STORAGE_POLICIES);
+  } finally {
+    await db.exec('reset role');
+  }
+
+  const after = await db.query(
+    "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' order by policyname",
+  );
+  assert.deepEqual(after.rows.map((row) => row.policyname), [
+    'techmap_documents_insert',
+    'techmap_documents_select',
+  ]);
+});
+
 test('storage objects are confined to the tenant path prefix', async () => {
   await db.exec('set role authenticated');
   await db.exec('begin');
@@ -921,16 +958,6 @@ test('storage objects are confined to the tenant path prefix', async () => {
     await db.exec('rollback');
     await db.exec('reset role');
   }
-});
-
-test('the storage policies exist on storage.objects', async () => {
-  const policies = await db.query(
-    "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' order by policyname",
-  );
-  assert.deepEqual(policies.rows.map((row) => row.policyname), [
-    'techmap_documents_insert',
-    'techmap_documents_select',
-  ]);
 });
 
 test('audit events are append-only for application roles', async () => {

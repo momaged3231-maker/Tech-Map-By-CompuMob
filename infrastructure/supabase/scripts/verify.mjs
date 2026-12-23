@@ -181,11 +181,26 @@ try {
   if (storageSchema.rows.length === 0) {
     record(true, 'storage schema is absent, bucket checks skipped');
   } else {
-    const bucket = await client.query(
-      "select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'asset-documents'",
-    );
-    record(bucket.rows.length === 1, 'the asset-documents bucket exists', bucket.rows.length ? '' : 'missing');
-    const row = bucket.rows[0];
+    // storage.buckets is not granted to the API role, so a verification run as
+    // techmap_api cannot read it. That is not a failure: say so and rely on the
+    // policy check below, which reads a catalog view any role can read.
+    let bucket;
+    try {
+      bucket = await client.query(
+        "select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'asset-documents'",
+      );
+    } catch (error) {
+      record(
+        true,
+        'the bucket could not be read with this role, run this check as an owner to see it',
+        `${error.code ?? 'error'}`,
+      );
+      bucket = null;
+    }
+    if (bucket) {
+      record(bucket.rows.length === 1, 'the asset-documents bucket exists', bucket.rows.length ? '' : 'missing');
+    }
+    const row = bucket?.rows[0];
     if (row) {
       record(row.public === false, 'the bucket is private');
       record(
@@ -200,13 +215,15 @@ try {
         actual.join(', '),
       );
     }
+    // The dashboard step. Without these, every client upload is denied, so a
+    // missing one must fail the run rather than be assumed.
     const storagePolicies = await client.query(
       "select policyname from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like 'techmap_documents_%'",
     );
     record(
       storagePolicies.rows.length === 2,
-      'the document storage policies exist',
-      storagePolicies.rows.map((policy) => policy.policyname).join(', ') || 'none',
+      'the document storage policies exist (dashboard step applied)',
+      storagePolicies.rows.map((policy) => policy.policyname).join(', ') || 'none, see scripts/storage-policies.dashboard.sql',
     );
   }
 

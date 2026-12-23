@@ -436,6 +436,145 @@ test('no DELETE grant exists on the slice B tables', async () => {
   }
 });
 
+test('documents are tenant-scoped and their storage path is constrained', async () => {
+  await db.exec(`
+    insert into documents (id, tenant_id, title, kind, storage_path, original_filename, mime_type, byte_size) values
+      ('f0000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'Site plan', 'drawing',
+       '${TENANT_A}/f0000000-0000-0000-0000-00000000000a', 'plan.pdf', 'application/pdf', 1024),
+      ('f0000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'Other plan', 'drawing',
+       '${TENANT_B}/f0000000-0000-0000-0000-00000000000b', 'plan.pdf', 'application/pdf', 1024);
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select id from documents'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['f0000000-0000-0000-0000-00000000000a']);
+
+  // A caller cannot name a path: only tenant_id/document_id is accepted.
+  await assert.rejects(
+    db.query(
+      `insert into documents (tenant_id, title, storage_path, original_filename, mime_type, byte_size)
+       values ('${TENANT_A}', 'Traversal', '../../etc/passwd', 'x.pdf', 'application/pdf', 10)`,
+    ),
+    /check constraint|violates/i,
+  );
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into documents (tenant_id, title, storage_path, original_filename, mime_type, byte_size)
+         values ('${TENANT_B}', 'Sneaky', '${TENANT_B}/f0000000-0000-0000-0000-00000000000c', 'x.pdf', 'application/pdf', 10)`,
+      ),
+    ),
+    /row-level security|policy/i,
+  );
+});
+
+test('a document link points at exactly one asset or site, in the same tenant', async () => {
+  await db.exec(`
+    insert into document_links (tenant_id, document_id, asset_id) values
+      ('${TENANT_A}', 'f0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000a');
+  `);
+
+  await assert.rejects(
+    db.query(
+      `insert into document_links (tenant_id, document_id) values ('${TENANT_A}', 'f0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into document_links (tenant_id, document_id, asset_id, site_id)
+       values ('${TENANT_A}', 'f0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000a', 'd0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into document_links (tenant_id, document_id, asset_id)
+       values ('${TENANT_A}', 'f0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000b')`,
+    ),
+    /foreign key|row-level security|policy/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into document_links (tenant_id, document_id, asset_id)
+       values ('${TENANT_A}', 'f0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /duplicate key|unique/i,
+  );
+});
+
+test('topology is documented only', async () => {
+  await db.exec(`
+    insert into diagrams (id, tenant_id, site_id, name) values
+      ('c1000000-0000-0000-0000-00000000000a', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Rack layout');
+  `);
+
+  await assert.rejects(
+    db.query(
+      `insert into diagrams (tenant_id, site_id, name, provenance)
+       values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Observed overlay', 'observed')`,
+    ),
+    /check constraint|violates/i,
+  );
+
+  const seen = await asTenant(claimsA, () => db.query('select id from diagrams'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['c1000000-0000-0000-0000-00000000000a']);
+});
+
+test('a diagram edge connects two nodes of its own diagram', async () => {
+  await db.exec(`
+    insert into diagram_nodes (id, tenant_id, diagram_id, asset_id, label, x, y) values
+      ('c2000000-0000-0000-0000-000000000001', '${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000a', 'Core switch', 10, 20),
+      ('c2000000-0000-0000-0000-000000000002', '${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', null, 'Patch panel', 100, 20);
+    insert into diagram_edges (tenant_id, diagram_id, from_node_id, to_node_id) values
+      ('${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', 'c2000000-0000-0000-0000-000000000001', 'c2000000-0000-0000-0000-000000000002');
+  `);
+
+  await assert.rejects(
+    db.query(
+      `insert into diagram_edges (tenant_id, diagram_id, from_node_id, to_node_id)
+       values ('${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', 'c2000000-0000-0000-0000-000000000001', 'c2000000-0000-0000-0000-000000000001')`,
+    ),
+    /check constraint|violates/i,
+  );
+
+  // A node of another diagram cannot be an endpoint.
+  await db.exec(`
+    insert into diagrams (id, tenant_id, site_id, name) values
+      ('c1000000-0000-0000-0000-00000000000b', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Second diagram');
+    insert into diagram_nodes (id, tenant_id, diagram_id, label) values
+      ('c2000000-0000-0000-0000-000000000003', '${TENANT_A}', 'c1000000-0000-0000-0000-00000000000b', 'Elsewhere');
+  `);
+  await assert.rejects(
+    db.query(
+      `insert into diagram_edges (tenant_id, diagram_id, from_node_id, to_node_id)
+       values ('${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', 'c2000000-0000-0000-0000-000000000001', 'c2000000-0000-0000-0000-000000000003')`,
+    ),
+    /foreign key/i,
+  );
+
+  await assert.rejects(
+    db.query(
+      `insert into diagram_edges (tenant_id, diagram_id, from_node_id, to_node_id)
+       values ('${TENANT_A}', 'c1000000-0000-0000-0000-00000000000a', 'c2000000-0000-0000-0000-000000000001', 'c2000000-0000-0000-0000-000000000002')`,
+    ),
+    /duplicate key|unique/i,
+  );
+
+  const edges = await asTenant(claimsA, () => db.query('select count(*)::int as n from diagram_edges'));
+  assert.equal(edges.rows[0].n, 1);
+});
+
+test('no DELETE grant exists on the slice C tables', async () => {
+  for (const table of ['documents', 'document_links', 'diagrams', 'diagram_nodes', 'diagram_edges']) {
+    await assert.rejects(
+      asTenant(claimsA, () => db.query(`delete from ${table}`)),
+      /permission denied/i,
+      `${table} must not be deletable by an application role`,
+    );
+  }
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -485,7 +624,7 @@ test('the down migrations remove every table the migrations created', async () =
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
   const left = await probe.query(
-    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses')",
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges')",
   );
   assert.equal(left.rows[0].n, 0);
   await probe.close();

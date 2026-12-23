@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { BFF_HEADER, csrfProblem } from './csrf';
 
 /** D-02: 8 hour session lifetime. The refresh cookie carries it. */
 export const SESSION_SECONDS = 8 * 60 * 60;
 export const REFRESH_COOKIE = 'techmap_refresh';
-export const BFF_HEADER = 'x-techmap-bff';
+
+export { BFF_HEADER };
 
 export function refreshCookieOptions() {
   return {
@@ -20,41 +22,18 @@ export function jsonError(status: number, code: string, message: string) {
 }
 
 /**
- * Cookie-authenticated BFF endpoints are the CSRF surface, so every mutating
- * request must prove it came from this origin: same host as the request, an
- * explicit allowlist entry, and the custom header a cross-site form cannot set.
+ * Cookie-authenticated BFF endpoints are the CSRF surface, so every request
+ * must prove it came from this origin. The rules live in ./csrf: state-changing
+ * methods require an Origin, while safe methods carry only the custom header,
+ * because browsers omit Origin on a same-origin GET.
  */
 export function checkOrigin(request: NextRequest): NextResponse | null {
-  if (request.headers.get(BFF_HEADER) !== '1') {
-    return jsonError(403, 'CSRF_HEADER_MISSING', 'Missing required request header');
-  }
-
-  const fetchSite = request.headers.get('sec-fetch-site');
-  if (fetchSite && fetchSite !== 'same-origin') {
-    return jsonError(403, 'CSRF_CROSS_SITE', 'Cross-site request rejected');
-  }
-
-  const origin = request.headers.get('origin');
-  if (!origin) return jsonError(403, 'CSRF_ORIGIN_MISSING', 'Missing Origin header');
-
-  const allowed = (process.env.BFF_ALLOWED_ORIGINS ?? '')
-    .split(',')
-    .map((value) => value.trim())
-    .filter(Boolean);
-
-  const host = request.headers.get('host');
-  let originHost = '';
-  try {
-    originHost = new URL(origin).host;
-  } catch {
-    return jsonError(403, 'CSRF_ORIGIN_INVALID', 'Invalid Origin header');
-  }
-
-  if (originHost !== host && !allowed.includes(origin)) {
-    return jsonError(403, 'CSRF_ORIGIN_REJECTED', 'Origin not allowed');
-  }
-
-  return null;
+  const problem = csrfProblem({
+    method: request.method,
+    header: (name) => request.headers.get(name),
+    allowedOrigins: process.env.BFF_ALLOWED_ORIGINS ?? '',
+  });
+  return problem ? jsonError(403, problem.code, problem.message) : null;
 }
 
 export async function readJson<T>(request: NextRequest): Promise<T | null> {

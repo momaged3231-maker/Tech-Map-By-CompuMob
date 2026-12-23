@@ -575,6 +575,163 @@ test('no DELETE grant exists on the slice C tables', async () => {
   }
 });
 
+test('networks, segments and VLANs are tenant-scoped and constrained', async () => {
+  await db.exec(`
+    insert into vlans (id, tenant_id, site_id, vlan_number, name) values
+      ('d1000000-0000-0000-0000-000000000001', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 10, 'Users'),
+      ('d1000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'd0000000-0000-0000-0000-00000000000b', 10, 'Other users');
+    insert into networks (id, tenant_id, site_id, name, kind) values
+      ('d2000000-0000-0000-0000-000000000001', '${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 'Campus LAN', 'lan'),
+      ('d2000000-0000-0000-0000-00000000000b', '${TENANT_B}', 'd0000000-0000-0000-0000-00000000000b', 'Other LAN', 'lan');
+    insert into network_segments (id, tenant_id, network_id, cidr, name, gateway, vlan_id) values
+      ('d3000000-0000-0000-0000-000000000001', '${TENANT_A}', 'd2000000-0000-0000-0000-000000000001', '10.0.0.0/24', 'Users', '10.0.0.1', 'd1000000-0000-0000-0000-000000000001');
+  `);
+
+  const seen = await asTenant(claimsA, () => db.query('select id from networks'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['d2000000-0000-0000-0000-000000000001']);
+  const segments = await asTenant(claimsA, () => db.query('select text(cidr) as cidr, host(gateway) as gateway from network_segments'));
+  assert.deepEqual(segments.rows[0], { cidr: '10.0.0.0/24', gateway: '10.0.0.1' });
+
+  // VLAN numbers are unique per site and stay in range.
+  await assert.rejects(
+    db.query(
+      `insert into vlans (tenant_id, site_id, vlan_number, name) values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 10, 'Duplicate')`,
+    ),
+    /duplicate key|unique/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into vlans (tenant_id, site_id, vlan_number, name) values ('${TENANT_A}', 'd0000000-0000-0000-0000-00000000000a', 4095, 'Too high')`,
+    ),
+    /check constraint|violates/i,
+  );
+
+  // A gateway outside the subnet, or of another family, is refused.
+  await assert.rejects(
+    db.query(
+      `insert into network_segments (tenant_id, network_id, cidr, name, gateway)
+       values ('${TENANT_A}', 'd2000000-0000-0000-0000-000000000001', '10.0.1.0/24', 'Outside', '10.9.9.9')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into network_segments (tenant_id, network_id, cidr, name, gateway)
+       values ('${TENANT_A}', 'd2000000-0000-0000-0000-000000000001', '10.0.2.0/24', 'Family', '2001:db8::1')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into network_segments (tenant_id, network_id, cidr, name)
+       values ('${TENANT_A}', 'd2000000-0000-0000-0000-000000000001', '10.0.0.0/24', 'Duplicate subnet')`,
+    ),
+    /duplicate key|unique/i,
+  );
+
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into networks (tenant_id, name, kind) values ('${TENANT_B}', 'Sneaky', 'lan')`,
+      ),
+    ),
+    /row-level security|policy/i,
+  );
+});
+
+test('segment membership names one interface or one asset', async () => {
+  await db.exec(`
+    insert into segment_members (tenant_id, segment_id, interface_id) values
+      ('${TENANT_A}', 'd3000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000a');
+  `);
+
+  await assert.rejects(
+    db.query(
+      `insert into segment_members (tenant_id, segment_id) values ('${TENANT_A}', 'd3000000-0000-0000-0000-000000000001')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into segment_members (tenant_id, segment_id, interface_id, asset_id)
+       values ('${TENANT_A}', 'd3000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000a', 'a0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into segment_members (tenant_id, segment_id, interface_id)
+       values ('${TENANT_A}', 'd3000000-0000-0000-0000-000000000001', 'b0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /duplicate key|unique/i,
+  );
+
+  const members = await asTenant(claimsA, () => db.query('select count(*)::int as n from segment_members'));
+  assert.equal(members.rows[0].n, 1);
+});
+
+test('a connection has endpoint rows, each naming one end', async () => {
+  await db.exec(`
+    insert into connections (id, tenant_id, kind, label) values
+      ('d4000000-0000-0000-0000-000000000001', '${TENANT_A}', 'physical', 'Uplink');
+    insert into connection_endpoints (tenant_id, connection_id, position, interface_id) values
+      ('${TENANT_A}', 'd4000000-0000-0000-0000-000000000001', 1, 'b0000000-0000-0000-0000-00000000000a');
+    insert into connection_endpoints (tenant_id, connection_id, position, asset_id) values
+      ('${TENANT_A}', 'd4000000-0000-0000-0000-000000000001', 2, 'a0000000-0000-0000-0000-00000000000a');
+  `);
+
+  const endpoints = await asTenant(claimsA, () =>
+    db.query('select position from connection_endpoints order by position'),
+  );
+  assert.deepEqual(endpoints.rows.map((r) => r.position), [1, 2]);
+
+  await assert.rejects(
+    db.query(
+      `insert into connection_endpoints (tenant_id, connection_id, position, interface_id)
+       values ('${TENANT_A}', 'd4000000-0000-0000-0000-000000000001', 1, 'b0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /duplicate key|unique/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into connection_endpoints (tenant_id, connection_id, position)
+       values ('${TENANT_A}', 'd4000000-0000-0000-0000-000000000001', 3)`,
+    ),
+    /check constraint|violates/i,
+  );
+  await assert.rejects(
+    db.query(
+      `insert into connection_endpoints (tenant_id, connection_id, position, interface_id)
+       values ('${TENANT_A}', 'd4000000-0000-0000-0000-000000000001', 3, 'b0000000-0000-0000-0000-00000000000a')`,
+    ),
+    /duplicate key|unique/i,
+  );
+
+  const seen = await asTenant(claimsA, () => db.query('select id from connections'));
+  assert.deepEqual(seen.rows.map((r) => r.id), ['d4000000-0000-0000-0000-000000000001']);
+});
+
+test('a tenant request cannot write an observed network record', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(
+        `insert into networks (tenant_id, name, kind, provenance) values ('${TENANT_A}', 'Seen by a collector', 'lan', 'observed')`,
+      ),
+    ),
+    /documented/i,
+  );
+});
+
+test('no DELETE grant exists on the slice D tables', async () => {
+  for (const table of ['vlans', 'networks', 'network_segments', 'segment_members', 'connections', 'connection_endpoints']) {
+    await assert.rejects(
+      asTenant(claimsA, () => db.query(`delete from ${table}`)),
+      /permission denied/i,
+      `${table} must not be deletable by an application role`,
+    );
+  }
+});
+
 test('audit events are append-only for application roles', async () => {
   // Seeded as the owner: the helper below always rolls back its transaction.
   await db.query(
@@ -624,7 +781,7 @@ test('the down migrations remove every table the migrations created', async () =
     await probe.exec(readFileSync(MIGRATIONS + file.replace(/\.sql$/, '.down.sql'), 'utf8'));
   }
   const left = await probe.query(
-    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges')",
+    "select count(*)::int as n from pg_tables where schemaname='public' and tablename in ('users','tenants','tenant_memberships','customers','sites','audit_events','projects','project_sites','locations','manufacturers','device_models','assets','network_interfaces','interface_addresses','documents','document_links','diagrams','diagram_nodes','diagram_edges','vlans','networks','network_segments','segment_members','connections','connection_endpoints')",
   );
   assert.equal(left.rows[0].n, 0);
   await probe.close();

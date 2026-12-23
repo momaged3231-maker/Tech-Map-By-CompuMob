@@ -4,6 +4,7 @@ import { AuthModule } from './auth/auth.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { DocumentsModule } from './modules/documents/documents.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
+import { NetworkModule } from './modules/network/network.module';
 import { StructureModule } from './modules/structure/structure.module';
 import { TopologyModule } from './modules/topology/topology.module';
 import { HealthModule } from './modules/health/health.module';
@@ -24,6 +25,7 @@ import { HealthModule } from './modules/health/health.module';
     InventoryModule,
     DocumentsModule,
     TopologyModule,
+    NetworkModule,
   ],
 })
 export class AppModule {}

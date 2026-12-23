@@ -170,7 +170,7 @@ export default function CustomersPage() {
       )}
 
       <p>
-        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> ·{' '}
+        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> ·{' '}
         <a href="/mfa">Two-factor</a> · <a href="/signin">Sign in</a>
       </p>
     </main>

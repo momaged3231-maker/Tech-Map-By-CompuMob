@@ -1,0 +1,66 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { NetworkKind, NetworkSummary } from '@techmap/contracts';
+import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { type RequestContext } from '../../../common/request-context';
+import { NetworkService } from '../application/network.service';
+import { CreateNetworkDto, UpdateNetworkDto } from './dto';
+
+@ApiTags('networks')
+@ApiBearerAuth()
+@Controller({ path: 'networks', version: '1' })
+@UseGuards(AuthGuard)
+export class NetworksController {
+  constructor(
+    private readonly network: NetworkService,
+    private readonly contextFactory: RequestContextFactory,
+  ) {}
+
+  private context(request: AuthenticatedRequest): Promise<RequestContext> {
+    return this.contextFactory.fromRequest(request);
+  }
+
+  @Get()
+  @ApiOperation({ summary: 'List networks, optionally for one site' })
+  async list(
+    @Req() request: AuthenticatedRequest,
+    @Query('siteId') siteId?: string,
+  ): Promise<{ data: NetworkSummary[] }> {
+    const context = await this.context(request);
+    return { data: await this.network.listNetworks(context, siteId) };
+  }
+
+  @Post()
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Document a network, site-scoped or tenant-wide' })
+  async create(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: CreateNetworkDto,
+  ): Promise<{ data: NetworkSummary }> {
+    const context = await this.context(request);
+    return {
+      data: await this.network.createNetwork(context, {
+        siteId: body.siteId ?? null,
+        name: body.name.trim(),
+        kind: body.kind,
+        description: body.description?.trim() || null,
+      }),
+    };
+  }
+
+  @Put(':networkId')
+  @ApiOperation({ summary: 'Change a network name, kind or description' })
+  async update(
+    @Req() request: AuthenticatedRequest,
+    @Param('networkId') networkId: string,
+    @Body() body: UpdateNetworkDto,
+  ): Promise<{ data: NetworkSummary }> {
+    const context = await this.context(request);
+    const changes: { name?: string; kind?: NetworkKind; description?: string | null } = {};
+    if (body.name !== undefined) changes.name = body.name.trim();
+    if (body.kind !== undefined) changes.kind = body.kind;
+    if (body.description !== undefined) changes.description = body.description?.trim() || null;
+    return { data: await this.network.updateNetwork(context, networkId, changes) };
+  }
+}

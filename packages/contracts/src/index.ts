@@ -254,3 +254,70 @@ export interface DiagramEdgeSummary {
   kind: EdgeKind;
   pageNumber: number;
 }
+
+export type NetworkKind = 'lan' | 'wan' | 'dmz' | 'vpn' | 'management' | 'other';
+
+export const NETWORK_KINDS: readonly NetworkKind[] = ['lan', 'wan', 'dmz', 'vpn', 'management', 'other'];
+
+export interface VlanSummary {
+  id: string;
+  siteId: string;
+  vlanNumber: number;
+  name: string;
+  description: string | null;
+  provenance: Provenance;
+}
+
+export interface NetworkSummary {
+  id: string;
+  siteId: string | null;
+  name: string;
+  kind: NetworkKind;
+  description: string | null;
+  provenance: Provenance;
+}
+
+export interface SegmentSummary {
+  id: string;
+  networkId: string;
+  cidr: string;
+  name: string;
+  gateway: string | null;
+  vlanId: string | null;
+  provenance: Provenance;
+}
+
+export interface SegmentMemberSummary {
+  id: string;
+  segmentId: string;
+  interfaceId: string | null;
+  assetId: string | null;
+  provenance: Provenance;
+}
+
+export type ConnectionKind = 'physical' | 'logical';
+
+export const CONNECTION_KINDS: readonly ConnectionKind[] = ['physical', 'logical'];
+
+/** One end of a connection: an interface or a whole asset, at a position. */
+export interface ConnectionEndpointInput {
+  interfaceId?: string | null;
+  assetId?: string | null;
+}
+
+export interface ConnectionEndpointSummary {
+  id: string;
+  connectionId: string;
+  position: number;
+  interfaceId: string | null;
+  assetId: string | null;
+}
+
+export interface ConnectionSummary {
+  id: string;
+  kind: ConnectionKind;
+  label: string | null;
+  notes: string | null;
+  provenance: Provenance;
+  endpoints: ConnectionEndpointSummary[];
+}

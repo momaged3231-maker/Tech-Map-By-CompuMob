@@ -42,12 +42,19 @@ export class AssetRepository {
     return rows.length > 0;
   }
 
-  async listAssets(client: PoolClient, tenantId: string, siteId?: string): Promise<AssetSummary[]> {
+  async listAssets(
+    client: PoolClient,
+    tenantId: string,
+    siteId?: string,
+    includeArchived = false,
+  ): Promise<AssetSummary[]> {
     const { rows } = await client.query<AssetRow>(
       `select ${ASSET_COLUMNS} from assets
-        where tenant_id = $1 and ($2::uuid is null or site_id = $2::uuid)
+        where tenant_id = $1
+          and ($2::uuid is null or site_id = $2::uuid)
+          and ($3::boolean or archived_at is null)
         order by asset_tag`,
-      [tenantId, siteId ?? null],
+      [tenantId, siteId ?? null, includeArchived],
     );
     return rows.map(toAsset);
   }

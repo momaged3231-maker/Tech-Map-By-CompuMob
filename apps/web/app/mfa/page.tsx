@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiFetch } from '../../lib/session-client';
+import { ApiConfigError, ApiNetworkError, apiFetch, bffFetch } from '../../lib/session-client';
 
 interface Factor {
   id: string;
@@ -20,10 +20,6 @@ interface EnrolResponse {
   uri: string;
 }
 
-function bffHeaders(): HeadersInit {
-  return { 'content-type': 'application/json', 'x-techmap-bff': '1' };
-}
-
 /**
  * Two jobs in one screen: enrol a TOTP factor when the user has none, or step up
  * with an existing one. Either way it ends on /customers with an aal2 token.
@@ -39,51 +35,67 @@ export default function MfaPage() {
 
   const load = useCallback(async () => {
     setError('');
-    const meResponse = await apiFetch('/api/v1/me');
-    if (!meResponse.ok) {
-      setError(meResponse.status === 401 ? 'Sign in first.' : 'Could not read your session.');
-      setMode('challenge');
-      return;
-    }
-    const me = (await meResponse.json()) as MeResponse;
-    if (!me.data.mfaRequired) {
-      router.replace('/customers');
-      return;
-    }
 
-    const factorsResponse = await fetch('/auth/mfa/factors', { method: 'GET', headers: bffHeaders() });
-    if (!factorsResponse.ok) {
-      setError('Could not load your authenticators.');
+    const fail = (message: string) => {
+      setError(message);
       setMode('challenge');
-      return;
-    }
-    const { factors } = (await factorsResponse.json()) as { factors: Factor[] };
-    const verified = factors.find((factor) => factor.status === 'verified');
-
-    if (verified) {
-      setFactorId(verified.id);
-      setMode('challenge');
-      return;
-    }
-
-    const enrolResponse = await fetch('/auth/mfa/enroll', { method: 'POST', headers: bffHeaders() });
-    const enrolBody = (await enrolResponse.json().catch(() => ({}))) as Partial<EnrolResponse> & {
-      error?: { message?: string };
     };
-    if (!enrolResponse.ok || !enrolBody.factorId) {
-      setError(enrolBody.error?.message ?? 'Could not start enrolment.');
-      setMode('challenge');
-      return;
+
+    try {
+      const meResponse = await apiFetch('/api/v1/me');
+      if (!meResponse.ok) {
+        fail(meResponse.status === 401 ? 'Sign in first.' : 'Could not read your session.');
+        return;
+      }
+
+      const me = (await meResponse.json()) as MeResponse;
+      if (!me.data.mfaRequired) {
+        router.replace('/customers');
+        return;
+      }
+
+      const factorsResponse = await bffFetch('/auth/mfa/factors', { method: 'GET' });
+      if (!factorsResponse.ok) {
+        fail('Could not load your authenticators.');
+        return;
+      }
+      const { factors } = (await factorsResponse.json()) as { factors: Factor[] };
+      const verified = factors.find((factor) => factor.status === 'verified');
+      if (verified) {
+        setFactorId(verified.id);
+        setMode('challenge');
+        return;
+      }
+
+      const enrolResponse = await bffFetch('/auth/mfa/enroll', { method: 'POST' });
+      const enrolBody = (await enrolResponse.json().catch(() => ({}))) as Partial<EnrolResponse> & {
+        error?: { message?: string };
+      };
+      if (!enrolResponse.ok || !enrolBody.factorId) {
+        fail(enrolBody.error?.message ?? 'Could not start enrolment.');
+        return;
+      }
+
+      setEnrolment({
+        factorId: enrolBody.factorId,
+        qrCode: enrolBody.qrCode ?? '',
+        secret: enrolBody.secret ?? '',
+        uri: enrolBody.uri ?? '',
+      });
+      setFactorId(enrolBody.factorId);
+      setMode('enrol');
+    } catch (caught) {
+      // A timeout or an unreachable API must land on a visible error, never on
+      // "Checking your account…" forever.
+      fail(
+        caught instanceof ApiConfigError
+          ? caught.message
+          : caught instanceof ApiNetworkError
+            ? 'The API did not answer. Try again in a moment.'
+            : 'Something went wrong while checking your account.',
+      );
     }
-    setEnrolment({
-      factorId: enrolBody.factorId,
-      qrCode: enrolBody.qrCode ?? '',
-      secret: enrolBody.secret ?? '',
-      uri: enrolBody.uri ?? '',
-    });
-    setFactorId(enrolBody.factorId);
-    setMode('enrol');
-  }, [router]);
+    }, [router]);
 
   useEffect(() => {
     void load();
@@ -94,9 +106,8 @@ export default function MfaPage() {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/auth/mfa/verify', {
+      const response = await bffFetch('/auth/mfa/verify', {
         method: 'POST',
-        headers: bffHeaders(),
         body: JSON.stringify({ factorId, code: code.trim() }),
       });
       if (!response.ok) {

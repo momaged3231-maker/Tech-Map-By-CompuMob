@@ -1,11 +1,10 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { Logger, ValidationPipe, VersioningType } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { API_BASE_PATH } from '@techmap/contracts';
 import { AppModule } from './app.module';
-import { ApiExceptionFilter } from './common/filters/api-exception.filter';
-import { requestIdMiddleware } from './common/http/request-id.middleware';
+import { configureApp } from './app.setup';
 import { loadApiEnv, loadEnvFile, parseCorsOrigins } from './config/env';
 
 async function bootstrap(): Promise<void> {
@@ -13,17 +12,7 @@ async function bootstrap(): Promise<void> {
   const env = loadApiEnv();
   const app = await NestFactory.create(AppModule, { cors: false });
 
-  app.use(requestIdMiddleware);
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-    }),
-  );
-  app.useGlobalFilters(new ApiExceptionFilter());
-
-  app.enableVersioning({ type: VersioningType.URI, prefix: 'api/v' });
+  configureApp(app);
   app.enableCors({
     origin: parseCorsOrigins(env.CORS_ORIGINS),
     credentials: false,

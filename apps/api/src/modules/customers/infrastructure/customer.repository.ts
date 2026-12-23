@@ -1,0 +1,69 @@
+import { Injectable } from '@nestjs/common';
+import type { PoolClient } from 'pg';
+import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
+
+@Injectable()
+export class CustomerRepository {
+  async listCustomers(client: PoolClient, tenantId: string): Promise<CustomerSummary[]> {
+    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
+      'select id, name, created_at from customers where tenant_id = $1 order by created_at desc',
+      [tenantId],
+    );
+    return rows.map((row: { id: string; name: string; created_at: Date }) => ({
+      id: row.id,
+      name: row.name,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  async insertCustomer(
+    client: PoolClient,
+    input: { tenantId: string; name: string; createdBy: string },
+  ): Promise<CustomerSummary> {
+    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
+      'insert into customers (tenant_id, name, created_by) values ($1, $2, $3) returning id, name, created_at',
+      [input.tenantId, input.name, input.createdBy],
+    );
+    const row = rows[0];
+    if (!row) throw new Error('Insert returned no row');
+    return { id: row.id, name: row.name, createdAt: row.created_at.toISOString() };
+  }
+
+  async renameCustomer(
+    client: PoolClient,
+    input: { tenantId: string; customerId: string; name: string },
+  ): Promise<CustomerSummary | null> {
+    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
+      'update customers set name = $3 where tenant_id = $1 and id = $2 returning id, name, created_at',
+      [input.tenantId, input.customerId, input.name],
+    );
+    const row = rows[0];
+    return row ? { id: row.id, name: row.name, createdAt: row.created_at.toISOString() } : null;
+  }
+
+  async listSites(client: PoolClient, tenantId: string, customerId: string): Promise<SiteSummary[]> {
+    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
+      'select id, customer_id, name, created_at from sites where tenant_id = $1 and customer_id = $2 order by created_at desc',
+      [tenantId, customerId],
+    );
+    return rows.map((row: { id: string; customer_id: string; name: string; created_at: Date }) => ({
+      id: row.id,
+      customerId: row.customer_id,
+      name: row.name,
+      createdAt: row.created_at.toISOString(),
+    }));
+  }
+
+  async insertSite(
+    client: PoolClient,
+    input: { tenantId: string; customerId: string; name: string; createdBy: string },
+  ): Promise<SiteSummary> {
+    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
+      'insert into sites (tenant_id, customer_id, name, created_by) values ($1, $2, $3, $4) returning id, customer_id, name, created_at',
+      [input.tenantId, input.customerId, input.name, input.createdBy],
+    );
+    const row = rows[0];
+    if (!row) throw new Error('Insert returned no row');
+    return { id: row.id, customerId: row.customer_id, name: row.name, createdAt: row.created_at.toISOString() };
+  }
+}

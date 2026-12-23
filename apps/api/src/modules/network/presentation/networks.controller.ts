@@ -3,8 +3,15 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { NetworkKind, NetworkSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import {
+  parsePageQuery,
+  searchTerm,
+  type Paged,
+  type RawPageQuery,
+} from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
+import { NETWORK_SORTS } from '../infrastructure/network.repository';
 import { CreateNetworkDto, UpdateNetworkDto } from './dto';
 
 @ApiTags('networks')
@@ -25,11 +32,15 @@ export class NetworksController {
   @ApiOperation({ summary: 'List networks, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('siteId') siteId?: string,
-    @Query('includeArchived') includeArchived?: string,
-  ): Promise<{ data: NetworkSummary[] }> {
+    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
+  ): Promise<Paged<NetworkSummary>> {
     const context = await this.context(request);
-    return { data: await this.network.listNetworks(context, siteId, includeArchived === 'true') };
+    return this.network.listNetworks(context, {
+      siteId: query.siteId,
+      includeArchived: query.includeArchived === 'true',
+      search: searchTerm(query.q),
+      page: parsePageQuery(query, NETWORK_SORTS),
+    });
   }
 
   @Post()

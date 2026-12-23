@@ -4,6 +4,8 @@ import type { AuditEvent, AuditPort } from '../../../audit/audit.port';
 import type { RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { MembershipAdminRepository } from '../infrastructure/membership-admin.repository';
+import { parsePageQuery } from '../../../common/pagination';
+import { MEMBER_SORTS } from '../infrastructure/membership-admin.repository';
 import { MembershipService } from './membership.service';
 
 const owner: RequestContext = {
@@ -38,8 +40,14 @@ function harness() {
     },
   };
   const repository = {
-    listMembers: jest.fn(async () => [member]),
-    listInvitations: jest.fn(async () => []),
+    listMembers: jest.fn(async () => ({
+      data: [member],
+      page: { limit: 25, total: 1, nextCursor: null },
+    })),
+    listInvitations: jest.fn(async () => ({
+      data: [],
+      page: { limit: 25, total: 0, nextCursor: null },
+    })),
     findMember: jest.fn(async () => member),
     findUserIdByEmail: jest.fn(async () => 'user-2'),
     insertMember: jest.fn(async () => member),
@@ -62,7 +70,9 @@ function harness() {
 describe('MembershipService (unit)', () => {
   it('refuses a viewer entirely', async () => {
     const { service } = harness();
-    await expect(service.list({ ...owner, role: 'viewer' })).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.list({ ...owner, role: 'viewer' }, { page: parsePageQuery({}, MEMBER_SORTS) })).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
     await expect(service.invite({ ...owner, role: 'engineer' }, { email: 'a@b.test', role: 'viewer' })).rejects.toBeInstanceOf(
       ForbiddenException,
     );

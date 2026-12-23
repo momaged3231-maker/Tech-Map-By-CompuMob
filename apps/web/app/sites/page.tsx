@@ -179,7 +179,10 @@ export default function SitesPage() {
                   >
                     Rename
                   </button>{' '}
-                  <a href={`/locations?siteId=${site.id}`}>Locations</a>
+                  <a href={`/locations?siteId=${site.id}`}>Locations</a>{' '}
+                  <a href={`/sites/${site.id}/report`} target="_blank" rel="noreferrer">
+                    Report
+                  </a>
                 </>
               )}
             </li>

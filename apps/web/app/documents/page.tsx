@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { DOCUMENT_KINDS, type DocumentKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { Pager } from '../../components/pager';
 
 interface Customer {
   id: string;
@@ -28,11 +29,11 @@ interface DocumentRow {
 }
 
 export default function DocumentsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers');
+  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
   const [customerId, setCustomerId] = useState('');
-  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
   const [siteId, setSiteId] = useState('');
-  const documents = useApi<DocumentRow[]>(siteId ? `/api/v1/documents?siteId=${siteId}` : null);
+  const documents = usePagedApi<DocumentRow>(siteId ? `/api/v1/documents?siteId=${siteId}` : null);
 
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
@@ -217,6 +218,7 @@ export default function DocumentsPage() {
       <p>
         <a href="/assets">Assets</a> · <a href="/sites">Sites</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a>
       </p>
+      <Pager page={documents.page} atFirstPage={documents.atFirstPage} onNext={documents.next} onPrevious={documents.previous} />
     </main>
   );
 }

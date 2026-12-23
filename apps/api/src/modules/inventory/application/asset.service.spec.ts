@@ -61,11 +61,15 @@ function harness() {
     },
   };
   const repository = {
-    siteExists: jest.fn(async () => true),
-    listAssets: jest.fn(async () => [asset]),
-    findAsset: jest.fn(async () => asset),
-    insertAsset: jest.fn(async () => asset),
-    updateAsset: jest.fn(async () => asset),
+    siteExists: jest.fn(async (_client: PoolClient, _tenantId: string, _siteId: string) => true),
+    listAssets: jest.fn(async (_client: PoolClient, _tenantId: string, _siteId?: string) => [asset]),
+    findAsset: jest.fn(async (_client: PoolClient, _tenantId: string, _assetId: string) => asset),
+    insertAsset: jest.fn(
+      async (_client: PoolClient, _input: Parameters<AssetRepository['insertAsset']>[1]) => asset,
+    ),
+    updateAsset: jest.fn(
+      async (_client: PoolClient, _input: Parameters<AssetRepository['updateAsset']>[1]) => asset,
+    ),
   };
   const service = new AssetService(unitOfWork, audit, repository as unknown as AssetRepository);
   return { service, statements, auditCalls, client, repository };
@@ -82,7 +86,7 @@ describe('AssetService (unit)', () => {
   it('never sends a tag: the database allocates it', async () => {
     const { service, repository } = harness();
     await service.create(context, input);
-    const passed = repository.insertAsset.mock.calls[0]?.[1] as Record<string, unknown>;
+    const passed = repository.insertAsset.mock.calls[0]?.[1];
     expect(passed).not.toHaveProperty('assetTag');
   });
 

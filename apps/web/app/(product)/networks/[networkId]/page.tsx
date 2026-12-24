@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { NetworkSummary, SegmentSummary, SiteSummary } from '@techmap/contracts';
-import { AppShell } from '@/components/app-shell';
 import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
 import { Pager } from '@/components/pager';
 import { useApi, usePagedApi } from '@/lib/use-api';
@@ -30,7 +29,7 @@ export default function NetworkDetailPage() {
   const segmentRows = segments.data ?? [];
 
   return (
-    <AppShell>
+    <>
       <p className="breadcrumb">
         <Link href="/networks">Networks</Link> / {record?.name ?? 'Network'}
       </p>
@@ -133,6 +132,6 @@ export default function NetworkDetailPage() {
           </>
         )}
       </section>
-    </AppShell>
+    </>
   );
 }

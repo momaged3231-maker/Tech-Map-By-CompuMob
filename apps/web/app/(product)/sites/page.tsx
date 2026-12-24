@@ -15,12 +15,12 @@ import {
   CardHead,
   EmptyState,
   Field,
+  Filters,
   LoadingState,
   PageHeader,
   ResourceAlerts,
   SearchInput,
   Segmented,
-  Toolbar,
 } from '@/components/ui';
 import { IconPlus, IconSites } from '@/components/ui/icons';
 
@@ -190,39 +190,57 @@ export default function SitesPage() {
         </p>
       ) : null}
 
-      <Toolbar>
-        <span className="toolbar__label">Customer</span>
-        <EntityPicker
-          id="customer"
-          label="Customer"
-          source={customers}
-          value={customerId}
-          onChange={(next) => {
-            setCustomerId(next);
-            setRenaming(null);
-          }}
-        />
-        <SearchInput inline value={query} onChange={setQuery} placeholder="Search sites" />
-        <Segmented
-          label="Which sites"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: 'active', label: 'Active' },
-            { value: 'all', label: 'All' },
-          ]}
-        />
-        <div className="toolbar__end">
+      <Filters
+        search={<SearchInput inline value={query} onChange={setQuery} placeholder="Search sites" />}
+        active={[
+          {
+            key: 'customer',
+            label: 'Customer',
+            value: chosen?.name ?? 'All',
+            onClear: () => setCustomerId(''),
+          },
+          ...(includeArchived
+            ? [{ key: 'view', label: 'Status', value: 'All', onClear: () => setView('active') }]
+            : []),
+        ]}
+        summary={
           <span className="small muted">{sites.busy ? 'Loading…' : `${rows.length} shown`}</span>
-        </div>
-      </Toolbar>
+        }
+        panel={
+          <>
+            <Field label="Customer" htmlFor="customer">
+              <EntityPicker
+                id="customer"
+                label="Customer"
+                source={customers}
+                value={customerId}
+                onChange={(next) => {
+                  setCustomerId(next);
+                  setRenaming(null);
+                }}
+                emptyLabel="All customers"
+              />
+            </Field>
+            <Field label="Status" htmlFor="sites-view">
+              <Segmented
+                label="Which sites"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'all', label: 'With archived' },
+                ]}
+              />
+            </Field>
+          </>
+        }
+      />
 
       <ResourceAlerts resource={customers} what="customers" />
 
       <Card>
         <CardHead
-          title={chosen ? `Sites at ${chosen.name}` : 'Sites'}
-          sub={chosen ? undefined : 'Choose a customer to see its sites.'}
+          title="Sites"
         />
         <ResourceAlerts resource={sites} what="sites" />
 

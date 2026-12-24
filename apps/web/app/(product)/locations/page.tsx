@@ -13,11 +13,11 @@ import {
   CardHead,
   EmptyState,
   Field,
+  Filters,
   LoadingState,
   PageHeader,
   ResourceAlerts,
   SearchInput,
-  Toolbar,
 } from '@/components/ui';
 import { IconLocations, IconPlus } from '@/components/ui/icons';
 
@@ -170,6 +170,8 @@ export default function LocationsPage() {
 
   const rows = toRows(locations.data ?? []);
   const chosenSite = siteOptions.find((site) => site.id === siteId) ?? null;
+  const customerName =
+    (customers.data ?? []).find((customer) => customer.id === customerId)?.name ?? 'All';
 
   return (
     <>
@@ -254,50 +256,72 @@ export default function LocationsPage() {
         </p>
       ) : null}
 
-      <Toolbar>
-        <span className="toolbar__label">Customer</span>
-        <EntityPicker
-          id="customer"
-          label="Customer"
-          source={customers}
-          value={customerId}
-          onChange={(next) => {
-            setCustomerId(next);
-            setSiteId('');
-            setSiteChosen(false);
-          }}
-        />
-        <span className="toolbar__label">Site</span>
-        <EntityPicker
-          id="site"
-          label="Site"
-          source={{ ...sites, data: siteOptions }}
-          value={siteId}
-          onChange={(next) => {
-            setSiteChosen(true);
-            setSiteId(next);
-          }}
-        />
-        <SearchInput inline value={query} onChange={setQuery} placeholder="Search locations" />
-        <div className="toolbar__end">
+      <Filters
+        search={<SearchInput inline value={query} onChange={setQuery} placeholder="Search locations" />}
+        active={[
+          {
+            key: 'customer',
+            label: 'Customer',
+            value: customerName,
+            onClear: () => {
+              setCustomerId('');
+              setSiteId('');
+            },
+          },
+          ...(chosenSite
+            ? [
+                {
+                  key: 'site',
+                  label: 'Site',
+                  value: chosenSite.name,
+                  onClear: () => setSiteId(''),
+                },
+              ]
+            : []),
+        ]}
+        summary={
           <span className="small muted">
             {locations.busy ? 'Loading…' : `${rows.length} shown`}
           </span>
-        </div>
-      </Toolbar>
+        }
+        panel={
+          <>
+            <Field label="Customer" htmlFor="customer">
+              <EntityPicker
+                id="customer"
+                label="Customer"
+                source={customers}
+                value={customerId}
+                onChange={(next) => {
+                  setCustomerId(next);
+                  setSiteId('');
+                }}
+                emptyLabel="All customers"
+              />
+            </Field>
+            <Field label="Site" htmlFor="site" hint="Locations live inside one site.">
+              <EntityPicker
+                id="site"
+                label="Site"
+                source={{ ...sites, data: siteOptions }}
+                value={siteId}
+                onChange={(next) => {
+                  setSiteChosen(true);
+                  setSiteId(next);
+                }}
+                emptyLabel="Choose a site"
+              />
+            </Field>
+          </>
+        }
+      />
 
       <ResourceAlerts resource={customers} what="customers" />
 
       <Card>
         <CardHead
           title={chosenSite ? `Locations in ${chosenSite.name}` : 'Locations'}
-          sub={
-            !chosenSite
-              ? 'Choose a site to see what is inside it.'
-              : !siteChosen
-                ? 'Opened on the first site of this customer; choose another above.'
-                : undefined
-          }
+          sub={chosenSite ? undefined : 'Choose a site to see what is inside it.'}
         />
         <ResourceAlerts resource={locations} what="locations" />
 
@@ -322,6 +346,27 @@ export default function LocationsPage() {
             {query.trim()
               ? 'Try a shorter search, or another site.'
               : 'A location is how an asset gets an address in the report: floor, room, rack.'}
+            {!query.trim() && siteOptions.length > 1 ? (
+              <p style={{ marginTop: 10 }}>
+                <span className="small muted">This customer has other sites: </span>
+                {siteOptions
+                  .filter((site) => site.id !== siteId)
+                  .map((site) => (
+                    <button
+                      key={site.id}
+                      type="button"
+                      className="btn btn--sm"
+                      style={{ marginInlineStart: 6 }}
+                      onClick={() => {
+                        setSiteChosen(true);
+                        setSiteId(site.id);
+                      }}
+                    >
+                      {site.name}
+                    </button>
+                  ))}
+              </p>
+            ) : null}
           </EmptyState>
         ) : (
           <>

@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { SiteSummary } from '@techmap/contracts';
-import { AppShell } from '@/components/app-shell';
 import { LoadingNote, ScreenAlerts } from '@/components/screen-state';
 import { ApiConfigError, apiFetch } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
@@ -114,7 +113,7 @@ export default function SiteConnectorPage() {
   const current = discovery.data;
 
   return (
-    <AppShell>
+    <>
       <p className="breadcrumb">
         <Link href="/sites">Sites</Link> /{' '}
         <Link href={`/sites/${siteId}`}>{site.data?.name ?? 'Site'}</Link> / Connector
@@ -230,6 +229,6 @@ export default function SiteConnectorPage() {
           </p>
         )}
       </section>
-    </AppShell>
+    </>
   );
 }

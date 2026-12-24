@@ -3,23 +3,28 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind } from '@techmap/contracts';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
-import { DefaultFilterNote } from '@/components/screen-state';
-
-interface Customer {
-  id: string;
-  name: string;
-}
-
-interface Site {
-  id: string;
-  customerId: string;
-  name: string;
-}
+import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
+import {
+  Badge,
+  Card,
+  CardBody,
+  CardHead,
+  EmptyState,
+  Field,
+  Filters,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  SearchInput,
+  Segmented,
+  StatusPill,
+} from '@/components/ui';
+import { IconAssets, IconPlus } from '@/components/ui/icons';
 
 interface Manufacturer {
   id: string;
@@ -86,26 +91,22 @@ interface Address {
   provenance: string;
 }
 
+/**
+ * Assets: the equipment itself, then the interfaces on it, then the addresses on those.
+ *
+ * Three levels, one card each, opened by the row above. The list opens on every site the
+ * account can see, because an asset on the customer's other site is not a missing asset.
+ */
 export default function AssetsPage() {
-  const customers = useEntityPicker<Customer>('/api/v1/customers');
-  const [customerId, setCustomerId] = useState('');
-  // Every site the caller can see, asked for at the same time as the customer list rather
-  // than after it. The customer filter is applied here, so the screen still behaves as one
-  // that fetched its sites per customer - it just does not wait two round trips to do it.
-  const sites = useEntityPicker<Site>('/api/v1/sites');
-  const [siteId, setSiteId] = useState('');
+  useBreadcrumbs([{ label: 'Assets' }]);
 
-  // The site list is unfiltered by the API (one request, in parallel with the customer list);
-  // the customer still narrows it here, so a screen shows the same sites it always did.
-  const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
-  // Whether a person picked the site, as opposed to the screen opening on the first one.
-  const [siteChosen, setSiteChosen] = useState(false);
-  const [includeArchived, setIncludeArchived] = useState(false);
+  const scope = useSiteScope({ allSites: true });
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'active' | 'all'>('active');
+  const includeArchived = view === 'all';
+
   const assets = usePagedApi<Asset>(
-    siteId
-      ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}&q=${encodeURIComponent(query)}`
-      : null,
+    `/api/v1/assets?${scope.siteQuery}q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`,
   );
   const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
@@ -114,6 +115,7 @@ export default function AssetsPage() {
   const [interfaceId, setInterfaceId] = useState('');
   const addresses = usePagedApi<Address>(interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null);
 
+  const [adding, setAdding] = useState<'asset' | 'import' | 'catalog' | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importProblems, setImportProblems] = useState<ImportProblem[]>([]);
   const [importFileName, setImportFileName] = useState('');
@@ -136,16 +138,6 @@ export default function AssetsPage() {
   const [newManufacturer, setNewManufacturer] = useState('');
   const [newModel, setNewModel] = useState('');
   const [message, setMessage] = useState('');
-
-  useEffect(() => {
-    const first = customers.data?.[0];
-    if (!customerId && first) setCustomerId(first.id);
-  }, [customers.data, customerId]);
-
-  useEffect(() => {
-    const first = siteOptions[0];
-    if (!siteId && first) setSiteId(first.id);
-  }, [siteOptions, siteId]);
 
   const loadModels = useCallback(async (id: string) => {
     if (!id) {
@@ -184,526 +176,731 @@ export default function AssetsPage() {
     }
   }
 
-  const failure = customers.error || sites.error || assets.error || manufacturers.error;
-  const defaultSite = siteOptions.find((site) => site.id === siteId)?.name;
-  const busy = customers.busy || sites.busy || assets.busy;
+  const rows = assets.data ?? [];
+  const interfaceRows = interfaces.data ?? [];
+  const addressRows = addresses.data ?? [];
+  const openAsset = rows.find((asset) => asset.id === assetId) ?? null;
+  const openInterface = interfaceRows.find((iface) => iface.id === interfaceId) ?? null;
+  const siteName = (id: string) => (scope.sites.data ?? []).find((site) => site.id === id)?.name ?? '—';
 
   return (
-    <main>
-      <h1>Assets</h1>
+    <>
+      <PageHeader
+        title="Assets"
+        subtitle="Every switch, router, server and patch panel, with the interfaces and addresses documented on it."
+        actions={
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => setAdding((open) => (open === 'import' ? null : 'import'))}
+              aria-expanded={adding === 'import'}
+            >
+              Import CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
+              disabled={!scope.siteId}
+              aria-expanded={adding === 'asset'}
+            >
+              <IconPlus size={15} /> New asset
+            </button>
+          </>
+        }
+      />
 
-      {failure ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {failure}{' '}
-          <button
-            type="button"
-            onClick={() => {
-              customers.reload();
-              sites.reload();
-              assets.reload();
-              manufacturers.reload();
-            }}
-          >
-            Try again
-          </button>
-        </p>
+      {adding === 'asset' ? (
+        <Card>
+          <CardHead
+            title="Add an asset"
+            sub={scope.chosenSite ? `Installed at ${scope.chosenSite.name}` : 'Choose a site first.'}
+          />
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = name.trim();
+                if (!trimmed || !scope.siteId) return;
+                void send(
+                  '/api/v1/assets',
+                  {
+                    siteId: scope.siteId,
+                    name: trimmed,
+                    status,
+                    manufacturerId: manufacturerId || null,
+                    modelId: modelId || null,
+                    serialNumber: serialNumber.trim() || null,
+                  },
+                  () => {
+                    setName('');
+                    setSerialNumber('');
+                    setAdding(null);
+                    assets.reload();
+                  },
+                );
+              }}
+            >
+              <Field label="Name" htmlFor="asset-name">
+                <input
+                  id="asset-name"
+                  className="input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={200}
+                  placeholder="e.g. Core switch"
+                  autoFocus
+                />
+              </Field>
+              <Field label="Status" htmlFor="asset-status">
+                <select
+                  id="asset-status"
+                  className="select"
+                  value={status}
+                  onChange={(event) => setStatus(event.target.value as AssetStatus)}
+                >
+                  {ASSET_STATUSES.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Manufacturer" htmlFor="asset-manufacturer">
+                <EntityPicker
+                  id="asset-manufacturer"
+                  label="Manufacturer"
+                  source={manufacturers}
+                  value={manufacturerId}
+                  onChange={setManufacturerId}
+                  emptyLabel="None"
+                />
+              </Field>
+              <Field label="Model" htmlFor="asset-model">
+                <select
+                  id="asset-model"
+                  className="select"
+                  value={modelId}
+                  onChange={(event) => setModelId(event.target.value)}
+                  disabled={!manufacturerId}
+                >
+                  <option value="">None</option>
+                  {models.map((model) => (
+                    <option key={model.id} value={model.id}>
+                      {model.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Serial number" htmlFor="asset-serial" hint="Optional.">
+                <input
+                  id="asset-serial"
+                  className="input mono"
+                  value={serialNumber}
+                  onChange={(event) => setSerialNumber(event.target.value)}
+                  maxLength={120}
+                />
+              </Field>
+              <div className="row">
+                <button type="submit" className="btn btn--primary" disabled={!scope.siteId}>
+                  Add asset
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setAdding(null)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {adding === 'import' ? (
+        <Card>
+          <CardHead
+            title="Import assets from a spreadsheet"
+            sub="Checked first: nothing is written until you press Import, and then every row is written or none is."
+          />
+          <CardBody>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <label className="btn" style={{ cursor: 'pointer' }}>
+                Choose CSV
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  style={{ display: 'none' }}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    setImportPreview(null);
+                    setImportProblems([]);
+                    setImportMessage('');
+                    if (!file) {
+                      setImportFileName('');
+                      setImportCsv('');
+                      return;
+                    }
+                    setImportFileName(file.name);
+                    void file.text().then(async (text) => {
+                      setImportCsv(text);
+                      setImportBusy(true);
+                      try {
+                        const response = await apiFetch('/api/v1/assets/import/preview', {
+                          method: 'POST',
+                          body: JSON.stringify({ csv: text }),
+                        });
+                        if (!response.ok) {
+                          setImportMessage((await readApiError(response)).message ?? 'That file could not be read.');
+                          return;
+                        }
+                        const body = (await response.json()) as { data: ImportPreview };
+                        setImportPreview(body.data);
+                        setImportProblems(body.data.problems);
+                      } catch {
+                        setImportMessage('The API did not answer. Try again in a moment.');
+                      } finally {
+                        setImportBusy(false);
+                      }
+                    });
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn--ghost"
+                onClick={() => {
+                  void apiFetch('/api/v1/assets/import/template')
+                    .then((response) => (response.ok ? response.json() : null))
+                    .then((body: { data: { csv: string } } | null) => {
+                      if (!body) return;
+                      const url = URL.createObjectURL(new Blob([body.data.csv], { type: 'text/csv' }));
+                      const link = document.createElement('a');
+                      link.href = url;
+                      link.download = 'techmap-assets-template.csv';
+                      link.click();
+                      URL.revokeObjectURL(url);
+                    })
+                    .catch(() => setImportMessage('The template could not be downloaded.'));
+                }}
+              >
+                Download the template
+              </button>
+              {importFileName ? <span className="small muted">{importFileName}</span> : null}
+            </div>
+
+            {importBusy ? <p className="small muted">Checking the file…</p> : null}
+            {importMessage ? (
+              <div className="alert alert--error" role="alert">
+                <div className="alert__body">{importMessage}</div>
+              </div>
+            ) : null}
+
+            {importPreview ? (
+              <>
+                <p className="small">
+                  {importPreview.totals.rows} rows in {importFileName}: {importPreview.totals.ready} ready,{' '}
+                  {importPreview.totals.blocked} with a problem.
+                  {importPreview.ignoredColumns.length > 0
+                    ? ` Columns this import does not read: ${importPreview.ignoredColumns.join(', ')}.`
+                    : ''}
+                </p>
+                {importProblems.length > 0 ? (
+                  <ul className="small" style={{ color: 'var(--danger)', margin: '8px 0 8px 18px' }}>
+                    {importProblems.map((problem, index) => (
+                      <li key={`${problem.line}-${problem.field}-${index}`}>
+                        {problem.line === 0 ? 'File' : `Line ${problem.line}`} ({problem.field}):{' '}
+                        {problem.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Line</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Site</th>
+                        <th scope="col">Status</th>
+                        <th scope="col">Serial</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {importPreview.rows.map((row) => {
+                        const blocked = importProblems.some((problem) => problem.line === row.line);
+                        return (
+                          <tr key={row.line} style={blocked ? { color: 'var(--danger)' } : undefined}>
+                            <td data-label="Line" className="mono">
+                              {row.line}
+                            </td>
+                            <td data-label="Name">{row.name || '—'}</td>
+                            <td data-label="Site">{row.siteName ?? row.siteId ?? '—'}</td>
+                            <td data-label="Status">
+                              <StatusPill status={row.status} />
+                            </td>
+                            <td data-label="Serial" className="mono muted">
+                              {row.serialNumber ?? '—'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="row" style={{ marginTop: 12 }}>
+                  <button
+                    type="button"
+                    className="btn btn--primary"
+                    disabled={importProblems.length > 0 || importPreview.rows.length === 0}
+                    onClick={() => {
+                      setImportBusy(true);
+                      setImportMessage('');
+                      void apiFetch('/api/v1/assets/import', {
+                        method: 'POST',
+                        body: JSON.stringify({ csv: importCsv }),
+                      })
+                        .then(async (response) => {
+                          if (!response.ok) {
+                            const problem = await readApiError(response);
+                            setImportMessage(problem.message ?? 'Nothing was imported.');
+                            return;
+                          }
+                          const body = (await response.json()) as { data: { created: number } };
+                          setImportPreview(null);
+                          setImportCsv('');
+                          setImportFileName('');
+                          setAdding(null);
+                          assets.reload();
+                          setMessage(`${body.data.created} assets imported.`);
+                        })
+                        .catch(() => setImportMessage('The API did not answer. Try again in a moment.'))
+                        .finally(() => setImportBusy(false));
+                    }}
+                  >
+                    Import {importPreview.totals.ready} assets
+                  </button>
+                  <span className="small muted">
+                    {importProblems.length > 0
+                      ? 'Fix the rows above, then choose the file again.'
+                      : 'Every row is written, or none is.'}
+                  </span>
+                </div>
+              </>
+            ) : null}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {adding === 'catalog' ? (
+        <Card>
+          <CardHead title="Manufacturers and models" sub="What the asset pickers offer." />
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = newManufacturer.trim();
+                if (!trimmed) return;
+                void send('/api/v1/manufacturers', { name: trimmed }, () => {
+                  setNewManufacturer('');
+                  manufacturers.reload();
+                });
+              }}
+            >
+              <Field label="New manufacturer" htmlFor="manufacturer-name">
+                <input
+                  id="manufacturer-name"
+                  className="input"
+                  value={newManufacturer}
+                  onChange={(event) => setNewManufacturer(event.target.value)}
+                  maxLength={200}
+                />
+              </Field>
+              <button type="submit" className="btn">
+                Add manufacturer
+              </button>
+            </form>
+            <form
+              className="form-grid"
+              style={{ marginTop: 12 }}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = newModel.trim();
+                if (!trimmed || !manufacturerId) return;
+                void send('/api/v1/device-models', { manufacturerId, name: trimmed }, () => {
+                  setNewModel('');
+                  void loadModels(manufacturerId);
+                });
+              }}
+            >
+              <Field label="New model" htmlFor="model-name" hint="For the manufacturer chosen in the asset form.">
+                <input
+                  id="model-name"
+                  className="input"
+                  value={newModel}
+                  onChange={(event) => setNewModel(event.target.value)}
+                  maxLength={200}
+                  disabled={!manufacturerId}
+                />
+              </Field>
+              <button type="submit" className="btn" disabled={!manufacturerId}>
+                Add model
+              </button>
+            </form>
+          </CardBody>
+        </Card>
       ) : null}
 
       {message ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
+        <p className="toast" role="status">
           {message}
         </p>
       ) : null}
 
-      <p>
-        <label htmlFor="customer">Customer</label>{' '}
-        <EntityPicker
-          id="customer"
-          label="Customer"
-          source={customers}
-          value={customerId}
-          onChange={(next) => {
-            setCustomerId(next);
-            setSiteId('');
-            setAssetId('');
-            setInterfaceId('');
-          }}
-        />{' '}
-        <label htmlFor="site">Site</label>{' '}
-        <EntityPicker
-          id="site"
-          label="Site"
-          source={{ ...sites, data: siteOptions }}
-          value={siteId}
-          onChange={(next) => {
-            setSiteChosen(true);
-            setSiteId(next);
-            setAssetId('');
-            setInterfaceId('');
-          }}
-        />
-      </p>
-
-      {!siteChosen && defaultSite ? (
-        <DefaultFilterNote what="assets" filter="site" value={defaultSite} />
-      ) : null}
-
-      <p>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(event) => setIncludeArchived(event.target.checked)}
-          />{' '}
-          Show archived
-        </label>
-      </p>
-
-      <details>
-        <summary>Manufacturers and models</summary>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const trimmed = newManufacturer.trim();
-            if (!trimmed) return;
-            void send('/api/v1/manufacturers', { name: trimmed }, () => {
-              setNewManufacturer('');
-              manufacturers.reload();
-            });
-          }}
-        >
-          <label htmlFor="manufacturer-name">New manufacturer</label>{' '}
-          <input
-            id="manufacturer-name"
-            value={newManufacturer}
-            onChange={(event) => setNewManufacturer(event.target.value)}
-            maxLength={200}
-          />{' '}
-          <button type="submit">Add</button>
-        </form>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const trimmed = newModel.trim();
-            if (!trimmed || !manufacturerId) return;
-            void send('/api/v1/device-models', { manufacturerId, name: trimmed }, () => {
-              setNewModel('');
-              void loadModels(manufacturerId);
-            });
-          }}
-        >
-          <label htmlFor="model-name">New model for the selected manufacturer</label>{' '}
-          <input id="model-name" value={newModel} onChange={(event) => setNewModel(event.target.value)} maxLength={200} />{' '}
-          <button type="submit">Add</button>
-        </form>
-      </details>
-
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          const trimmed = name.trim();
-          if (!trimmed || !siteId) return;
-          void send(
-            '/api/v1/assets',
-            {
-              siteId,
-              name: trimmed,
-              status,
-              manufacturerId: manufacturerId || null,
-              modelId: modelId || null,
-              serialNumber: serialNumber.trim() || null,
-            },
-            () => {
-              setName('');
-              setSerialNumber('');
-              assets.reload();
-            },
-          );
-        }}
-      >
-        <label htmlFor="asset-name">New asset</label>{' '}
-        <input id="asset-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />{' '}
-        <label htmlFor="status">Status</label>{' '}
-        <select id="status" value={status} onChange={(event) => setStatus(event.target.value as AssetStatus)}>
-          {ASSET_STATUSES.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>{' '}
-        <label htmlFor="manufacturer">Manufacturer</label>{' '}
-        <EntityPicker
-          id="manufacturer"
-          label="Manufacturer"
-          source={manufacturers}
-          value={manufacturerId}
-          onChange={setManufacturerId}
-          emptyLabel="None"
-        />{' '}
-        <label htmlFor="model">Model</label>{' '}
-        <select id="model" value={modelId} onChange={(event) => setModelId(event.target.value)} disabled={!manufacturerId}>
-          <option value="">None</option>
-          {models.map((model) => (
-            <option key={model.id} value={model.id}>
-              {model.name}
-            </option>
-          ))}
-        </select>{' '}
-        <input
-          aria-label="Serial number"
-          value={serialNumber}
-          onChange={(event) => setSerialNumber(event.target.value)}
-          maxLength={120}
-          placeholder="Serial number (optional)"
-        />{' '}
-        <button type="submit">Add</button>
-      </form>
-
-      {busy ? (
-        <p>Loading…</p>
-      ) : (assets.data ?? []).length === 0 ? (
-        <p>No assets in this site yet.</p>
-      ) : (
-        <ul>
-          {(assets.data ?? []).map((asset) => (
-            <li key={asset.id}>
-              <strong>{asset.assetTag}</strong> {asset.name}{' '}
-              <small>
-                ({asset.status}, {asset.provenance})
-              </small>{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setAssetId(asset.id);
-                  setInterfaceId('');
-                }}
-              >
-                Interfaces
-              </button>{' '}
-              <button
-                type="button"
-                onClick={() =>
-                  void apiFetch(`/api/v1/archive/asset/${asset.id}`, { method: 'POST' })
-                    .then(() => assets.reload())
-                    .catch(() => setMessage('The API did not answer. Try again in a moment.'))
-                }
-              >
-                Archive
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <section>
-        <h2>Import assets from a spreadsheet</h2>
-        <p>
-          <small>
-            The file is checked first: nothing is written until you press Import, and then every row is written or
-            none is.
-          </small>
-        </p>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-          }}
-        >
-          <label htmlFor="import-file">CSV file</label>{' '}
-          <input
-            id="import-file"
-            type="file"
-            accept=".csv,text/csv"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              setImportPreview(null);
-              setImportProblems([]);
-              setImportMessage('');
-              if (!file) {
-                setImportFileName('');
-                setImportCsv('');
-                return;
-              }
-              setImportFileName(file.name);
-              void file.text().then(async (text) => {
-                setImportCsv(text);
-                setImportBusy(true);
-                try {
-                  const response = await apiFetch('/api/v1/assets/import/preview', {
-                    method: 'POST',
-                    body: JSON.stringify({ csv: text }),
-                  });
-                  if (!response.ok) {
-                    setImportMessage((await readApiError(response)).message ?? 'That file could not be read.');
-                    return;
-                  }
-                  const body = (await response.json()) as { data: ImportPreview };
-                  setImportPreview(body.data);
-                  setImportProblems(body.data.problems);
-                } catch {
-                  setImportMessage('The API did not answer. Try again in a moment.');
-                } finally {
-                  setImportBusy(false);
-                }
-              });
-            }}
-          />{' '}
-          <button
-            type="button"
-            onClick={() => {
-              void apiFetch('/api/v1/assets/import/template')
-                .then((response) => (response.ok ? response.json() : null))
-                .then((body: { data: { csv: string } } | null) => {
-                  if (!body) return;
-                  const url = URL.createObjectURL(new Blob([body.data.csv], { type: 'text/csv' }));
-                  const link = document.createElement('a');
-                  link.href = url;
-                  link.download = 'techmap-assets-template.csv';
-                  link.click();
-                  URL.revokeObjectURL(url);
-                })
-                .catch(() => setImportMessage('The template could not be downloaded.'));
-            }}
-          >
-            Download the template
-          </button>
-        </form>
-
-        {importBusy ? <p>Checking {importFileName}…</p> : null}
-        {importMessage ? (
-          <p role="alert" style={{ color: '#b91c1c' }}>
-            {importMessage}
-          </p>
-        ) : null}
-
-        {importPreview ? (
-          <>
-            <p>
-              {importPreview.totals.rows} rows in {importFileName}: {importPreview.totals.ready} ready,{' '}
-              {importPreview.totals.blocked} with a problem.
-            </p>
-            {importPreview.ignoredColumns.length > 0 ? (
-              <p>
-                <small>Columns this import does not read: {importPreview.ignoredColumns.join(', ')}</small>
-              </p>
-            ) : null}
-            {importProblems.length > 0 ? (
-              <ul>
-                {importProblems.map((problem, index) => (
-                  <li key={`${problem.line}-${problem.field}-${index}`}>
-                    <small>
-                      {problem.line === 0 ? 'File' : `Line ${problem.line}`} ({problem.field}): {problem.message}
-                    </small>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            <table>
-              <thead>
-                <tr>
-                  <th>Line</th>
-                  <th>Name</th>
-                  <th>Site</th>
-                  <th>Status</th>
-                  <th>Serial</th>
-                </tr>
-              </thead>
-              <tbody>
-                {importPreview.rows.map((row) => {
-                  const blocked = importProblems.some((problem) => problem.line === row.line);
-                  return (
-                    <tr key={row.line} style={blocked ? { color: '#b91c1c' } : undefined}>
-                      <td>{row.line}</td>
-                      <td>{row.name || '-'}</td>
-                      <td>{row.siteName ?? row.siteId ?? '-'}</td>
-                      <td>{row.status}</td>
-                      <td>{row.serialNumber ?? '-'}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <p>
-              <button
-                type="button"
-                disabled={importProblems.length > 0 || importPreview.rows.length === 0}
-                onClick={() => {
-                  setImportBusy(true);
-                  setImportMessage('');
-                  void apiFetch('/api/v1/assets/import', {
-                    method: 'POST',
-                    body: JSON.stringify({ csv: importCsv }),
-                  })
-                    .then(async (response) => {
-                      if (!response.ok) {
-                        const problem = await readApiError(response);
-                        setImportMessage(problem.message ?? 'Nothing was imported.');
-                        return;
-                      }
-                      const body = (await response.json()) as { data: { created: number } };
-                      setImportMessage('');
-                      setImportPreview(null);
-                      setImportCsv('');
-                      setImportFileName('');
-                      assets.reload();
-                      setMessage(`${body.data.created} assets imported.`);
-                    })
-                    .catch(() => setImportMessage('The API did not answer. Try again in a moment.'))
-                    .finally(() => setImportBusy(false));
-                }}
-              >
-                Import {importPreview.totals.ready} assets
-              </button>{' '}
-              {importProblems.length > 0 ? (
-                <small>Fix the rows above, then choose the file again.</small>
-              ) : (
-                <small>Every row is written, or none is.</small>
-              )}
-            </p>
-          </>
-        ) : null}
-      </section>
-
-      {assetId ? (
-        <section>
-          <h2>Interfaces</h2>
-          {interfaces.error ? (
-            <p role="alert" style={{ color: '#b91c1c' }}>
-              {interfaces.error}
-            </p>
-          ) : null}
-          {(interfaces.data ?? []).length === 0 ? (
-            <p>No interfaces recorded yet.</p>
-          ) : (
-            <ul>
-              {(interfaces.data ?? []).map((iface) => (
-                <li key={iface.id}>
-                  {iface.name} <small>({iface.kind})</small>
-                  {iface.macAddress ? <small> {iface.macAddress}</small> : null}{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInterfaceId(iface.id);
-                      setNewAddress('');
-                    }}
-                  >
-                    Addresses
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Pager
-            page={interfaces.page}
-            atFirstPage={interfaces.atFirstPage}
-            onNext={interfaces.next}
-            onPrevious={interfaces.previous}
-          />
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const trimmed = ifaceName.trim();
-              if (!trimmed) return;
-              void send(
-                '/api/v1/interfaces',
-                { assetId, name: trimmed, macAddress: ifaceMac.trim() || null, kind: ifaceKind },
-                () => {
-                  setIfaceName('');
-                  setIfaceMac('');
-                  interfaces.reload();
+      <Filters
+        search={<SearchInput inline value={query} onChange={setQuery} placeholder="Search assets" />}
+        active={[
+          ...(scope.chosenSite
+            ? [
+                {
+                  key: 'site',
+                  label: 'Site',
+                  value: scope.chosenSite.name,
+                  onClear: () => scope.setSiteId(''),
                 },
-              );
-            }}
-          >
-            <label htmlFor="iface-name">New interface</label>{' '}
-            <input id="iface-name" value={ifaceName} onChange={(event) => setIfaceName(event.target.value)} maxLength={80} />{' '}
-            <input
-              aria-label="MAC address"
-              value={ifaceMac}
-              onChange={(event) => setIfaceMac(event.target.value)}
-              placeholder="aa:bb:cc:dd:ee:ff"
-              maxLength={17}
-            />{' '}
-            <select
-              aria-label="Interface kind"
-              value={ifaceKind}
-              onChange={(event) => setIfaceKind(event.target.value as InterfaceKind)}
-            >
-              {INTERFACE_KINDS.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>{' '}
-            <button type="submit">Add</button>
-          </form>
-        </section>
-      ) : null}
+              ]
+            : []),
+          ...(includeArchived
+            ? [{ key: 'view', label: 'Status', value: 'With archived', onClear: () => setView('active') }]
+            : []),
+        ]}
+        summary={<span className="small muted">{assets.busy ? 'Loading…' : `${rows.length} shown`}</span>}
+        panel={
+          <>
+            <SiteScopeFields scope={scope} allSites />
+            <Field label="Status" htmlFor="assets-view">
+              <Segmented
+                label="Which assets"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'all', label: 'With archived' },
+                ]}
+              />
+            </Field>
+            <Field label="Catalogue" htmlFor="assets-catalog">
+              <button
+                id="assets-catalog"
+                type="button"
+                className="btn"
+                onClick={() => setAdding((open) => (open === 'catalog' ? null : 'catalog'))}
+              >
+                Manufacturers and models
+              </button>
+            </Field>
+          </>
+        }
+      />
 
-      {interfaceId ? (
-        <section>
-          <h2>Addresses</h2>
-          <p>
-            <small>
-              An address records what the interface is configured with. It is not evidence that the device is online.
-            </small>
-          </p>
-          {addresses.error ? (
-            <p role="alert" style={{ color: '#b91c1c' }}>
-              {addresses.error}
-            </p>
-          ) : null}
-          {(addresses.data ?? []).length === 0 ? (
-            <p>No addresses recorded yet.</p>
-          ) : (
-            <ul>
-              {(addresses.data ?? []).map((address) => (
-                <li key={address.id}>
-                  {address.address} <small>IPv{address.family}</small>
-                  {address.isPrimary ? <small> primary</small> : null}{' '}
-                  <small>({address.provenance})</small>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Pager
-            page={addresses.page}
-            atFirstPage={addresses.atFirstPage}
-            onNext={addresses.next}
-            onPrevious={addresses.previous}
+      <Card>
+        <CardHead title="Assets" sub={scope.chosenSite ? undefined : 'Across every site this account can see.'} />
+        <ResourceAlerts resource={assets} what="assets" />
+
+        {assets.busy ? (
+          <LoadingState label="Loading assets" rows={4} />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={<IconAssets size={18} />}
+            title={query.trim() ? 'No assets match this search' : 'No assets documented yet'}
+            action={
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => setAdding('asset')}
+                disabled={!scope.siteId}
+              >
+                <IconPlus size={15} /> Add the first asset
+              </button>
+            }
+          >
+            {query.trim()
+              ? 'Try a shorter search, a serial number, or clear the site filter.'
+              : 'An asset is a switch, a router, a server or a patch panel. Import a list from a spreadsheet if you already have one.'}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Tag</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Site</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Serial</th>
+                    <th scope="col" className="table__actions">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((asset) => (
+                    <tr key={asset.id}>
+                      <th scope="row" data-label="Tag">
+                        <Link className="mono" href={`/assets/${asset.id}`}>
+                          {asset.assetTag}
+                        </Link>
+                      </th>
+                      <td data-label="Name">{asset.name}</td>
+                      <td data-label="Site" className="muted">
+                        {siteName(asset.siteId)}
+                      </td>
+                      <td data-label="Status">
+                        <StatusPill status={asset.status} />
+                      </td>
+                      <td data-label="Serial" className="mono muted">
+                        {asset.serialNumber ?? '—'}
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--primary"
+                            onClick={() => {
+                              setAssetId(asset.id);
+                              setInterfaceId('');
+                            }}
+                          >
+                            Interfaces
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn--sm"
+                            onClick={() =>
+                              void apiFetch(`/api/v1/archive/asset/${asset.id}`, { method: 'POST' })
+                                .then(() => assets.reload())
+                                .catch(() => setMessage('The API did not answer. Try again in a moment.'))
+                            }
+                          >
+                            Archive
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card__foot">
+              <Pager
+                page={assets.page}
+                atFirstPage={assets.atFirstPage}
+                onNext={assets.next}
+                onPrevious={assets.previous}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      {openAsset ? (
+        <Card>
+          <CardHead
+            title={`Interfaces on ${openAsset.assetTag}`}
+            sub={openAsset.name}
+            actions={
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setAssetId('')}>
+                Close
+              </button>
+            }
           />
-
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              const trimmed = newAddress.trim();
-              if (!trimmed) return;
-              void send('/api/v1/addresses', { interfaceId, address: trimmed }, () => {
-                setNewAddress('');
-                addresses.reload();
-              });
-            }}
-          >
-            <label htmlFor="address">New address</label>{' '}
-            <input
-              id="address"
-              value={newAddress}
-              onChange={(event) => setNewAddress(event.target.value)}
-              placeholder="10.0.0.5 or 2001:db8::5"
-              maxLength={64}
-            />{' '}
-            <button type="submit">Add</button>
-          </form>
-        </section>
+          <ResourceAlerts resource={interfaces} what="interfaces" />
+          {interfaces.busy ? (
+            <LoadingState label="Loading interfaces" rows={2} />
+          ) : interfaceRows.length === 0 ? (
+            <EmptyState title="No interfaces recorded yet">
+              An interface is a port: its name, its kind and its MAC address.
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Interface</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">MAC</th>
+                    <th scope="col" className="table__actions">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {interfaceRows.map((iface) => (
+                    <tr key={iface.id}>
+                      <th scope="row" data-label="Interface">
+                        {iface.name}
+                      </th>
+                      <td data-label="Kind">
+                        <Badge>{iface.kind}</Badge>
+                      </td>
+                      <td data-label="MAC" className="mono muted">
+                        {iface.macAddress ?? '—'}
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        <button
+                          type="button"
+                          className="btn btn--sm"
+                          onClick={() => {
+                            setInterfaceId(iface.id);
+                            setNewAddress('');
+                          }}
+                        >
+                          Addresses
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = ifaceName.trim();
+                if (!trimmed) return;
+                void send(
+                  '/api/v1/interfaces',
+                  { assetId, name: trimmed, macAddress: ifaceMac.trim() || null, kind: ifaceKind },
+                  () => {
+                    setIfaceName('');
+                    setIfaceMac('');
+                    interfaces.reload();
+                  },
+                );
+              }}
+            >
+              <Field label="New interface" htmlFor="iface-name">
+                <input
+                  id="iface-name"
+                  className="input"
+                  value={ifaceName}
+                  onChange={(event) => setIfaceName(event.target.value)}
+                  maxLength={80}
+                  placeholder="e.g. Gi1/0/1"
+                />
+              </Field>
+              <Field label="MAC address" htmlFor="iface-mac" hint="Optional.">
+                <input
+                  id="iface-mac"
+                  className="input mono"
+                  value={ifaceMac}
+                  onChange={(event) => setIfaceMac(event.target.value)}
+                  placeholder="aa:bb:cc:dd:ee:ff"
+                  maxLength={17}
+                />
+              </Field>
+              <Field label="Kind" htmlFor="iface-kind">
+                <select
+                  id="iface-kind"
+                  className="select"
+                  value={ifaceKind}
+                  onChange={(event) => setIfaceKind(event.target.value as InterfaceKind)}
+                >
+                  {INTERFACE_KINDS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <button type="submit" className="btn btn--primary">
+                Add interface
+              </button>
+            </form>
+          </CardBody>
+        </Card>
       ) : null}
 
-      <p>
-        <Link href="/customers">Customers</Link> · <Link href="/sites">Sites</Link> · <Link href="/locations">Locations</Link> ·{' '}
-        <Link href="/projects">Projects</Link> · <Link href="/documents">Documents</Link> · <Link href="/diagrams">Diagrams</Link> · <Link href="/networks">Networks</Link> · <Link href="/connections">Connections</Link> · <Link href="/members">Members</Link>
-      </p>
-      <SearchBox placeholder="Search by name" onSearch={setQuery} />
-      <Pager page={assets.page} atFirstPage={assets.atFirstPage} onNext={assets.next} onPrevious={assets.previous} />
-    </main>
+      {openInterface ? (
+        <Card>
+          <CardHead
+            title={`Addresses on ${openInterface.name}`}
+            sub="What the interface is configured with. An address is not evidence that the device is online."
+            actions={
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setInterfaceId('')}>
+                Close
+              </button>
+            }
+          />
+          <ResourceAlerts resource={addresses} what="addresses" />
+          {addresses.busy ? (
+            <LoadingState label="Loading addresses" rows={2} />
+          ) : addressRows.length === 0 ? (
+            <EmptyState title="No addresses recorded yet">
+              Add the IPv4 or IPv6 address this interface carries.
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Address</th>
+                    <th scope="col">Family</th>
+                    <th scope="col">Primary</th>
+                    <th scope="col">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {addressRows.map((address) => (
+                    <tr key={address.id}>
+                      <th scope="row" data-label="Address" className="mono">
+                        {address.address}
+                      </th>
+                      <td data-label="Family">IPv{address.family}</td>
+                      <td data-label="Primary">{address.isPrimary ? <Badge tone="info">Primary</Badge> : '—'}</td>
+                      <td data-label="Source" className="muted">
+                        {address.provenance}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = newAddress.trim();
+                if (!trimmed) return;
+                void send('/api/v1/addresses', { interfaceId, address: trimmed }, () => {
+                  setNewAddress('');
+                  addresses.reload();
+                });
+              }}
+            >
+              <Field label="New address" htmlFor="address">
+                <input
+                  id="address"
+                  className="input mono"
+                  value={newAddress}
+                  onChange={(event) => setNewAddress(event.target.value)}
+                  placeholder="10.0.0.5 or 2001:db8::5"
+                  maxLength={64}
+                />
+              </Field>
+              <button type="submit" className="btn btn--primary">
+                Add address
+              </button>
+            </form>
+          </CardBody>
+        </Card>
+      ) : null}
+    </>
   );
 }

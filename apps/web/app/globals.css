@@ -1534,3 +1534,356 @@ textarea.input:focus {
   gap: 12px;
   flex-wrap: wrap;
 }
+
+/* --------------------------------------------------------------- combobox */
+
+.combo {
+  position: relative;
+  display: inline-block;
+  min-width: 0;
+}
+
+.combo__button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 180px;
+  max-width: 280px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.combo__button:hover {
+  border-color: #bcc6d3;
+}
+
+.combo__button[aria-expanded='true'] {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.combo__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combo__popover {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 6px);
+  inset-inline-start: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.combo__search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  height: 32px;
+  margin-bottom: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text-3);
+  background: var(--surface-2);
+}
+
+.combo__search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12.5px;
+  color: var(--text);
+  outline: none;
+}
+
+.combo__list {
+  display: flex;
+  flex-direction: column;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.combo__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.combo__option[data-active='true'] {
+  background: var(--accent-soft);
+}
+
+.combo__option[aria-selected='true'] {
+  font-weight: 600;
+}
+
+.combo__option svg {
+  margin-inline-start: auto;
+  color: var(--accent);
+  flex: none;
+}
+
+.combo__option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combo__option-hint {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+
+.combo__note {
+  padding: 8px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* ----------------------------------------------------------- filter panel */
+
+.filter-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 6px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.chip strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.chip button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  padding: 0;
+}
+
+.chip button:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+
+@media (max-width: 720px) {
+  .combo,
+  .combo__button {
+    width: 100%;
+    max-width: none;
+  }
+
+  .combo__popover {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* ------------------------------------------------------------------------
+ * Safety net for controls that have not been moved onto the components yet.
+ *
+ * A bare <select> or <input> renders as the operating system's own widget, which is the
+ * raw-browser look the product was criticised for. Any control inside the work surface
+ * that has no class of its own inherits the design system's shape instead, so an old
+ * screen cannot look like a different product while it waits for its rewrite.
+ * --------------------------------------------------------------------- */
+
+.content input:not([class]):not([type='checkbox']):not([type='radio']):not([type='file']),
+.content select:not([class]),
+.content textarea:not([class]) {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.content textarea:not([class]) {
+  height: auto;
+  padding: 8px 10px;
+}
+
+.content select:not([class]) {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7889' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.content input:not([class]):focus,
+.content select:not([class]):focus,
+.content textarea:not([class]):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.content button:not([class]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.content button:not([class]):hover {
+  background: var(--surface-2);
+  border-color: #bcc6d3;
+}
+
+.content button:not([class]):disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.content table:not([class]) {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.content table:not([class]) thead th {
+  padding: 9px 14px;
+  text-align: start;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+
+.content table:not([class]) td,
+.content table:not([class]) tbody th {
+  padding: 10px 14px;
+  border-bottom: 1px solid #eef1f6;
+  text-align: start;
+}
+
+.content table:not([class]) tr:last-child td,
+.content table:not([class]) tr:last-child th {
+  border-bottom: 0;
+}
+
+.content h2 {
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  margin-top: 6px;
+}
+
+.content h3 {
+  font-size: 13.5px;
+}
+
+.content code {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  background: var(--surface-3);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+.content form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.content form > label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.content ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}

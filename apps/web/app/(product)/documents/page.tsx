@@ -3,23 +3,26 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { DOCUMENT_KINDS, type DocumentKind } from '@techmap/contracts';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
-import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
+import { EntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
-import { DefaultFilterNote } from '@/components/screen-state';
-
-interface Customer {
-  id: string;
-  name: string;
-}
-
-interface Site {
-  id: string;
-  customerId: string;
-  name: string;
-}
+import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
+import {
+  Badge,
+  Card,
+  CardBody,
+  CardHead,
+  EmptyState,
+  Field,
+  Filters,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  SearchInput,
+} from '@/components/ui';
+import { IconDocuments, IconPlus } from '@/components/ui/icons';
 
 interface DocumentRow {
   id: string;
@@ -34,43 +37,44 @@ interface DocumentRow {
   isCurrent: boolean;
 }
 
-export default function DocumentsPage() {
-  const customers = useEntityPicker<Customer>('/api/v1/customers');
-  const [customerId, setCustomerId] = useState('');
-  // Every site the caller can see, asked for at the same time as the customer list rather
-  // than after it. The customer filter is applied here, so the screen still behaves as one
-  // that fetched its sites per customer - it just does not wait two round trips to do it.
-  const sites = useEntityPicker<Site>('/api/v1/sites');
-  const [siteId, setSiteId] = useState('');
+const size = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 
-  // The site list is unfiltered by the API (one request, in parallel with the customer list);
-  // the customer still narrows it here, so a screen shows the same sites it always did.
-  const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
-  // Whether a person picked the site, as opposed to the screen opening on the first one.
-  const [siteChosen, setSiteChosen] = useState(false);
+/**
+ * Documents: the files that describe a site - as-builts, datasheets, signed handovers.
+ *
+ * The list opens on all sites, because a document that exists on the customer's other site
+ * is not "no documents". Uploading needs one site, so the upload card carries its own site
+ * choice and says so.
+ */
+export default function DocumentsPage() {
+  useBreadcrumbs([{ label: 'Documents' }]);
+
+  const scope = useSiteScope({ allSites: true });
   const [query, setQuery] = useState('');
   const documents = usePagedApi<DocumentRow>(
-    siteId ? `/api/v1/documents?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+    `/api/v1/documents?${scope.siteQuery}q=${encodeURIComponent(query)}`,
   );
 
+  const [uploading, setUploading] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [kind, setKind] = useState<DocumentKind>('other');
+  const [uploadSiteId, setUploadSiteId] = useState('');
   const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    const first = customers.data?.[0];
-    if (!customerId && first) setCustomerId(first.id);
-  }, [customers.data, customerId]);
-
-  useEffect(() => {
-    const first = siteOptions[0];
-    if (!siteId && first) setSiteId(first.id);
-  }, [siteOptions, siteId]);
+    if (!uploadSiteId && scope.siteOptions[0]) setUploadSiteId(scope.siteOptions[0].id);
+  }, [scope.siteOptions, uploadSiteId]);
 
   async function onUpload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || !siteId) return;
+    if (!file || !uploadSiteId) return;
+    setError('');
     setMessage('');
 
     const form = new FormData();
@@ -81,46 +85,55 @@ export default function DocumentsPage() {
     try {
       const response = await apiFetch('/api/v1/documents', { method: 'POST', body: form });
       if (response.status === 201) {
+        const created = (await response.json().catch(() => null)) as { data?: { id?: string } } | null;
+        const id = created?.data?.id;
+        if (id) {
+          await apiFetch(`/api/v1/documents/${id}/links`, {
+            method: 'POST',
+            body: JSON.stringify({ siteId: uploadSiteId }),
+          }).catch(() => undefined);
+        }
         setFile(null);
         setTitle('');
+        setUploading(false);
+        setMessage('Uploaded.');
         documents.reload();
         return;
       }
       const problem = await readApiError(response);
-      setMessage(
+      setError(
         problem.code === 'PERMISSION_DENIED'
           ? 'Your role cannot upload documents.'
           : (problem.message ?? 'Could not upload the file.'),
       );
     } catch {
-      setMessage('The API did not answer. Try again in a moment.');
+      setError('The API did not answer. Try again in a moment.');
     }
   }
 
   async function onDownload(documentId: string) {
-    setMessage('');
+    setError('');
     try {
       const response = await apiFetch(`/api/v1/documents/${documentId}/download`);
       if (!response.ok) {
         const problem = await readApiError(response);
-        setMessage(problem.message ?? 'Could not prepare the download.');
+        setError(problem.message ?? 'Could not prepare the download.');
         return;
       }
       const body = (await response.json()) as { data: { url: string } };
       window.open(body.data.url, '_blank', 'noopener,noreferrer');
     } catch {
-      setMessage('The API did not answer. Try again in a moment.');
+      setError('The API did not answer. Try again in a moment.');
     }
   }
 
   /**
-   * Upload a new version of a document. The old one stays in the history: this sends
-   * a file to the versions endpoint, which supersedes the current row rather than
-   * overwriting it.
+   * Upload a new version of a document. The old one stays in the history: this sends a file
+   * to the versions endpoint, which supersedes the current row rather than overwriting it.
    */
   async function onReplace(documentId: string, chosen: File | null) {
     if (!chosen) return;
-    setMessage('');
+    setError('');
     const form = new FormData();
     form.append('file', chosen);
     try {
@@ -134,7 +147,7 @@ export default function DocumentsPage() {
         return;
       }
       const problem = await readApiError(response);
-      setMessage(
+      setError(
         problem.code === 'PERMISSION_DENIED'
           ? 'Your role cannot replace documents.'
           : problem.code === 'DOCUMENT_NOT_CURRENT'
@@ -142,12 +155,12 @@ export default function DocumentsPage() {
             : (problem.message ?? 'Could not upload the new version.'),
       );
     } catch {
-      setMessage('The API did not answer. Try again in a moment.');
+      setError('The API did not answer. Try again in a moment.');
     }
   }
 
   async function onDelete(documentId: string) {
-    setMessage('');
+    setError('');
     try {
       const response = await apiFetch(`/api/v1/documents/${documentId}`, { method: 'DELETE' });
       if (response.ok) {
@@ -156,163 +169,251 @@ export default function DocumentsPage() {
         return;
       }
       const problem = await readApiError(response);
-      setMessage(
+      setError(
         problem.code === 'PERMISSION_DENIED'
           ? 'Your role cannot delete documents.'
           : (problem.message ?? 'Could not delete the document.'),
       );
     } catch {
-      setMessage('The API did not answer. Try again in a moment.');
+      setError('The API did not answer. Try again in a moment.');
     }
   }
 
   async function onLink(documentId: string) {
-    if (!siteId) return;
-    setMessage('');
+    if (!scope.siteId) return;
+    setError('');
     try {
       const response = await apiFetch(`/api/v1/documents/${documentId}/links`, {
         method: 'POST',
-        body: JSON.stringify({ siteId }),
+        body: JSON.stringify({ siteId: scope.siteId }),
       });
       if (!response.ok) {
         const problem = await readApiError(response);
-        setMessage(problem.message ?? 'Could not attach the document.');
+        setError(problem.message ?? 'Could not attach the document.');
         return;
       }
       setMessage('Attached to this site.');
     } catch {
-      setMessage('The API did not answer. Try again in a moment.');
+      setError('The API did not answer. Try again in a moment.');
     }
   }
 
-  const failure = customers.error || sites.error || documents.error;
-  const defaultSite = siteOptions.find((site) => site.id === siteId)?.name;
+  const rows = documents.data ?? [];
 
   return (
-    <main>
-      <h1>Documents</h1>
-
-      {failure ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {failure}{' '}
+    <>
+      <PageHeader
+        title="Documents"
+        subtitle="As-builts, datasheets and handovers, filed against the site they describe."
+        actions={
           <button
             type="button"
-            onClick={() => {
-              customers.reload();
-              sites.reload();
-              documents.reload();
-            }}
+            className="btn btn--primary"
+            onClick={() => setUploading((open) => !open)}
+            aria-expanded={uploading}
           >
-            Try again
+            <IconPlus size={15} /> Upload
           </button>
-        </p>
+        }
+      />
+
+      {uploading ? (
+        <Card>
+          <CardHead title="Upload a document" sub="Up to 25 MiB: PDF, PNG, JPEG, WebP, text, CSV, DOCX or XLSX." />
+          <CardBody>
+            <form onSubmit={onUpload} className="form-grid">
+              <Field label="File" htmlFor="document-file">
+                <input
+                  id="document-file"
+                  className="input"
+                  type="file"
+                  onChange={(event) => {
+                    const chosen = event.target.files?.[0] ?? null;
+                    setFile(chosen);
+                    if (chosen && !title) setTitle(chosen.name);
+                  }}
+                />
+              </Field>
+              <Field label="Title" htmlFor="document-title">
+                <input
+                  id="document-title"
+                  className="input"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  maxLength={200}
+                />
+              </Field>
+              <Field label="Kind" htmlFor="document-kind">
+                <select
+                  id="document-kind"
+                  className="select"
+                  value={kind}
+                  onChange={(event) => setKind(event.target.value as DocumentKind)}
+                >
+                  {DOCUMENT_KINDS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Site" htmlFor="document-site" hint="A document is filed against one site.">
+                <EntityPicker
+                  id="document-site"
+                  label="Site"
+                  source={{ ...scope.sites, data: scope.siteOptions }}
+                  value={uploadSiteId}
+                  onChange={setUploadSiteId}
+                  emptyLabel="Choose a site"
+                />
+              </Field>
+              <div className="row">
+                <button type="submit" className="btn btn--primary" disabled={!file || !uploadSiteId}>
+                  Upload document
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setUploading(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
       ) : null}
 
       {message ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
+        <p className="toast" role="status">
           {message}
         </p>
       ) : null}
-
-      <p>
-        <label htmlFor="customer">Customer</label>{' '}
-        <EntityPicker
-          id="customer"
-          label="Customer"
-          source={customers}
-          value={customerId}
-          onChange={(next) => {
-            setCustomerId(next);
-            setSiteId('');
-          }}
-        />{' '}
-        <label htmlFor="site">Site</label>{' '}
-        <EntityPicker
-          id="site"
-          label="Site"
-          source={{ ...sites, data: siteOptions }}
-          value={siteId}
-          onChange={(next) => {
-            setSiteChosen(true);
-            setSiteId(next);
-          }}
-        />
-      </p>
-
-      {!siteChosen && defaultSite ? (
-        <DefaultFilterNote what="documents" filter="site" value={defaultSite} />
+      {error ? (
+        <div className="alert alert--error" role="alert">
+          <div className="alert__body">{error}</div>
+        </div>
       ) : null}
 
-      <form onSubmit={onUpload}>
-        <label htmlFor="file">Upload</label>{' '}
-        <input
-          id="file"
-          type="file"
-          onChange={(event) => {
-            const chosen = event.target.files?.[0] ?? null;
-            setFile(chosen);
-            if (chosen && !title) setTitle(chosen.name);
-          }}
-        />{' '}
-        <label htmlFor="title">Title</label>{' '}
-        <input id="title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={200} />{' '}
-        <label htmlFor="kind">Kind</label>{' '}
-        <select id="kind" value={kind} onChange={(event) => setKind(event.target.value as DocumentKind)}>
-          {DOCUMENT_KINDS.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>{' '}
-        <button type="submit" disabled={!file}>
-          Upload
-        </button>{' '}
-        <small>PDF, PNG, JPEG, WebP, text, CSV, DOCX or XLSX, up to 25 MiB.</small>
-      </form>
+      <Filters
+        search={<SearchInput inline value={query} onChange={setQuery} placeholder="Search documents" />}
+        active={[
+          ...(scope.chosenSite
+            ? [
+                {
+                  key: 'site',
+                  label: 'Site',
+                  value: scope.chosenSite.name,
+                  onClear: () => scope.setSiteId(''),
+                },
+              ]
+            : []),
+        ]}
+        summary={<span className="small muted">{documents.busy ? 'Loading…' : `${rows.length} shown`}</span>}
+        panel={<SiteScopeFields scope={scope} allSites />}
+      />
 
-      {documents.busy ? (
-        <p>Loading…</p>
-      ) : (documents.data ?? []).length === 0 ? (
-        <p>No documents for this site yet.</p>
-      ) : (
-        <ul>
-          {(documents.data ?? []).map((document) => (
-            <li key={document.id}>
-              <strong>{document.title}</strong>{' '}
-              <small>
-                ({document.kind}, {document.originalFilename}, v{document.version})
-              </small>{' '}
-              <button type="button" onClick={() => void onDownload(document.id)}>
-                Download
-              </button>{' '}
-              <button type="button" onClick={() => void onLink(document.id)}>
-                Attach to this site
-              </button>{' '}
-              <label>
-                <span style={{ display: 'none' }}>Replace {document.title}</span>
-                <input
-                  type="file"
-                  aria-label={`Replace ${document.title}`}
-                  onChange={(event) => {
-                    const chosen = event.target.files?.[0] ?? null;
-                    void onReplace(document.id, chosen);
-                    event.target.value = '';
-                  }}
-                />
-              </label>{' '}
-              <button type="button" onClick={() => void onDelete(document.id)}>
-                Delete
+      <Card>
+        <CardHead
+          title="Files"
+          sub={scope.chosenSite ? undefined : 'Across every site this account can see.'}
+        />
+        <ResourceAlerts resource={documents} what="documents" />
+
+        {documents.busy ? (
+          <LoadingState label="Loading documents" rows={3} />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={<IconDocuments size={18} />}
+            title={query.trim() ? 'No documents match this search' : 'No documents yet'}
+            action={
+              <button type="button" className="btn btn--primary" onClick={() => setUploading(true)}>
+                <IconPlus size={15} /> Upload the first document
               </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <p>
-        <Link href="/assets">Assets</Link> · <Link href="/sites">Sites</Link> · <Link href="/diagrams">Diagrams</Link> · <Link href="/networks">Networks</Link> · <Link href="/connections">Connections</Link>
-      </p>
-      <SearchBox placeholder="Search by name" onSearch={setQuery} />
-      <Pager page={documents.page} atFirstPage={documents.atFirstPage} onNext={documents.next} onPrevious={documents.previous} />
-    </main>
+            }
+          >
+            {query.trim()
+              ? 'Try a shorter search, or clear the site filter.'
+              : 'File the as-built, the datasheet or the signed handover against its site, so the next person finds it.'}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Document</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Size</th>
+                    <th scope="col">Version</th>
+                    <th scope="col" className="table__actions">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((document) => (
+                    <tr key={document.id}>
+                      <th scope="row" data-label="Document">
+                        <Link href={`/documents/${document.id}`}>{document.title}</Link>
+                        <span className="small muted" style={{ display: 'block', fontWeight: 400 }}>
+                          {document.originalFilename}
+                        </span>
+                      </th>
+                      <td data-label="Kind">
+                        <Badge>{document.kind}</Badge>
+                      </td>
+                      <td data-label="Size" className="muted nowrap">
+                        {size(document.byteSize)}
+                      </td>
+                      <td data-label="Version" className="muted nowrap">
+                        v{document.version}
+                        {document.isCurrent ? null : ' · replaced'}
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--primary"
+                            onClick={() => void onDownload(document.id)}
+                          >
+                            Download
+                          </button>
+                          {scope.siteId ? (
+                            <button type="button" className="btn btn--sm" onClick={() => void onLink(document.id)}>
+                              Attach here
+                            </button>
+                          ) : null}
+                          <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
+                            New version
+                            <input
+                              type="file"
+                              style={{ display: 'none' }}
+                              aria-label={`Replace ${document.title}`}
+                              onChange={(event) => {
+                                const chosen = event.target.files?.[0] ?? null;
+                                void onReplace(document.id, chosen);
+                                event.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <button type="button" className="btn btn--sm" onClick={() => void onDelete(document.id)}>
+                            Delete
+                          </button>
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card__foot">
+              <Pager
+                page={documents.page}
+                atFirstPage={documents.atFirstPage}
+                onNext={documents.next}
+                onPrevious={documents.previous}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+    </>
   );
 }

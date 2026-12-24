@@ -4,7 +4,6 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { DocumentLinkSummary, DocumentSummary } from '@techmap/contracts';
-import { AppShell } from '@/components/app-shell';
 import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
 import { Pager } from '@/components/pager';
 import { ApiConfigError, apiFetch } from '@/lib/session-client';
@@ -66,7 +65,7 @@ export default function DocumentDetailPage() {
   }
 
   return (
-    <AppShell>
+    <>
       <p className="breadcrumb">
         <Link href="/documents">Documents</Link> / {record?.title ?? 'Document'}
       </p>
@@ -176,6 +175,6 @@ export default function DocumentDetailPage() {
           </>
         )}
       </section>
-    </AppShell>
+    </>
   );
 }

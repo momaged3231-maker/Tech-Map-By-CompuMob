@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+'use client';
+
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   IconAlert,
@@ -354,5 +356,68 @@ export function Kv({ items }: { items: { label: string; value: ReactNode }[] }) 
         </div>
       ))}
     </dl>
+  );
+}
+
+
+/**
+ * A toolbar with a filter panel behind one control.
+ *
+ * A row holding a customer picker, a site picker, a search box and a view toggle reads as
+ * clutter, and clutter is what makes a tool feel unfinished. The row keeps the search and
+ * one Filters button; everything else lives in the panel, and the active filters are shown
+ * as chips you can clear without opening it.
+ */
+export function Filters({
+  search,
+  active = [],
+  panel,
+  summary,
+  onClearAll,
+}: {
+  search?: ReactNode;
+  active?: { key: string; label: string; value: string; onClear: () => void }[];
+  panel?: ReactNode;
+  summary?: ReactNode;
+  onClearAll?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <div className="toolbar">
+        {search}
+        {panel ? (
+          <button
+            type="button"
+            className={open ? 'btn btn--sm btn--primary' : 'btn btn--sm'}
+            aria-expanded={open}
+            onClick={() => setOpen((state) => !state)}
+          >
+            Filters
+            {active.length > 0 ? <span className="badge">{active.length}</span> : null}
+          </button>
+        ) : null}
+        {active.length > 0 ? (
+          <div className="chips">
+            {active.map((chip) => (
+              <span className="chip" key={chip.key}>
+                {chip.label} <strong>{chip.value}</strong>
+                <button type="button" aria-label={`Clear ${chip.label}`} onClick={chip.onClear}>
+                  ×
+                </button>
+              </span>
+            ))}
+            {onClearAll && active.length > 1 ? (
+              <button type="button" className="btn btn--sm btn--ghost" onClick={onClearAll}>
+                Clear all
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="toolbar__end">{summary}</div>
+      </div>
+      {open && panel ? <div className="filter-panel">{panel}</div> : null}
+    </>
   );
 }

@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { useApi, type ApiResource } from '../lib/use-api';
+import { useEffect, useState } from 'react';
+import { useApi, type ApiResource } from '@/lib/use-api';
+import { Combobox } from './ui/combobox';
 
 /** How long typing rests before the picker asks the API, so a name typed quickly costs one request. */
 const SEARCH_DEBOUNCE_MS = 250;
@@ -79,52 +80,26 @@ export function EntityPicker<T extends { id: string }>({
   source: EntityPickerSource<T>;
   value: string;
   onChange: (id: string) => void;
-  nameOf?: (item: T) => string;
-  emptyLabel?: string;
+  nameOf?: ((item: T) => string) | undefined;
+  emptyLabel?: string | undefined;
 }) {
   const rows = source.data ?? [];
   const name = nameOf ?? ((item: T) => (item as { name?: string }).name ?? item.id);
 
-  const memory = useRef<{ base: string | null; option: { id: string; label: string } | null }>({
-    base: source.base,
-    option: null,
-  });
-  if (memory.current.base !== source.base) memory.current = { base: source.base, option: null };
-
-  const known = rows.find((row) => row.id === value);
-  if (known) memory.current.option = { id: known.id, label: name(known) };
-  if (!value) memory.current.option = null;
-
-  const options = rows.map((row) => ({ id: row.id, label: name(row) }));
-  const remembered = memory.current.option;
-  const selected =
-    value && !options.some((option) => option.id === value) && remembered?.id === value
-      ? [remembered]
-      : [];
-
   return (
-    <span className="entity-picker">
-      <input
-        type="search"
-        aria-label={`Search ${label.toLowerCase()}s`}
-        placeholder={`Search ${label.toLowerCase()}s`}
-        value={source.term}
-        maxLength={200}
-        onChange={(event) => source.setTerm(event.target.value)}
-      />{' '}
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-        {emptyLabel === undefined ? null : <option value="">{emptyLabel}</option>}
-        {selected.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-        {options.map((option) => (
-          <option key={option.id} value={option.id}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </span>
+    <Combobox
+      id={id}
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={rows.map((row) => ({ id: row.id, label: name(row) }))}
+      placeholder={emptyLabel ?? `Choose a ${label.toLowerCase()}`}
+      allLabel={emptyLabel}
+      term={source.term}
+      onTerm={source.setTerm}
+      loading={source.busy}
+      searchPlaceholder={`Search ${label.toLowerCase()}s`}
+      emptyText={`No ${label.toLowerCase()} matches that search.`}
+    />
   );
 }

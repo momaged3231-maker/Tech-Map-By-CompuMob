@@ -9,7 +9,6 @@ import type {
   InterfaceSummary,
   SiteSummary,
 } from '@techmap/contracts';
-import { AppShell } from '@/components/app-shell';
 import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
 import { Pager } from '@/components/pager';
 import { useApi, usePagedApi } from '@/lib/use-api';
@@ -52,7 +51,7 @@ export default function AssetDetailPage() {
   const chosen = interfaceRows.find((row) => row.id === interfaceId) ?? null;
 
   return (
-    <AppShell>
+    <>
       <p className="breadcrumb">
         <Link href="/assets">Assets</Link> / {record?.assetTag ?? 'Asset'}
       </p>
@@ -218,6 +217,6 @@ export default function AssetDetailPage() {
           </>
         )}
       </section>
-    </AppShell>
+    </>
   );
 }

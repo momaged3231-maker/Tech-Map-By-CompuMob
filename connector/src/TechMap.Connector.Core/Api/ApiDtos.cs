@@ -1,0 +1,100 @@
+namespace TechMap.Connector.Core.Api;
+
+/// <summary>What the server tells an agent at the start of a session.</summary>
+public sealed record HandshakeResponse
+{
+    public required int ApiVersion { get; init; }
+
+    public required DateTimeOffset ServerTime { get; init; }
+
+    public required SiteInfo Site { get; init; }
+
+    public required DateTimeOffset TokenExpiresAt { get; init; }
+
+    public ConsentInfo? Consent { get; init; }
+
+    public LimitsInfo? Limits { get; init; }
+}
+
+public sealed record SiteInfo(string Id, string Name, string? TenantName);
+
+public sealed record ConsentInfo(
+    string Id,
+    string GrantedBy,
+    DateTimeOffset GrantedAt,
+    DateTimeOffset ExpiresAt,
+    IReadOnlyList<string> Subnets,
+    string? ScanWindowFromLocal,
+    string? ScanWindowToLocal,
+    string? TimeZone);
+
+public sealed record LimitsInfo(int MaxSubnetPrefix, int MaxDevicesPerRun, int MaxObservationsPerRequest);
+
+public sealed record RunReport
+{
+    public required string RunId { get; init; }
+
+    public required DateTimeOffset StartedAt { get; init; }
+
+    public required DateTimeOffset FinishedAt { get; init; }
+
+    public required string AgentVersion { get; init; }
+
+    public string? ConsentId { get; init; }
+
+    public IReadOnlyList<string> Subnets { get; init; } = Array.Empty<string>();
+
+    public required RunStats Stats { get; init; }
+
+    public IReadOnlyList<RunGap> Gaps { get; init; } = Array.Empty<RunGap>();
+
+    /// <summary>
+    /// The machine's own clock reading, so a wrong local clock shows up as a fact instead of
+    /// silently shifting every observed time.
+    /// </summary>
+    public DateTimeOffset? AgentClockAtStart { get; init; }
+}
+
+public sealed record RunStats(int HostsProbed, int HostsResponding, int DevicesIdentified, int Errors);
+
+public sealed record RunGap(string Kind, int Count, DateTimeOffset? OldestDroppedAt);
+
+public sealed record ObservationBatch
+{
+    public required string BatchId { get; init; }
+
+    public required IReadOnlyList<Observation> Observations { get; init; }
+}
+
+public sealed record Observation
+{
+    public required string ObservationKey { get; init; }
+
+    public required string Kind { get; init; }
+
+    public required string DeviceKey { get; init; }
+
+    public required DateTimeOffset ObservedAt { get; init; }
+
+    public IReadOnlyDictionary<string, string?> Fields { get; init; } = new Dictionary<string, string?>();
+
+    public ObservationSource? Source { get; init; }
+}
+
+public sealed record ObservationSource(string Address, string SnmpVersion, string? SysObjectId);
+
+public sealed record ObservationBatchResult(
+    int Accepted,
+    int Rejected,
+    IReadOnlyList<string> RejectedKeys,
+    IReadOnlyList<string> CandidateIds);
+
+public sealed record HeartbeatRequest(
+    string State,
+    int SpoolDepth,
+    DateTimeOffset? OldestSpooledAt,
+    DateTimeOffset? LastRunAt,
+    string? LastErrorCode,
+    string AgentVersion);
+
+public sealed record HeartbeatResponse(bool ScanRequested, bool RotateNow);

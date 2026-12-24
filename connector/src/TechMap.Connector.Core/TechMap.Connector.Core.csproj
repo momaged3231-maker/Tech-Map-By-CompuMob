@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    No package references on purpose. Discovery, matching, spooling and the API client are
+    plain C# over interfaces, so they build and test on any machine with the SDK, with no
+    Windows and no network: the SNMP and Windows pieces are adapters.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>TechMap.Connector.Core</RootNamespace>
+  </PropertyGroup>
+</Project>

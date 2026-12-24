@@ -1,0 +1,3741 @@
+From 3eecbcd0f4c06a8bdfe5c8401e89d401313922a4 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 14:48:30 +0200
+Subject: [PATCH] docs(connector): discovery connector specification, and a
+ scaffold to compile
+
+Batch 6, specification first.
+
+Documentation/16-DISCOVERY_CONNECTOR_SPEC.md covers, for review rather than as settled
+decisions: what the agent does and does not do; the Windows Service plus tray shape;
+the site token (enrollment, rotation, revocation, and the fact that it authenticates
+only the connector endpoints); the outbound-only HTTPS contract (endpoints, payloads,
+retry and backoff, and what happens when the API is unreachable for days); the SNMP
+read-only discovery (which OIDs, LLDP, how a device is identified, and the order of
+trust); the matching rules (serial before MAC before a name suggestion) with the
+pending-approval record and the diff a person decides on; the consent record; the
+failure modes a technician actually hits; proposed server-side tables; a security
+summary; twelve open decisions for the product owner with recommendations; and
+acceptance criteria for the next two phases.
+
+connector/ is the scaffold: a Core project with no packages and no Windows (discovery
+over a read-only ISnmpWalker, subnet scoping, device identity, the matcher and its
+diff, the connector API client with its retry policy, a bounded file spool, settings
+validation), a Windows Service that owns the token, the schedule and the spool, a tray
+that only reads a status file, and xunit tests over the parts that need neither
+Windows nor a network.
+
+Not compiled: there is no .NET SDK in the environment this was written in. The README
+says so, lists what is deliberately missing (the SNMP adapter, the installer, the
+server side), and the discovery logic is written against interfaces so that the first
+build is a fair test of it.
+---
+ Documentation/16-DISCOVERY_CONNECTOR_SPEC.md  | 529 ++++++++++++++++++
+ connector/Directory.Build.props               |  13 +
+ connector/README.md                           |  66 +++
+ .../src/TechMap.Connector.Core/Api/ApiDtos.cs | 100 ++++
+ .../Api/ConnectorApiClient.cs                 | 191 +++++++
+ .../TechMap.Connector.Core/Api/RetryPolicy.cs |  41 ++
+ .../Config/ConnectorSettings.cs               |  69 +++
+ .../Discovery/DeviceIdentifier.cs             | 172 ++++++
+ .../Discovery/DiscoveryRun.cs                 | 370 ++++++++++++
+ .../Discovery/ISnmpWalker.cs                  |  52 ++
+ .../Discovery/SubnetScope.cs                  | 132 +++++
+ .../Matching/CandidateMatcher.cs              | 160 ++++++
+ .../Model/DiscoveredDevice.cs                 |  52 ++
+ .../Model/ObservedInterface.cs                |  21 +
+ .../Model/ObservedNeighbour.cs                |  19 +
+ .../Spool/FileSpoolStore.cs                   | 179 ++++++
+ .../Spool/ISpoolStore.cs                      |  45 ++
+ .../TechMap.Connector.Core.csproj             |  11 +
+ .../ConnectorWorker.cs                        | 207 +++++++
+ .../TechMap.Connector.Service/Observations.cs |  94 ++++
+ .../src/TechMap.Connector.Service/Program.cs  |  57 ++
+ .../SnmpCredentialsProvider.cs                |  56 ++
+ .../src/TechMap.Connector.Service/Status.cs   |  66 +++
+ .../TechMap.Connector.Service.csproj          |  15 +
+ .../TechMap.Connector.Service/TokenStore.cs   |  57 ++
+ .../appsettings.json                          |  17 +
+ .../src/TechMap.Connector.Tray/Program.cs     |   7 +
+ .../TechMap.Connector.Tray.csproj             |   8 +
+ .../src/TechMap.Connector.Tray/TrayContext.cs | 118 ++++
+ .../CandidateMatcherTests.cs                  | 109 ++++
+ .../DeviceIdentityTests.cs                    |  65 +++
+ .../DiscoveryRunTests.cs                      | 127 +++++
+ .../RetryPolicyTests.cs                       |  46 ++
+ .../SpoolTests.cs                             |  76 +++
+ .../SubnetScopeTests.cs                       |  55 ++
+ .../TechMap.Connector.Core.Tests.csproj       |  14 +
+ 36 files changed, 3416 insertions(+)
+ create mode 100644 Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+ create mode 100644 connector/Directory.Build.props
+ create mode 100644 connector/README.md
+ create mode 100644 connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Api/RetryPolicy.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Config/ConnectorSettings.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Discovery/DeviceIdentifier.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Discovery/DiscoveryRun.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Discovery/ISnmpWalker.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Discovery/SubnetScope.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Matching/CandidateMatcher.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Model/DiscoveredDevice.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Model/ObservedInterface.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Model/ObservedNeighbour.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Spool/FileSpoolStore.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/Spool/ISpoolStore.cs
+ create mode 100644 connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj
+ create mode 100644 connector/src/TechMap.Connector.Service/ConnectorWorker.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/Observations.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/Program.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/Status.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+ create mode 100644 connector/src/TechMap.Connector.Service/TokenStore.cs
+ create mode 100644 connector/src/TechMap.Connector.Service/appsettings.json
+ create mode 100644 connector/src/TechMap.Connector.Tray/Program.cs
+ create mode 100644 connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj
+ create mode 100644 connector/src/TechMap.Connector.Tray/TrayContext.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/CandidateMatcherTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/DeviceIdentityTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/DiscoveryRunTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/RetryPolicyTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/SpoolTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/SubnetScopeTests.cs
+ create mode 100644 connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj
+
+diff --git a/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+new file mode 100644
+index 0000000..48894f7
+--- /dev/null
++++ b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+@@ -0,0 +1,529 @@
++# 16 — Discovery Connector: specification (Phase 3A)
++
++Status: **proposal for review.** Nothing here is implemented against the live API, and no
++scan has been run. This document is the thing to argue with before any of it is built.
++
++Related: `01-PRODUCT_CHARTER.md` (Discovery is future roadmap, not Pilot), `02-PRD.md`
++(information provenance: documented / observed / simulated), `03-ARCHITECTURE.md`,
++`05-SECURITY_RBAC.md`, `06-API_CONTRACT.md`, `10-DELIVERY_ROADMAP.md` (Phase 3 items A–G),
++`15-GLOSSARY.md` (Candidate).
++
++Decisions that are mine to propose are written as decisions. Decisions that are the
++product owner's are marked **OPEN** with a recommendation, and none of them is settled
++by this document.
++
++---
++
++## 1. What the connector is for
++
++A technician documents a site by hand. The connector exists to reduce that work without
++ever pretending it did the work: it observes what is on the network, and everything it
++finds arrives as a **Candidate** for a human to accept, merge or reject.
++
++One sentence to hold onto: **the connector observes and reports; it never documents, never
++changes a device, and never approves its own findings.**
++
++## 2. What it does
++
++- Runs as a Windows Service on a machine inside (or with a route into) the customer's
++  network, and on a schedule the server sets.
++- Reads a small, fixed set of SNMP objects from devices in **subnets a human has
++  explicitly allowed for that site**.
++- Reports what it saw — device identity evidence, interfaces, addresses, neighbours — to
++  the TechMap API over an **outbound-only** HTTPS connection.
++- Keeps working when the API is unreachable, spooling what it found and sending it later.
++- Shows a technician, in the tray, what it is doing right now, when it last succeeded, and
++  what is waiting to be sent.
++
++## 3. What it explicitly does not do
++
++| Not this | Why it matters |
++| --- | --- |
++| No SNMP SET, no configuration change, no firmware, no reboot | A documentation tool that can reconfigure a customer's switch is a liability, not a feature. The code has no write path to a device at all: the SNMP surface is GET/GETNEXT/GETBULK only, enforced at the interface (`ISnmpWalker` has no set method). |
++| No inbound connection, no listening port, no port forwarding | The agent dials out; nothing dials in. A customer firewall needs one outbound rule, and the agent is unreachable from the internet. |
++| No packet capture, no span port, no passive sniffing | Passive capture would see customer traffic that has nothing to do with documentation. Only addressed SNMP queries are sent. |
++| No credential storage on the server | Community strings and SNMPv3 credentials stay on the agent machine, protected with DPAPI. The API never receives them and cannot ask for them. |
++| No scanning of the public internet, or of anything outside the allowed subnets | The allowlist is per site, consented to by a person, and enforced on the agent as well as the server. |
++| No automatic asset creation | Every finding is a Candidate. Acceptance is a human act, recorded with who and when. |
++| No monitoring, alerting or uptime claims | Discovery answers "what is there", not "is it up right now". A device that does not answer SNMP is reported as not answering, not as down. |
++| No Zabbix, no topology inference beyond reported neighbours | Later roadmap items, deliberately not in this shape. |
++
++## 4. Vocabulary
++
++- **Agent** — the installed Windows Service. **Tray** — the small UI in the user's session
++  that reads the service's state. They are one product, two processes.
++- **Site token** — the agent's only credential. Scoped to one site, discovery only.
++- **Consent** — a record, made by an authorized person, that this site may be scanned, in
++  these subnets, until this date.
++- **Run** — one scheduled execution of discovery: a set of subnets, a start and end time.
++- **Observation** — one fact the agent saw about one device (its serial, one interface, one
++  neighbour). Observations are evidence, not assets.
++- **Candidate** — a device the server built from observations, waiting for a person.
++- **Documented asset** — an asset a person entered or accepted. Provenance `documented`.
++
++## 5. Shape: Windows Service plus tray
++
++### 5.1 The service
++
++- `TechMap.Connector.Service`, a .NET 8 Windows Service (`Microsoft.Extensions.Hosting.WindowsServices`).
++- Runs as `LocalSystem` **or** a dedicated low-privilege local account — **OPEN-D1**.
++  Recommendation: a dedicated account (`NT SERVICE\TechMapConnector`), because the agent
++  needs no local administrator rights: it opens outbound TCP 443 and UDP 161 and writes to
++  its own program data folder.
++- Owns the schedule, the spool, the token, and all network activity. The tray never scans,
++  never holds the token, and never talks to the API: it reads a status file and sends
++  commands through a local named pipe with an ACL that admits only the interactive user
++  group and the service account.
++- Single instance, enforced with a named mutex. A second install refuses to start and says
++  why, rather than scanning twice.
++
++### 5.2 The tray
++
++- `TechMap.Connector.Tray`, WinForms, `net8.0-windows`, no installer-level privileges.
++- Shows: state (idle / scanning / sending / offline), last successful run and its counts,
++  spool depth and oldest unsent item, token expiry, last error in plain words, and a
++  "Scan now" that asks the service for one run (still bounded by consent).
++- Exists because a technician at a customer site cannot read the Windows Event Log
++  comfortably, and "is it working" must be answerable in one glance. It is a view of the
++  service, never a second implementation of it.
++
++### 5.3 Install, update, uninstall
++
++- Installer ships the service, the tray, and a config file with the API base URL and the
++  enrollment code. The enrollment code is short-lived, single-use, and exchanged for a site
++  token on first start (see §6).
++- Update: replace binaries, restart the service. The spool and token live in
++  `%ProgramData%\TechMap\Connector\` and survive.
++- Uninstall removes the service and the binaries; the spool and token are kept unless
++  `--purge` is passed, so a reinstall does not lose unsent findings. **OPEN-D2**:
++  recommendation is keep-by-default.
++
++### 5.4 Local state
++
++- `settings.json` — API base URL, site id, intervals; no secrets.
++- `token.dat` — the site token, DPAPI `LocalMachine` scope.
++- `snmp.json` — SNMP credentials, DPAPI `LocalMachine` scope, per credential profile.
++- `spool/` — unsent runs and observations, plus `spool/state.json` with counters.
++- `logs/` — rolling text logs, 14 days, no credentials, no community strings, no payload
++  bodies above debug level.
++
++## 6. The site token
++
++### 6.1 What it is
++
++An opaque random credential, 32 bytes from a CSPRNG, base64url, prefixed `tm_site_` so it
++is recognisable in a log or a support ticket without being usable. It is not a JWT: it
++carries no claims, so nothing about it can be read by whoever holds it, and revocation is
++a database row rather than a waiting game.
++
++Server side it is stored as `sha256(token)` with a lookup prefix, never in plaintext. The
++row records: tenant, site, label ("Front desk PC, HQ"), created_at, created_by,
++expires_at, rotated_from, revoked_at, revoked_by, last_seen_at, last_seen_ip.
++
++### 6.2 Issuance
++
++1. A user with `site:update` on that site opens the site's Connector panel and asks for an
++   enrollment code.
++2. The server creates a single-use code (10 minutes, 8 characters, unambiguous alphabet,
++   rate-limited per site) and shows it once.
++3. The technician types it into the installer. The agent calls
++   `POST /api/v1/connector/enroll` with the code, its machine name and its version, and
++   receives the site token. The code is consumed in the same transaction.
++4. The token is written to `token.dat` with DPAPI and never displayed again — not in the
++   tray, not in logs, not in the API's own responses.
++
++**OPEN-D3**: whether an enrollment code may also be issued by a technician role, or only by
++an owner/admin. Recommendation: owner/admin only, because the code is a way to place an
++agent on a site.
++
++### 6.3 Rotation
++
++- Scheduled: the token expires after 90 days (**OPEN-D4**). At 30 days remaining the
++  handshake response carries `tokenRotateBefore`, the tray shows a warning, and the service
++  rotates on its own next successful handshake: `POST /api/v1/connector/token/rotate` with
++  the current token returns a new one, and the old row keeps a 24-hour overlap window so a
++  run already in flight does not fail mid-send.
++- Manual: an owner can rotate from the web app at any time; the overlap window is the same.
++- The response to a rotate request is the only time a token is ever in a response body, and
++  the API logs that it happened without logging the value.
++
++### 6.4 Revocation
++
++- An owner revokes from the web app: `revoked_at` is set, and every connector endpoint
++  answers `401 TOKEN_REVOKED` from the next request.
++- The agent treats `TOKEN_REVOKED` as terminal: it stops scanning, stops sending, keeps the
++  spool, and the tray says "This agent's access was removed. Ask an owner for a new
++  enrollment code." It does not retry, and it does not delete evidence.
++- Revocation also happens automatically when the site is archived, the tenant is suspended,
++  or the token has been unused for 90 days.
++
++### 6.5 Scope of the credential
++
++- A site token authenticates **only** `/api/v1/connector/*`. It is rejected by every other
++  route, including the site it belongs to.
++- A user access token is rejected by `/api/v1/connector/*`. The two guards are separate
++  code paths, so a mistake in one cannot widen the other.
++- A site token can: read its own scan plan and consent, report runs and observations, send
++  heartbeats, rotate itself. It cannot: read assets, customers, documents, members or
++  reports, change anything, or name another site.
++
++## 7. The outbound HTTPS contract
++
++All endpoints are under `/api/v1/connector`, `Authorization: Bearer tm_site_…`,
++`Content-Type: application/json`, TLS 1.2+, certificate validation on, no pinning in v1
++(**OPEN-D5**: pinning breaks on certificate rotation and TLS-inspecting proxies; a customer
++proxy is common enough that pinning by default would make the agent look broken).
++
++`Idempotency-Key` is required on every POST. The agent uses a stable key per unit of work
++(run id, batch id), so a retry after a timeout cannot double-count.
++
++### 7.1 `POST /connector/enroll`
++
++Request: `{ code, machineName, agentVersion, osVersion }`
++Response `201`: `{ siteId, siteName, token, tokenExpiresAt }`
++Errors: `400 CODE_INVALID`, `409 CODE_USED`, `429` (rate-limited), `404` (unknown site).
++
++### 7.2 `POST /connector/handshake`
++
++Request: `{ agentVersion, spoolDepth, lastRunAt }`
++Response `200`:
++
++```json
++{
++  "apiVersion": 1,
++  "serverTime": "2026-12-24T11:00:00Z",
++  "site": { "id": "…", "name": "Cairo HQ", "tenantName": "Nile Logistics" },
++  "tokenExpiresAt": "2027-03-24T11:00:00Z",
++  "consent": {
++    "id": "…",
++    "grantedBy": "Mo Maged",
++    "grantedAt": "2026-12-20T09:00:00Z",
++    "expiresAt": "2027-06-20T09:00:00Z",
++    "subnets": ["10.20.30.0/24", "10.20.40.0/24"],
++    "scanWindow": { "fromLocal": "20:00", "toLocal": "06:00", "timeZone": "Africa/Cairo" }
++  },
++  "limits": { "maxSubnetPrefix": 22, "maxDevicesPerRun": 2000, "maxObservationsPerRequest": 500 }
++}
++```
++
++`consent: null` means no valid consent: the agent must not scan, and says so.
++
++### 7.3 `POST /connector/runs`
++
++Request:
++
++```json
++{
++  "runId": "9f1c…-guid generated by the agent",
++  "startedAt": "2026-12-24T20:00:03Z",
++  "finishedAt": "2026-12-24T20:11:47Z",
++  "agentVersion": "1.0.0",
++  "consentId": "…",
++  "subnets": ["10.20.30.0/24"],
++  "stats": { "hostsProbed": 254, "hostsResponding": 41, "devicesIdentified": 38, "errors": 3 },
++  "gaps": [{ "kind": "spool_dropped", "count": 12, "oldestDroppedAt": "2026-12-18T20:00:00Z" }]
++}
++```
++
++Response `201` (or `200` if this `runId` is already known, which is how a retry settles).
++`409 CONSENT_EXPIRED` if the consent lapsed between handshake and send: the run is refused,
++kept locally, and the tray says a person has to renew it.
++
++### 7.4 `POST /connector/runs/{runId}/observations`
++
++Batch, at most `maxObservationsPerRequest` items and 1 MB:
++
++```json
++{
++  "batchId": "…",
++  "observations": [
++    {
++      "observationKey": "sha256 of (runId, deviceKey, kind, field)",
++      "kind": "device",
++      "deviceKey": "mac:00:1c:0e:aa:bb:cc",
++      "observedAt": "2026-12-24T20:04:11Z",
++      "source": { "address": "10.20.30.2", "snmpVersion": "2c", "sysObjectId": "1.3.6.1.4.1.9.1.1208" },
++      "fields": {
++        "sysName": "hq-core-sw-01",
++        "sysDescr": "Cisco IOS Software, C2960S Software …",
++        "chassisSerial": "FOC1234X5YZ",
++        "vendor": "Cisco",
++        "model": "WS-C2960S-48TS-L"
++      }
++    },
++    {
++      "observationKey": "…",
++      "kind": "interface",
++      "deviceKey": "mac:00:1c:0e:aa:bb:cc",
++      "fields": { "index": 10101, "name": "GigabitEthernet0/1", "mac": "00:1c:0e:aa:bb:01", "operStatus": "up", "speedBps": 1000000000 }
++    },
++    {
++      "observationKey": "…",
++      "kind": "neighbour",
++      "deviceKey": "mac:00:1c:0e:aa:bb:cc",
++      "fields": { "localPort": "GigabitEthernet0/24", "remoteChassisId": "00:1c:0e:aa:bb:cc", "remotePortId": "Gi0/1", "protocol": "lldp" }
++    }
++  ]
++}
++```
++
++Response `200`: `{ "accepted": 480, "rejected": 20, "rejectedKeys": ["…"], "candidateIds": ["…"] }`.
++A rejected observation is one the server could not use (unknown kind, unparsable field); it
++is not retried, and it is counted in the run's stats so a technician can see that the agent
++and the server disagree about a payload.
++
++### 7.5 `POST /connector/heartbeat`
++
++Every 15 minutes: `{ state, spoolDepth, oldestSpooledAt, lastRunAt, lastErrorCode, agentVersion }`.
++Response `200` with `{ scanRequested: false, rotateNow: false }` so the server can ask for a
++run or a rotation without the agent polling for instructions separately.
++
++### 7.6 Retry and backoff
++
++| Response | Agent behaviour |
++| --- | --- |
++| `200/201` | Success. Remove from spool. |
++| `401 TOKEN_REVOKED`, `401 TOKEN_EXPIRED` | Terminal. Stop. Keep the spool. Tray explains. |
++| `409 CONSENT_EXPIRED` | Stop scanning, keep the run, wait for a new consent; retry the send after the next successful handshake. |
++| `429` | Honour `Retry-After` (default 60 s), back off exponentially after that. |
++| `5xx`, timeout, connection failure | Retry with exponential backoff and jitter: 1 s, 2 s, 4 s … capped at 5 minutes, indefinitely, while the spool has room. |
++| `400`, `422` | The payload is wrong. Do not retry that batch; mark it failed, keep it for inspection, record the error code, continue with the next batch. A bug must not wedge the queue. |
++| `413` | Split the batch and retry once; if it still fails, mark failed. |
++
++### 7.7 When the API is unreachable for days
++
++- The spool is a bounded FIFO: default 200,000 observations or 500 MB, whichever comes
++  first, and it keeps the newest. When it overflows, the oldest observations are dropped and
++  a `gap` record is kept, which travels with the next run so the server can say "this run
++  covers less than it should" rather than silently presenting a hole as complete coverage.
++- Runs are sent oldest first, so the server sees time in order.
++- Nothing expires locally for 14 days; after that, unsent observations older than 14 days
++  are dropped with a gap record. **OPEN-D6**: recommendation is 14 days, because a site
++  whose agent has not reached the API for two weeks has a different problem.
++- The tray shows "Offline since …, 3 runs waiting (oldest 2 days)" rather than a spinner.
++- Reconnection sends handshake first, then runs in order. Every send is idempotent, so a
++  connection that dies mid-send costs a retry, not a duplicate.
++
++### 7.8 Clock and version
++
++- The agent uses `serverTime` from the handshake to correct its own clock for `observedAt`
++  reporting, and includes both its raw clock and the offset in the run. A wrong local clock
++  must not become a wrong fact about when something was seen.
++- `apiVersion` is exchanged; the server refuses an agent it does not know with
++  `426 UPGRADE_REQUIRED`, and the tray says so in words ("this agent is too old for the
++  server; install the current version").
++
++## 8. SNMP read-only discovery
++
++### 8.1 Protocol and safety
++
++- SNMP **v3 (authPriv, SHA-256 + AES-128)** preferred; **v2c** permitted only if the tenant
++  enables it (**OPEN-D7**; recommendation: allow v2c during the pilot because most cameras
++  and small switches only speak it, and make the choice per tenant, visible in the web app).
++- GET / GETNEXT / GETBULK only. No SET anywhere in the code, at any layer.
++- Per-device timeout 1.5 s, 2 retries, then "no answer" — which is a finding, not an error.
++- Concurrency cap 20 devices, and a global packet rate cap of 50 per second, so a scan
++  cannot look like an attack to the customer's IDS.
++- Subnet scope comes from the consent, is re-checked per target, and is capped at /22.
++  Addresses learned from LLDP or ARP are **reported, never scanned**.
++- The agent refuses to start a run whose consent has expired, whose subnets do not cover
++  every target, or whose scan window does not include "now" when a window is set.
++
++### 8.2 The objects it reads
++
++| Purpose | MIB / OID | Notes |
++| --- | --- | --- |
++| Identity | `SNMPv2-MIB::sysDescr.0` (1.3.6.1.2.1.1.1), `sysObjectID.0`, `sysName.0`, `sysUpTime.0` | The base of every identification. |
++| Interfaces | `IF-MIB::ifTable` (1.3.6.1.2.1.2.2): `ifIndex`, `ifDescr`, `ifType`, `ifPhysAddress`, `ifOperStatus`, `ifSpeed`; `ifXTable` (1.3.6.1.2.1.31.1.1.1): `ifName`, `ifHighSpeed` | Physical interfaces only; loopback and tunnels are recorded as `ignored` rather than dropped, so a technician can see why. |
++| Addresses | `IP-MIB::ipAdEntAddr` (1.3.6.1.2.1.4.20.1.1), `ipAdEntIfIndex`; `ipAddressTable` where present | Address to interface mapping. |
++| ARP | `IP-MIB::ipNetToMediaPhysAddress` (1.3.6.1.2.1.4.22.1.2) | Who the device has seen on its own subnet. Evidence, not an asset list. |
++| Bridge / FDB | `BRIDGE-MIB::dot1dTpFdbAddress` (1.3.6.1.2.1.17.4.3.1.1), `dot1dTpFdbPort`, `dot1dBasePortIfIndex` | Which MAC is behind which port on a switch. |
++| LLDP | `LLDP-MIB::lldpRemChassisId` (1.0.8802.1.1.2.1.4.1.1.5), `lldpRemPortId`, `lldpRemSysName`, `lldpRemPortDesc` | Real neighbour relationships, where LLDP is enabled. CDP is **not** read (Cisco-proprietary; OPEN-D8). |
++| Chassis serial | `ENTITY-MIB::entPhysicalSerialNum` (1.3.6.1.2.1.47.1.1.1.1.11) filtered to `entPhysicalClass = chassis(3)` | The single most reliable identifier when it exists. |
++| Vendor / model | `entPhysicalModelName`, `entPhysicalVendorType`, plus `sysObjectID` mapped through a small vendor table | `sysObjectID` prefix 1.3.6.1.4.1.9 = Cisco, .311 = Microsoft, .41112 = Ubiquiti, .6889 = HPE/Aruba, .4526 = Netgear, .8072 = Net-SNMP (Linux host). |
++
++Every one of these is optional. A device that answers only `sysDescr` is reported with what
++it answered; a device that answers nothing is reported as "no answer at this address",
++which is itself useful (something is there or the address is unused).
++
++### 8.3 How a device is identified
++
++In order, and the first that succeeds names the device:
++
++1. **Chassis serial** (`entPhysicalSerialNum` for the chassis). Strongest: survives a
++   re-address and a rename.
++2. **Chassis MAC** — the lowest non-virtual `ifPhysAddress`, normalised to lower-case
++   colon-separated. Also the LLDP chassis id when it is a MAC.
++3. **Fingerprint** — `sysObjectID` + a normalised `sysDescr` (version numbers stripped).
++   Says "a Cisco 2960S", not "this particular one".
++4. **Address only** — nothing above answered. The device is reported as
++   `unidentified@10.20.30.57` and is explicitly not matched to anything.
++
++The `deviceKey` in an observation is the strongest available: `serial:…`, `mac:…`, or
++`addr:…`. Confidence is carried with it, so the server never treats a fingerprint as equal
++to a serial.
++
++## 9. Matching: from observation to a person's decision
++
++### 9.1 Rules, in order
++
++1. **Serial, exact, case-insensitive, trimmed** → the documented asset with that serial.
++   Match strength: certain.
++2. **MAC, exact, normalised** → the asset with that interface MAC. Certain.
++3. **Name, exact, case-insensitive** (`sysName` vs asset name or asset tag) → *suggestion
++   only*, never a match, because two sites can both have a switch called `sw-01`.
++4. **Fingerprint** → suggestion of a model, never an identity.
++
++A candidate that matches nothing is `new`. One that matches a documented asset with fields
++that disagree is `conflicting`. One that matched before and has not been seen for 30 days is
++`stale` (**OPEN-D9**: recommendation 30 days).
++
++### 9.2 The pending approval record
++
++```json
++{
++  "id": "…",
++  "siteId": "…",
++  "runId": "…",
++  "state": "conflicting",
++  "deviceKey": "mac:00:1c:0e:aa:bb:cc",
++  "observedAt": "2026-12-24T20:04:11Z",
++  "confidence": "certain",
++  "matchedAssetId": "…",
++  "proposed": {
++    "assetTag": null,
++    "name": "hq-core-sw-01",
++    "manufacturer": "Cisco",
++    "model": "WS-C2960S-48TS-L",
++    "serialNumber": "FOC1234X5YZ",
++    "interfaces": [
++      { "name": "GigabitEthernet0/1", "mac": "00:1c:0e:aa:bb:01", "addresses": ["10.20.30.2"] }
++    ]
++  },
++  "diff": [
++    { "field": "serialNumber", "documented": null, "observed": "FOC1234X5YZ", "action": "add" },
++    { "field": "model", "documented": "C2960", "observed": "WS-C2960S-48TS-L", "action": "change" },
++    { "field": "interfaces", "documented": 12, "observed": 14, "action": "add", "detail": ["Gi0/49", "Gi0/50"] }
++  ],
++  "alternatives": [{ "assetId": "…", "assetTag": "SW-014", "reason": "same site, similar model" }],
++  "evidence": { "address": "10.20.30.2", "sysObjectId": "1.3.6.1.4.1.9.1.1208", "observations": 41 }
++}
++```
++
++The person's choices, each one audited: **accept as a new asset** (creates an asset with
++provenance `observed`, then the person is recorded as having accepted it), **merge into the
++matched asset** (applies only the diff lines the person ticks, one audit event per field),
++**reject** (the candidate is closed with a reason, and the same device is not offered again
++for 90 days), **defer** (hidden until a date).
++
++Rules that keep this honest:
++- Nothing in a candidate is ever written to a documented asset without a person ticking it.
++- A field a person edited by hand is `documented` and is never overwritten by a later
++  observation; it can only be re-proposed as a diff, with the history visible.
++- Interfaces are matched by MAC first, then by name. A new interface is added; a missing one
++  is proposed for archival, never deleted (no delete grants exist — D-15a).
++- The diff is computed on the server from stored observations, so the same evidence always
++  produces the same proposal.
++
++## 10. The consent record
++
++Scanning a customer's network needs permission that is visible, specific and expiring.
++
++| Field | Meaning |
++| --- | --- |
++| `id`, `tenantId`, `siteId` | What this consent covers. |
++| `grantedByUserId`, `grantedAt` | The person, by name, who allowed it. Must hold `site:update`. |
++| `expiresAt` | Required, at most 12 months out (**OPEN-D10**). Renewal is a new record, not an edit. |
++| `subnets` | The exact ranges allowed. Adding a range is a new consent. |
++| `scanWindow` | Optional local-time window, so a scan does not run during a customer's trading hours. |
++| `statement` | The text the person agreed to, stored verbatim with the record. |
++| `revokedAt`, `revokedBy` | Revocation is immediate and does not need the agent's cooperation. |
++
++- The agent cannot scan without a consent row that covers the subnet and has not expired.
++  The check happens on the agent **and** on the server: the server refuses a run whose
++  consent lapsed, so a stale agent cache cannot keep scanning.
++- The consent is shown in the web app on the site, and in the tray in one line: "Allowed by
++  Mo Maged until 20 Jun 2027, 10.20.30.0/24 and 10.20.40.0/24".
++- Revoking consent stops the next run, and the tray says the customer withdrew permission.
++
++## 11. Failure modes a technician will actually hit
++
++| What they see | What is really happening | What the agent does | What the tray says |
++| --- | --- | --- | --- |
++| A site finds nothing, all hosts "no answer" | SNMP blocked by an ACL, or a guest/client-isolated VLAN | Records "no answer" per address; the run is still reported | "41 addresses probed, 0 answered. SNMP is probably blocked by a firewall rule or the devices are on a client-isolated VLAN." |
++| "Authentication failed" on every device | Wrong community string, or v3 credentials mismatch | Marks each device `auth_failed`, does not retry in a loop | "The devices refused the SNMP credentials. Check the community string or the v3 user." |
++| "Timed out" on some devices only | Device rate-limits or has SNMP disabled | Retries twice, then reports `timeout` | "12 devices did not answer. Some devices have SNMP turned off." |
++| Everything works, nothing appears in the app | Token revoked, or the site is archived | Stops; keeps spool | "This agent's access was removed. Ask an owner for a new enrollment code." |
++| Runs pile up, nothing sends | Proxy or firewall blocks 443, or the API is down | Backs off to 5 minutes, keeps spooling | "Offline since Tuesday 21:14, 3 runs waiting. The API could not be reached." |
++| "This agent is too old" | Server raised `apiVersion` | Stops sending | "Install the current connector version." |
++| Scan refuses to start | No consent, expired consent, or outside the scan window | Refuses, with the reason | "No permission to scan this site. Ask an owner to allow discovery." |
++| Scan refuses one subnet | Target outside the consented ranges | Skips it, reports why | "10.20.50.0/24 is not in the allowed ranges, so it was not scanned." |
++| Duplicate devices in the app | Two agents on the same site, or a device answering on two addresses | Both runs report; the server dedupes on `deviceKey` | "Another agent reported this site 4 minutes ago." |
++| Times are wrong by hours | The PC's clock is wrong | Corrects with `serverTime`, reports the offset | "This computer's clock is 2h 14m off. Times were corrected from the server." |
++| Service not running | Crash, or the machine was rebuilt | Nothing; the tray shows the service as stopped | "The connector service is not running. Start it, or reinstall." |
++| Laptop asleep at scan time | Scheduled task never fired | Runs on next wake if within the window, else skips | "The last run was skipped because the computer was asleep." |
++| Tray says nothing at all | Tray started as a different user than the service ACL allows | Pipe connection refused; tray shows "cannot reach the service" | "The connector service did not answer. It may be stopped." |
++
++Each of these is a test in the Core project where it can be (credential failure, no answer,
++consent refusal, spool overflow, backoff), and a scripted manual check where it cannot
++(the tray, the installer, a sleeping laptop).
++
++## 12. Proposed server-side additions (not migrated)
++
++Tables, all tenant-scoped with RLS, no DELETE grants (consistent with D-15a):
++
++- `connector_tokens` — the hashed site token, its site, expiry, rotation chain, last seen.
++- `discovery_consents` — §10.
++- `discovery_runs` — one row per run: times, stats, gaps, consent it ran under.
++- `discovery_observations` — append-only evidence, keyed by `(run_id, observation_key)`
++  unique, so a retried batch is a no-op.
++- `discovery_candidates` — the device, its state, its matched asset, its confidence.
++- `discovery_candidate_diffs` — the field-level proposal a person decides on.
++- `connector_heartbeats` — last state per agent, for the site's Connector panel.
++
++New permissions: `discovery:read`, `discovery:approve` (owner/admin by default), and
++`site:update` remains what gates issuing a code and granting consent.
++
++## 13. Security summary
++
++- A stolen laptop yields a DPAPI-protected token that only works for discovery on one site,
++  can be revoked in one click, and yields no read access to anything else.
++- A stolen token in transit is not usable without TLS; a token in a log is recognisable by
++  its `tm_site_` prefix and revocable.
++- A malicious SNMP responder can lie about its serial and MAC. That is why findings are
++  candidates, not assets, and why a person sees the evidence (address, sysObjectID, count of
++  observations) next to the claim.
++- The agent is a potential pivot into a customer network, so it makes no inbound connections
++  and runs with no local administrator rights. It reads SNMP and writes to its own folder.
++- Community strings never leave the machine, so a breach of the API is not a breach of the
++  customer's device credentials.
++
++## 14. Open decisions for the product owner
++
++| Id | Question | Recommendation |
++| --- | --- | --- |
++| OPEN-D1 | Service account: LocalSystem or dedicated? | Dedicated `NT SERVICE\TechMapConnector`, no admin rights. |
++| OPEN-D2 | Uninstall keeps the spool and token? | Keep unless `--purge`. |
++| OPEN-D3 | Who may issue an enrollment code? | Owner/admin only. |
++| OPEN-D4 | Token lifetime | 90 days, auto-rotate with a 24-hour overlap. |
++| OPEN-D5 | Certificate pinning | No pinning in v1; TLS 1.2+ and validation only. |
++| OPEN-D6 | Local retention when offline | 14 days, newest kept, gaps recorded. |
++| OPEN-D7 | Allow SNMP v2c at all | Yes for the pilot, per tenant, visible in the app. |
++| OPEN-D8 | Read CDP as well as LLDP | Not in v1; add behind a flag if a site has only CDP. |
++| OPEN-D9 | When is a candidate stale | 30 days unseen. |
++| OPEN-D10 | Consent maximum duration | 12 months, renewal is a new record. |
++| OPEN-D11 | May a candidate be accepted straight into an asset by an admin in bulk? | Later; v1 is one candidate at a time. |
++| OPEN-D12 | Scan during business hours? | Allowed by default, with an optional window per consent. |
++
++## 15. Acceptance criteria for the next two phases
++
++**Phase 3B (collector)** — the agent runs as a service on a Windows VM, with a fake API and a
++fake SNMP walker: a run produces observations, they spool, they send, and the tray shows each
++state. No real network is scanned.
++
++**Phase 3C (ingestion)** — with the real API: a run with observations creates candidates, a
++person accepts one and gets an asset with `observed` provenance and an audit trail naming
++them, a merge applies only the ticked fields, a rejected candidate does not come back for 90
++days, and a revoked token stops an agent within one heartbeat.
++
++Nothing in Phase 3B or 3C changes a device, and nothing creates an asset without a person.
+diff --git a/connector/Directory.Build.props b/connector/Directory.Build.props
+new file mode 100644
+index 0000000..1a7466e
+--- /dev/null
++++ b/connector/Directory.Build.props
+@@ -0,0 +1,13 @@
++<Project>
++  <!--
++    One place for the settings every project shares. Nullable is on and warnings are
++    errors: this code cannot be compiled where it was written (no .NET SDK there), so the
++    compiler is the first reviewer and it should be strict.
++  -->
++  <PropertyGroup>
++    <LangVersion>12.0</LangVersion>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
++  </PropertyGroup>
++</Project>
+diff --git a/connector/README.md b/connector/README.md
+new file mode 100644
+index 0000000..735d439
+--- /dev/null
++++ b/connector/README.md
+@@ -0,0 +1,66 @@
++# TechMap Connector (scaffold)
++
++The Windows-side agent described in `../Documentation/16-DISCOVERY_CONNECTOR_SPEC.md`.
++
++**Status: not compiled.** There is no .NET SDK in the environment this was written in, so
++nothing here has been built or run. Treat it as a shape to compile on a machine with the SDK,
++not as working software. What *is* true is the structure: discovery, matching, spooling and
++the API client are plain C# with no Windows dependency, so the first `dotnet build` is a fair
++test of them rather than a debugging session.
++
++## Layout
++
++```
++connector/
++  Directory.Build.props              shared settings: nullable on, warnings are errors
++  src/
++    TechMap.Connector.Core/          no packages, no Windows: the logic
++      Model/                         DiscoveredDevice, ObservedInterface, ObservedNeighbour
++      Discovery/                     ISnmpWalker (read-only by interface), SubnetScope,
++                                     DeviceIdentifier, DiscoveryRun
++      Matching/                      CandidateMatcher and the field-level diff
++      Api/                           the connector endpoints, the retry policy, the client
++      Spool/                         ISpoolStore and a file-backed spool
++      Config/                        ConnectorSettings and its validation
++    TechMap.Connector.Service/       the Windows Service: token store (DPAPI), worker, status
++    TechMap.Connector.Tray/          the tray icon: reads the status file, nothing else
++  tests/
++    TechMap.Connector.Core.Tests/    xunit, no network and no Windows required
++```
++
++## Build and test
++
++```
++dotnet build src/TechMap.Connector.Core
++dotnet test tests/TechMap.Connector.Core.Tests
++dotnet build src/TechMap.Connector.Service
++dotnet build src/TechMap.Connector.Tray
++```
++
++The last two need Windows: the service uses DPAPI and the Windows Service host, the tray uses
++WinForms. The first two do not.
++
++## What is deliberately missing
++
++- **The SNMP adapter.** `ISnmpWalker` is the read-only contract; the class that speaks SNMP
++  (SharpSnmpLib or equivalent) is a separate project with its own review, because that is
++  where "we never write to a device" has to be true in code. Until it exists,
++  `PendingSnmpWalkerFactory` throws instead of pretending to scan.
++- **The installer.** Enrollment codes, service registration and the update path are described
++  in the specification, not implemented here.
++- **The server side.** `/api/v1/connector/*`, the token table, consents, runs, observations and
++  candidates are proposed in §12 of the specification and are not in this repository yet.
++- **A solution file.** Add one when the projects are real; a hand-written one with invented
++  GUIDs would be a trap.
++
++## The rules this scaffold is built around
++
++1. **Read-only.** `ISnmpWalker` has no Set method, so a write to a device is not something a
++   caller can do by accident.
++2. **Consent first.** A run refuses every address outside the consented ranges, and reports
++   the refusal with the run.
++3. **Nothing is silently lost.** The spool drops the oldest when it must, and hands back a gap
++   record that travels with the next run.
++4. **Nothing is auto-accepted.** Matching produces a candidate and a diff; a person decides.
++5. **Stop when told.** A revoked token, an expired consent or a too-old agent ends the retry
++   loop instead of hammering the API.
+diff --git a/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs b/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
+new file mode 100644
+index 0000000..55b2090
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
+@@ -0,0 +1,100 @@
++namespace TechMap.Connector.Core.Api;
++
++/// <summary>What the server tells an agent at the start of a session.</summary>
++public sealed record HandshakeResponse
++{
++    public required int ApiVersion { get; init; }
++
++    public required DateTimeOffset ServerTime { get; init; }
++
++    public required SiteInfo Site { get; init; }
++
++    public required DateTimeOffset TokenExpiresAt { get; init; }
++
++    public ConsentInfo? Consent { get; init; }
++
++    public LimitsInfo? Limits { get; init; }
++}
++
++public sealed record SiteInfo(string Id, string Name, string? TenantName);
++
++public sealed record ConsentInfo(
++    string Id,
++    string GrantedBy,
++    DateTimeOffset GrantedAt,
++    DateTimeOffset ExpiresAt,
++    IReadOnlyList<string> Subnets,
++    string? ScanWindowFromLocal,
++    string? ScanWindowToLocal,
++    string? TimeZone);
++
++public sealed record LimitsInfo(int MaxSubnetPrefix, int MaxDevicesPerRun, int MaxObservationsPerRequest);
++
++public sealed record RunReport
++{
++    public required string RunId { get; init; }
++
++    public required DateTimeOffset StartedAt { get; init; }
++
++    public required DateTimeOffset FinishedAt { get; init; }
++
++    public required string AgentVersion { get; init; }
++
++    public string? ConsentId { get; init; }
++
++    public IReadOnlyList<string> Subnets { get; init; } = Array.Empty<string>();
++
++    public required RunStats Stats { get; init; }
++
++    public IReadOnlyList<RunGap> Gaps { get; init; } = Array.Empty<RunGap>();
++
++    /// <summary>
++    /// The machine's own clock reading, so a wrong local clock shows up as a fact instead of
++    /// silently shifting every observed time.
++    /// </summary>
++    public DateTimeOffset? AgentClockAtStart { get; init; }
++}
++
++public sealed record RunStats(int HostsProbed, int HostsResponding, int DevicesIdentified, int Errors);
++
++public sealed record RunGap(string Kind, int Count, DateTimeOffset? OldestDroppedAt);
++
++public sealed record ObservationBatch
++{
++    public required string BatchId { get; init; }
++
++    public required IReadOnlyList<Observation> Observations { get; init; }
++}
++
++public sealed record Observation
++{
++    public required string ObservationKey { get; init; }
++
++    public required string Kind { get; init; }
++
++    public required string DeviceKey { get; init; }
++
++    public required DateTimeOffset ObservedAt { get; init; }
++
++    public IReadOnlyDictionary<string, string?> Fields { get; init; } = new Dictionary<string, string?>();
++
++    public ObservationSource? Source { get; init; }
++}
++
++public sealed record ObservationSource(string Address, string SnmpVersion, string? SysObjectId);
++
++public sealed record ObservationBatchResult(
++    int Accepted,
++    int Rejected,
++    IReadOnlyList<string> RejectedKeys,
++    IReadOnlyList<string> CandidateIds);
++
++public sealed record HeartbeatRequest(
++    string State,
++    int SpoolDepth,
++    DateTimeOffset? OldestSpooledAt,
++    DateTimeOffset? LastRunAt,
++    string? LastErrorCode,
++    string AgentVersion);
++
++public sealed record HeartbeatResponse(bool ScanRequested, bool RotateNow);
+diff --git a/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs b/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
+new file mode 100644
+index 0000000..0b03f8e
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
+@@ -0,0 +1,191 @@
++using System.Net;
++using System.Net.Http.Json;
++using System.Text.Json;
++using TechMap.Connector.Core.Config;
++
++namespace TechMap.Connector.Core.Api;
++
++public sealed record HandshakeRequest(string AgentVersion, int SpoolDepth, DateTimeOffset? LastRunAt);
++
++/// <summary>The connector endpoints, as the agent needs them.</summary>
++public interface IConnectorApi
++{
++    Task<HandshakeResponse> HandshakeAsync(HandshakeRequest request, CancellationToken cancellationToken);
++
++    Task ReportRunAsync(RunReport report, CancellationToken cancellationToken);
++
++    Task<ObservationBatchResult> SendObservationsAsync(string runId, ObservationBatch batch, CancellationToken cancellationToken);
++
++    Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken);
++}
++
++/// <summary>A failure the caller must tell a person about, rather than retry.</summary>
++public sealed class ConnectorApiException : Exception
++{
++    public ConnectorApiException(HttpStatusCode statusCode, string? code, string message)
++        : base(message)
++    {
++        StatusCode = statusCode;
++        Code = code;
++    }
++
++    public HttpStatusCode StatusCode { get; }
++
++    /// <summary>The server's own code, e.g. TOKEN_REVOKED or CONSENT_EXPIRED.</summary>
++    public string? Code { get; }
++}
++
++/// <summary>
++/// Talking to the API, outbound only.
++///
++/// The retry loop lives here rather than in the worker, so every call behaves the same way:
++/// retry what is worth retrying, stop on what is not, and never retry something the server
++/// has refused with a reason a person needs to read.
++/// </summary>
++public sealed class ConnectorApiClient : IConnectorApi
++{
++    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
++
++    private readonly HttpClient _http;
++    private readonly Func<CancellationToken, Task<string?>> _tokenProvider;
++    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
++    private readonly int _maxAttempts;
++
++    public ConnectorApiClient(
++        HttpClient http,
++        ConnectorSettings settings,
++        Func<CancellationToken, Task<string?>> tokenProvider,
++        Func<TimeSpan, CancellationToken, Task>? delay = null,
++        int maxAttempts = 6)
++    {
++        _http = http;
++        _tokenProvider = tokenProvider;
++        _delay = delay ?? ((span, token) => Task.Delay(span, token));
++        _maxAttempts = maxAttempts;
++
++        if (_http.BaseAddress is null && Uri.TryCreate(settings.ApiBaseUrl, UriKind.Absolute, out var baseAddress))
++        {
++            _http.BaseAddress = baseAddress;
++        }
++    }
++
++    public Task<HandshakeResponse> HandshakeAsync(HandshakeRequest request, CancellationToken cancellationToken) =>
++        PostAsync<HandshakeRequest, HandshakeResponse>("api/v1/connector/handshake", request, null, cancellationToken);
++
++    public async Task ReportRunAsync(RunReport report, CancellationToken cancellationToken)
++    {
++        await PostAsync<RunReport, RunAccepted>("api/v1/connector/runs", report, report.RunId, cancellationToken);
++    }
++
++    public Task<ObservationBatchResult> SendObservationsAsync(
++        string runId,
++        ObservationBatch batch,
++        CancellationToken cancellationToken) =>
++        PostAsync<ObservationBatch, ObservationBatchResult>(
++            $"api/v1/connector/runs/{runId}/observations",
++            batch,
++            batch.BatchId,
++            cancellationToken);
++
++    public Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken) =>
++        PostAsync<HeartbeatRequest, HeartbeatResponse>("api/v1/connector/heartbeat", request, null, cancellationToken);
++
++    private async Task<TResponse> PostAsync<TRequest, TResponse>(
++        string path,
++        TRequest body,
++        string? idempotencyKey,
++        CancellationToken cancellationToken)
++    {
++        var token = await _tokenProvider(cancellationToken);
++        if (string.IsNullOrWhiteSpace(token))
++        {
++            throw new ConnectorApiException(HttpStatusCode.Unauthorized, "TOKEN_MISSING", "This agent has no site token.");
++        }
++
++        for (var attempt = 1; ; attempt++)
++        {
++            using var message = new HttpRequestMessage(HttpMethod.Post, path)
++            {
++                Content = JsonContent.Create(body, options: Json),
++            };
++            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
++            message.Headers.Add("X-Connector-Api-Version", "1");
++            if (idempotencyKey is not null)
++            {
++                message.Headers.Add("Idempotency-Key", idempotencyKey);
++            }
++
++            HttpResponseMessage response;
++            try
++            {
++                response = await _http.SendAsync(message, cancellationToken);
++            }
++            catch (HttpRequestException exception)
++            {
++                if (attempt >= _maxAttempts)
++                {
++                    throw new ConnectorApiException(HttpStatusCode.ServiceUnavailable, "UNREACHABLE", exception.Message);
++                }
++
++                await _delay(RetryPolicy.DelayFor(attempt), cancellationToken);
++                continue;
++            }
++
++            using (response)
++            {
++                if (response.IsSuccessStatusCode)
++                {
++                    var accepted = await response.Content.ReadFromJsonAsync<TResponse>(Json, cancellationToken);
++                    if (accepted is null)
++                    {
++                        throw new ConnectorApiException(response.StatusCode, "EMPTY_RESPONSE", "The API answered with nothing.");
++                    }
++
++                    return accepted;
++                }
++
++                var (code, message) = await ReadErrorAsync(response, cancellationToken);
++                var status = (int)response.StatusCode;
++
++                // A terminal status, an unretryable one, or the last attempt all end here; the
++                // caller decides whether to keep the item or tell the person.
++                if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= _maxAttempts)
++                {
++                    throw new ConnectorApiException(response.StatusCode, code, message);
++                }
++
++                // A 429 that names its own delay is obeyed; anything else backs off.
++                var wait = response.Headers.RetryAfter?.Delta ?? RetryPolicy.DelayFor(attempt);
++                await _delay(wait, cancellationToken);
++            }
++        }
++    }
++
++    private static async Task<(string? Code, string Message)> ReadErrorAsync(
++        HttpResponseMessage response,
++        CancellationToken cancellationToken)
++    {
++        try
++        {
++            var body = await response.Content.ReadAsStringAsync(cancellationToken);
++            using var document = JsonDocument.Parse(body);
++            if (document.RootElement.TryGetProperty("error", out var error))
++            {
++                var code = error.TryGetProperty("code", out var codeElement) ? codeElement.GetString() : null;
++                var message = error.TryGetProperty("message", out var messageElement)
++                    ? messageElement.GetString()
++                    : null;
++                return (code, message ?? response.ReasonPhrase ?? "The API refused the request.");
++            }
++        }
++        catch (JsonException)
++        {
++            // A proxy's HTML error page is not a JSON envelope; the status still says what to do.
++        }
++
++        return (null, response.ReasonPhrase ?? "The API refused the request.");
++    }
++
++    /// <summary>The run endpoint answers with the accepted run; only its id matters here.</summary>
++    public sealed record RunAccepted(string RunId);
++}
+diff --git a/connector/src/TechMap.Connector.Core/Api/RetryPolicy.cs b/connector/src/TechMap.Connector.Core/Api/RetryPolicy.cs
+new file mode 100644
+index 0000000..63156e7
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Api/RetryPolicy.cs
+@@ -0,0 +1,41 @@
++namespace TechMap.Connector.Core.Api;
++
++/// <summary>
++/// How long to wait before trying again.
++///
++/// A site can be offline for days, so the delay has to grow and stay bounded: a fixed short
++/// retry hammers a customer's proxy, and an unbounded one means an agent that comes back
++/// once an hour after a week offline. Jitter keeps a fleet of agents on the same site from
++/// retrying in lockstep.
++/// </summary>
++public static class RetryPolicy
++{
++    public static readonly TimeSpan First = TimeSpan.FromSeconds(1);
++    public static readonly TimeSpan Cap = TimeSpan.FromMinutes(5);
++
++    /// <summary>
++    /// The delay before attempt <paramref name="attempt"/> (1 = first retry): doubling,
++    /// capped, with up to 20% jitter so identical agents do not synchronise.
++    /// </summary>
++    public static TimeSpan DelayFor(int attempt, Func<double>? jitterSource = null)
++    {
++        if (attempt < 1)
++        {
++            throw new ArgumentOutOfRangeException(nameof(attempt), "attempts start at 1");
++        }
++
++        var seconds = First.TotalSeconds * Math.Pow(2, Math.Min(attempt - 1, 20));
++        var capped = Math.Min(seconds, Cap.TotalSeconds);
++        var jitter = (jitterSource ?? Random.Shared.NextDouble)() * 0.2 * capped;
++        return TimeSpan.FromSeconds(Math.Min(capped + jitter, Cap.TotalSeconds));
++    }
++
++    /// <summary>Whether this status is worth another attempt at all.</summary>
++    public static bool IsRetryable(int statusCode) => statusCode is 429 or (>= 500 and <= 599);
++
++    /// <summary>
++    /// The statuses that mean "stop, and tell the person": the token is gone, the consent
++    /// lapsed, or the agent is too old to be understood.
++    /// </summary>
++    public static bool IsTerminal(int statusCode) => statusCode is 401 or 409 or 426;
++}
+diff --git a/connector/src/TechMap.Connector.Core/Config/ConnectorSettings.cs b/connector/src/TechMap.Connector.Core/Config/ConnectorSettings.cs
+new file mode 100644
+index 0000000..c5bf833
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Config/ConnectorSettings.cs
+@@ -0,0 +1,69 @@
++namespace TechMap.Connector.Core.Config;
++
++/// <summary>
++/// What the agent needs to start. Validated on load, because a bad base URL or a zero
++/// interval turns into "the connector does not work" at a customer site, where the person
++/// looking at it cannot see why.
++/// </summary>
++public sealed record ConnectorSettings
++{
++    public required string ApiBaseUrl { get; init; }
++
++    public required string SiteId { get; init; }
++
++    public int HeartbeatMinutes { get; init; } = 15;
++
++    public int ScanIntervalMinutes { get; init; } = 60;
++
++    public int MaxConcurrentDevices { get; init; } = 20;
++
++    public int MaxPacketsPerSecond { get; init; } = 50;
++
++    public string DataDirectory { get; init; } = @"%ProgramData%\TechMap\Connector";
++
++    /// <summary>Cheap checks that stop a misconfigured install from starting.</summary>
++    public IReadOnlyList<string> Validate()
++    {
++        var problems = new List<string>();
++
++        if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var uri) ||
++            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
++        {
++            problems.Add("ApiBaseUrl must be an absolute http or https URL.");
++        }
++        else if (uri.Scheme != Uri.UriSchemeHttps)
++        {
++            // Plain HTTP would put a site token and a network map on the wire in the clear.
++            problems.Add("ApiBaseUrl must use https; the site token is not sent over plain HTTP.");
++        }
++
++        if (string.IsNullOrWhiteSpace(SiteId))
++        {
++            problems.Add("SiteId is required.");
++        }
++
++        if (HeartbeatMinutes < 1)
++        {
++            problems.Add("HeartbeatMinutes must be at least 1.");
++        }
++
++        if (ScanIntervalMinutes < 5)
++        {
++            problems.Add("ScanIntervalMinutes must be at least 5; a faster loop is a load test, not discovery.");
++        }
++
++        if (MaxConcurrentDevices is < 1 or > 100)
++        {
++            problems.Add("MaxConcurrentDevices must be between 1 and 100.");
++        }
++
++        if (MaxPacketsPerSecond is < 1 or > 500)
++        {
++            problems.Add("MaxPacketsPerSecond must be between 1 and 500.");
++        }
++
++        return problems;
++    }
++
++    public string ResolvedDataDirectory => Environment.ExpandEnvironmentVariables(DataDirectory);
++}
+diff --git a/connector/src/TechMap.Connector.Core/Discovery/DeviceIdentifier.cs b/connector/src/TechMap.Connector.Core/Discovery/DeviceIdentifier.cs
+new file mode 100644
+index 0000000..30da524
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Discovery/DeviceIdentifier.cs
+@@ -0,0 +1,172 @@
++using System.Globalization;
++using TechMap.Connector.Core.Model;
++
++namespace TechMap.Connector.Core.Discovery;
++
++/// <summary>
++/// Turns what a device answered into an identity, in a fixed order of trust.
++///
++/// The order is the whole point: a serial number survives a re-address and a rename, a MAC
++/// survives a re-address, a fingerprint only says what model it is, and an address says
++/// nothing at all. Every finding carries the confidence it earned, so the server can never
++/// mistake a fingerprint for a serial.
++/// </summary>
++public static class DeviceIdentifier
++{
++    /// <summary>OIDs read for identity, kept in one place so the adapter and the tests agree.</summary>
++    public static readonly IReadOnlyList<string> IdentityOids = new[]
++    {
++        "1.3.6.1.2.1.1.1.0",   // sysDescr
++        "1.3.6.1.2.1.1.2.0",   // sysObjectID
++        "1.3.6.1.2.1.1.5.0",   // sysName
++        "1.3.6.1.2.1.1.3.0",   // sysUpTime
++    };
++
++    public static DiscoveredDevice Identify(
++        string address,
++        IReadOnlyDictionary<string, string> scalars,
++        IReadOnlyList<ObservedInterface> interfaces,
++        IReadOnlyList<ObservedNeighbour> neighbours,
++        string? chassisSerial)
++    {
++        scalars.TryGetValue("1.3.6.1.2.1.1.5.0", out var sysName);
++        scalars.TryGetValue("1.3.6.1.2.1.1.1.0", out var sysDescr);
++        scalars.TryGetValue("1.3.6.1.2.1.1.2.0", out var sysObjectId);
++
++        var serial = Normalise(chassisSerial);
++        var mac = interfaces
++            .Select(iface => NormaliseMac(iface.Mac))
++            .Where(candidate => candidate is not null)
++            .Select(candidate => candidate!)
++            .OrderBy(candidate => candidate, StringComparer.Ordinal)
++            .FirstOrDefault();
++
++        var (deviceKey, confidence) = serial is not null
++            ? ($"serial:{serial}", IdentityConfidence.Serial)
++            : mac is not null
++                ? ($"mac:{mac}", IdentityConfidence.Mac)
++                : sysObjectId is not null || sysDescr is not null
++                    ? ($"addr:{address}", IdentityConfidence.Fingerprint)
++                    : ($"addr:{address}", IdentityConfidence.AddressOnly);
++
++        return new DiscoveredDevice
++        {
++            DeviceKey = deviceKey,
++            Confidence = confidence,
++            Address = address,
++            SysName = string.IsNullOrWhiteSpace(sysName) ? null : sysName.Trim(),
++            SysDescr = string.IsNullOrWhiteSpace(sysDescr) ? null : sysDescr.Trim(),
++            SysObjectId = string.IsNullOrWhiteSpace(sysObjectId) ? null : sysObjectId.Trim(),
++            ChassisSerial = serial,
++            Vendor = VendorFrom(sysObjectId),
++            Model = ModelFrom(sysDescr),
++            Interfaces = interfaces,
++            Neighbours = neighbours,
++        };
++    }
++
++    /// <summary>
++    /// The vendor table is short on purpose. An unknown enterprise number is reported as
++    /// null rather than guessed, because a wrong vendor in a candidate wastes a person's
++    /// attention.
++    /// </summary>
++    public static string? VendorFrom(string? sysObjectId)
++    {
++        if (string.IsNullOrWhiteSpace(sysObjectId))
++        {
++            return null;
++        }
++
++        return sysObjectId.Trim() switch
++        {
++            var oid when oid.StartsWith("1.3.6.1.4.1.9.", StringComparison.Ordinal) => "Cisco",
++            var oid when oid.StartsWith("1.3.6.1.4.1.311.", StringComparison.Ordinal) => "Microsoft",
++            var oid when oid.StartsWith("1.3.6.1.4.1.41112.", StringComparison.Ordinal) => "Ubiquiti",
++            var oid when oid.StartsWith("1.3.6.1.4.1.6889.", StringComparison.Ordinal) => "Aruba",
++            var oid when oid.StartsWith("1.3.6.1.4.1.4526.", StringComparison.Ordinal) => "Netgear",
++            var oid when oid.StartsWith("1.3.6.1.4.1.8072.", StringComparison.Ordinal) => "Linux host",
++            var oid when oid.StartsWith("1.3.6.1.4.1.11.", StringComparison.Ordinal) => "HPE",
++            var oid when oid.StartsWith("1.3.6.1.4.1.12356.", StringComparison.Ordinal) => "Fortinet",
++            var oid when oid.StartsWith("1.3.6.1.4.1.14988.", StringComparison.Ordinal) => "MikroTik",
++            var oid when oid.StartsWith("1.3.6.1.4.1.890.", StringComparison.Ordinal) => "Zyxel",
++            var oid when oid.StartsWith("1.3.6.1.4.1.6574.", StringComparison.Ordinal) => "Synology",
++            _ => null,
++        };
++    }
++
++    /// <summary>
++    /// A model guess from the first line of sysDescr. It is a guess and is labelled one by
++    /// the candidate's confidence; nothing treats it as a fact.
++    /// </summary>
++    public static string? ModelFrom(string? sysDescr)
++    {
++        if (string.IsNullOrWhiteSpace(sysDescr))
++        {
++            return null;
++        }
++
++        var firstLine = sysDescr.Split('\n', '\r')[0].Trim();
++        return firstLine.Length == 0 ? null : (firstLine.Length > 120 ? firstLine[..120] : firstLine);
++    }
++
++    /// <summary>Trims a serial and drops the placeholders devices use for "I do not have one".</summary>
++    public static string? Normalise(string? value)
++    {
++        if (string.IsNullOrWhiteSpace(value))
++        {
++            return null;
++        }
++
++        var trimmed = value.Trim();
++        var upper = trimmed.ToUpper(CultureInfo.InvariantCulture);
++        if (upper is "N/A" or "NA" or "NONE" or "UNKNOWN" or "0" or "NULL" or "NOT AVAILABLE")
++        {
++            return null;
++        }
++
++        return trimmed;
++    }
++
++    /// <summary>
++    /// Lower-case colon-separated, and null for the addresses that are not a device identity:
++    /// the all-zero MAC, broadcast, and the locally-administered virtual ones that change on
++    /// every boot.
++    /// </summary>
++    public static string? NormaliseMac(string? value)
++    {
++        if (string.IsNullOrWhiteSpace(value))
++        {
++            return null;
++        }
++
++        var hex = new string(value.Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
++        if (hex.Length != 12)
++        {
++            return null;
++        }
++
++        if (hex is "000000000000" or "ffffffffffff")
++        {
++            return null;
++        }
++
++        var bytes = new string[6];
++        for (var index = 0; index < 6; index++)
++        {
++            bytes[index] = hex.Substring(index * 2, 2);
++        }
++
++        var normalised = string.Join(':', bytes);
++
++        // The second-least-significant bit of the first octet marks a locally administered
++        // address: virtual adapters, hypervisor bridges, VPN interfaces. They are not an
++        // identity for a device.
++        var first = Convert.ToByte(bytes[0], 16);
++        if ((first & 0x02) != 0)
++        {
++            return null;
++        }
++
++        return normalised;
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Discovery/DiscoveryRun.cs b/connector/src/TechMap.Connector.Core/Discovery/DiscoveryRun.cs
+new file mode 100644
+index 0000000..0599e8e
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Discovery/DiscoveryRun.cs
+@@ -0,0 +1,370 @@
++using TechMap.Connector.Core.Model;
++
++namespace TechMap.Connector.Core.Discovery;
++
++/// <summary>What one run did, in terms a technician can check.</summary>
++public sealed record DiscoveryRunResult
++{
++    public required string RunId { get; init; }
++
++    public required DateTimeOffset StartedAt { get; init; }
++
++    public required DateTimeOffset FinishedAt { get; init; }
++
++    public required IReadOnlyList<DiscoveredDevice> Devices { get; init; }
++
++    public required int HostsProbed { get; init; }
++
++    public required int HostsResponding { get; init; }
++
++    public required int Errors { get; init; }
++
++    /// <summary>Addresses that were skipped, and why, so a refusal is never silent.</summary>
++    public IReadOnlyList<DiscoveryRefusal> Refusals { get; init; } = Array.Empty<DiscoveryRefusal>();
++}
++
++public sealed record DiscoveryRefusal(string Address, string Reason);
++
++/// <summary>
++/// One scan of the ranges a consent allows.
++///
++/// Everything here is decided before a packet is sent: the range check per target, the
++/// device cap, the credentials the adapter was built with. The run reports what it could not
++/// do as loudly as what it did - a scan that silently covered half a subnet reads as a
++/// complete picture, which is the most expensive kind of wrong.
++/// </summary>
++public sealed class DiscoveryRun
++{
++    /// <summary>Beyond this a run is not a scan, it is a sweep of somebody's whole network.</summary>
++    public const int MaxDevicesPerRun = 2000;
++
++    private readonly SubnetScope _scope;
++    private readonly ISnmpWalker _walker;
++    private readonly IClock _clock;
++
++    public DiscoveryRun(SubnetScope scope, ISnmpWalker walker, IClock clock)
++    {
++        _scope = scope;
++        _walker = walker;
++        _clock = clock;
++    }
++
++    public async Task<DiscoveryRunResult> ExecuteAsync(
++        IReadOnlyList<string> targets,
++        string runId,
++        CancellationToken cancellationToken)
++    {
++        var startedAt = _clock.UtcNow;
++        var devices = new List<DiscoveredDevice>();
++        var refusals = new List<DiscoveryRefusal>();
++        var errors = 0;
++        var responding = 0;
++        var probed = 0;
++
++        foreach (var target in targets)
++        {
++            cancellationToken.ThrowIfCancellationRequested();
++
++            if (!_scope.Allows(target))
++            {
++                // The consent is the permission. An address outside it is refused, and the
++                // refusal travels with the run so nobody wonders why a subnet is missing.
++                refusals.Add(new DiscoveryRefusal(target, "outside the consented ranges"));
++                continue;
++            }
++
++            if (probed >= MaxDevicesPerRun)
++            {
++                refusals.Add(new DiscoveryRefusal(target, $"run limit of {MaxDevicesPerRun} devices reached"));
++                continue;
++            }
++
++            probed++;
++            try
++            {
++                var device = await ProbeAsync(target, cancellationToken);
++                if (device is null)
++                {
++                    continue;
++                }
++
++                responding++;
++                devices.Add(device);
++            }
++            catch (OperationCanceledException)
++            {
++                throw;
++            }
++            catch (SnmpAuthenticationException)
++            {
++                // A credential problem is a finding, not a crash: every device will fail the
++                // same way, and the tray says so in one sentence.
++                errors++;
++                refusals.Add(new DiscoveryRefusal(target, "the device refused the SNMP credentials"));
++            }
++            catch (Exception exception)
++            {
++                errors++;
++                refusals.Add(new DiscoveryRefusal(target, $"unreadable: {exception.GetType().Name}"));
++            }
++        }
++
++        return new DiscoveryRunResult
++        {
++            RunId = runId,
++            StartedAt = startedAt,
++            FinishedAt = _clock.UtcNow,
++            Devices = devices,
++            HostsProbed = probed,
++            HostsResponding = responding,
++            Errors = errors,
++            Refusals = refusals,
++        };
++    }
++
++    /// <summary>
++    /// Reads one device. Null means it did not answer SNMP at all, which is not an error:
++    /// plenty of addresses in a range belong to printers, cameras or nobody.
++    /// </summary>
++    private async Task<DiscoveredDevice?> ProbeAsync(string address, CancellationToken cancellationToken)
++    {
++        IReadOnlyList<SnmpObject> identity;
++        try
++        {
++            identity = await _walker.GetAsync(address, DeviceIdentifier.IdentityOids, cancellationToken);
++        }
++        catch (SnmpTimeoutException)
++        {
++            return null;
++        }
++
++        if (identity.Count == 0)
++        {
++            return null;
++        }
++
++        var scalars = identity.ToDictionary(item => item.Oid, item => item.Value, StringComparer.Ordinal);
++
++        var interfaceNames = await SafeWalkAsync(address, "1.3.6.1.2.1.31.1.1.1.1", cancellationToken);
++        var interfaceMacs = await SafeWalkAsync(address, "1.3.6.1.2.1.2.2.1.6", cancellationToken);
++        var interfaceStatus = await SafeWalkAsync(address, "1.3.6.1.2.1.2.2.1.8", cancellationToken);
++        var addressTable = await SafeWalkAsync(address, "1.3.6.1.2.1.4.20.1.1", cancellationToken);
++        var addressIndexes = await SafeWalkAsync(address, "1.3.6.1.2.1.4.20.1.2", cancellationToken);
++        var neighbourChassis = await SafeWalkAsync(address, "1.0.8802.1.1.2.1.4.1.1.5", cancellationToken);
++        var neighbourPorts = await SafeWalkAsync(address, "1.0.8802.1.1.2.1.4.1.1.7", cancellationToken);
++        var serials = await SafeWalkAsync(address, "1.3.6.1.2.1.47.1.1.1.1.11", cancellationToken);
++
++        var interfaces = BuildInterfaces(interfaceNames, interfaceMacs, interfaceStatus, addressTable, addressIndexes);
++        var neighbours = BuildNeighbours(neighbourChassis, neighbourPorts);
++        var chassisSerial = serials
++            .Select(entry => DeviceIdentifier.Normalise(entry.Value))
++            .FirstOrDefault(value => value is not null);
++
++        return DeviceIdentifier.Identify(address, scalars, interfaces, neighbours, chassisSerial);
++    }
++
++    /// <summary>
++    /// A walk a device may refuse. An old device with no ifXTable is normal, and it must not
++    /// turn into a failed device: the interface list is built from whatever exists.
++    /// </summary>
++    private async Task<IReadOnlyList<SnmpObject>> SafeWalkAsync(
++        string address,
++        string rootOid,
++        CancellationToken cancellationToken)
++    {
++        try
++        {
++            return await _walker.WalkAsync(address, rootOid, cancellationToken);
++        }
++        catch (Exception exception) when (exception is not OperationCanceledException)
++        {
++            return Array.Empty<SnmpObject>();
++        }
++    }
++
++    private static IReadOnlyList<ObservedInterface> BuildInterfaces(
++        IReadOnlyList<SnmpObject> names,
++        IReadOnlyList<SnmpObject> macs,
++        IReadOnlyList<SnmpObject> statuses,
++        IReadOnlyList<SnmpObject> addresses,
++        IReadOnlyList<SnmpObject> addressIndexes)
++    {
++        var byIndex = new Dictionary<int, ObservedInterface>();
++
++        ObservedInterface Entry(int index)
++        {
++            if (byIndex.TryGetValue(index, out var existing))
++            {
++                return existing;
++            }
++
++            var created = new ObservedInterface { Index = index, Name = $"if{index}" };
++            byIndex[index] = created;
++            return created;
++        }
++
++        foreach (var mac in macs)
++        {
++            var index = LastOidNumber(mac.Oid);
++            if (index is not null)
++            {
++                Entry(index.Value);
++            }
++        }
++
++        foreach (var status in statuses)
++        {
++            var index = LastOidNumber(status.Oid);
++            if (index is not null)
++            {
++                Entry(index.Value);
++            }
++        }
++
++        foreach (var name in names)
++        {
++            var index = LastOidNumber(name.Oid);
++            if (index is null)
++            {
++                continue;
++            }
++
++            var entry = Entry(index.Value);
++            byIndex[index.Value] = entry with { Name = name.Value };
++        }
++
++        // ipAdEntIfIndex is indexed by the address it belongs to, and ipAdEntAddr is indexed
++        // the same way, so the suffix of the OID is the join key.
++        var indexByAddress = new Dictionary<string, int>(StringComparer.Ordinal);
++        foreach (var mapping in addressIndexes)
++        {
++            var suffix = SuffixOf(mapping.Oid, "4.20.1.2.");
++            if (suffix is not null && int.TryParse(mapping.Value, out var index))
++            {
++                indexByAddress[suffix] = index;
++            }
++        }
++
++        var addressesByIndex = new Dictionary<int, List<string>>();
++        foreach (var entry in addresses)
++        {
++            var suffix = SuffixOf(entry.Oid, "4.20.1.1.");
++            if (suffix is null || !indexByAddress.TryGetValue(suffix, out var index))
++            {
++                continue;
++            }
++
++            if (!addressesByIndex.TryGetValue(index, out var list))
++            {
++                list = new List<string>();
++                addressesByIndex[index] = list;
++            }
++
++            list.Add(entry.Value);
++        }
++
++        foreach (var (index, list) in addressesByIndex)
++        {
++            var entry = Entry(index);
++            byIndex[index] = entry with { Addresses = list };
++        }
++
++        foreach (var mac in macs)
++        {
++            var index = LastOidNumber(mac.Oid);
++            if (index is null || !byIndex.TryGetValue(index.Value, out var entry))
++            {
++                continue;
++            }
++
++            byIndex[index.Value] = entry with { Mac = DeviceIdentifier.NormaliseMac(mac.Value) };
++        }
++
++        foreach (var status in statuses)
++        {
++            var index = LastOidNumber(status.Oid);
++            if (index is null || !byIndex.TryGetValue(index.Value, out var entry))
++            {
++                continue;
++            }
++
++            byIndex[index.Value] = entry with { OperationalStatus = status.Value };
++        }
++
++        return byIndex.Values.OrderBy(entry => entry.Index).ToList();
++    }
++
++    private static IReadOnlyList<ObservedNeighbour> BuildNeighbours(
++        IReadOnlyList<SnmpObject> chassis,
++        IReadOnlyList<SnmpObject> ports)
++    {
++        var portById = new Dictionary<string, string>(StringComparer.Ordinal);
++        foreach (var port in ports)
++        {
++            var key = SuffixOf(port.Oid, "4.1.1.7.");
++            if (key is not null)
++            {
++                portById[key] = port.Value;
++            }
++        }
++
++        var neighbours = new List<ObservedNeighbour>();
++        foreach (var entry in chassis)
++        {
++            var key = SuffixOf(entry.Oid, "4.1.1.5.");
++            if (key is null)
++            {
++                continue;
++            }
++
++            neighbours.Add(new ObservedNeighbour
++            {
++                LocalPort = key,
++                RemoteChassisId = entry.Value,
++                RemotePortId = portById.TryGetValue(key, out var port) ? port : null,
++                Protocol = "lldp",
++            });
++        }
++
++        return neighbours;
++    }
++
++    private static string? SuffixOf(string oid, string marker)
++    {
++        var position = oid.IndexOf(marker, StringComparison.Ordinal);
++        return position < 0 ? null : oid[(position + marker.Length)..];
++    }
++
++    private static int? LastOidNumber(string oid)
++    {
++        var last = oid.Split('.').LastOrDefault();
++        return int.TryParse(last, out var value) ? value : null;
++    }
++}
++
++/// <summary>The clock, injected so a run's timings are testable.</summary>
++public interface IClock
++{
++    DateTimeOffset UtcNow { get; }
++}
++
++public sealed class SystemClock : IClock
++{
++    public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;
++}
++
++/// <summary>The device did not answer in time. A finding, not an error.</summary>
++public sealed class SnmpTimeoutException : Exception
++{
++    public SnmpTimeoutException(string message) : base(message)
++    {
++    }
++}
++
++/// <summary>The device refused the credentials. Every device on the site will, until someone fixes them.</summary>
++public sealed class SnmpAuthenticationException : Exception
++{
++    public SnmpAuthenticationException(string message) : base(message)
++    {
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Discovery/ISnmpWalker.cs b/connector/src/TechMap.Connector.Core/Discovery/ISnmpWalker.cs
+new file mode 100644
+index 0000000..57b4f58
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Discovery/ISnmpWalker.cs
+@@ -0,0 +1,52 @@
++namespace TechMap.Connector.Core.Discovery;
++
++/// <summary>One SNMP object read from a device.</summary>
++public sealed record SnmpObject(string Oid, string Value);
++
++/// <summary>
++/// Reading a device, and nothing else.
++///
++/// There is no Set method here on purpose. "The connector never changes a device" is a
++/// property of this interface, not a promise in a document: an adapter that wanted to
++/// write would have to add a method to the type the whole discovery path is written
++/// against, which is a change somebody has to review.
++/// </summary>
++public interface ISnmpWalker
++{
++    /// <summary>Reads specific objects. Missing objects are omitted, not invented.</summary>
++    Task<IReadOnlyList<SnmpObject>> GetAsync(
++        string host,
++        IReadOnlyList<string> oids,
++        CancellationToken cancellationToken);
++
++    /// <summary>Reads every object under a subtree.</summary>
++    Task<IReadOnlyList<SnmpObject>> WalkAsync(
++        string host,
++        string rootOid,
++        CancellationToken cancellationToken);
++}
++
++/// <summary>Credentials for one device. They never leave the machine that holds them.</summary>
++public sealed record SnmpCredentials
++{
++    public required string Version { get; init; }
++
++    public string? Community { get; init; }
++
++    public string? UserName { get; init; }
++
++    public string? AuthPassword { get; init; }
++
++    public string? PrivacyPassword { get; init; }
++
++    /// <summary>
++    /// No secret in a log line. A community string in a log file is a community string in
++    /// every backup of that file.
++    /// </summary>
++    public override string ToString() => $"SNMP {Version}";
++}
++
++public interface ISnmpWalkerFactory
++{
++    ISnmpWalker Create(SnmpCredentials credentials);
++}
+diff --git a/connector/src/TechMap.Connector.Core/Discovery/SubnetScope.cs b/connector/src/TechMap.Connector.Core/Discovery/SubnetScope.cs
+new file mode 100644
+index 0000000..d0e028a
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Discovery/SubnetScope.cs
+@@ -0,0 +1,132 @@
++using System.Net;
++using System.Net.Sockets;
++
++namespace TechMap.Connector.Core.Discovery;
++
++/// <summary>
++/// The ranges an agent is allowed to touch, parsed from the consent.
++///
++/// This is the one place that decides whether an address may be probed, and it is
++/// consulted for every single target rather than once per run: a bug in a loop must not be
++/// able to turn into packets sent to a network nobody allowed.
++/// </summary>
++public sealed class SubnetScope
++{
++    private readonly List<(byte[] Network, int Prefix)> _ranges = new();
++
++    /// <summary>The largest range a consent may cover; a /22 is 1022 addresses.</summary>
++    public const int MaxPrefix = 22;
++
++    public static SubnetScope Parse(IEnumerable<string> cidrs)
++    {
++        var scope = new SubnetScope();
++        foreach (var cidr in cidrs)
++        {
++            var (address, prefix) = ParseCidr(cidr);
++            if (prefix < MaxPrefix)
++            {
++                throw new ArgumentOutOfRangeException(
++                    nameof(cidrs),
++                    $"{cidr} is larger than a /{MaxPrefix}; a consent may not cover a range that size.");
++            }
++
++            scope._ranges.Add((address, prefix));
++        }
++
++        if (scope._ranges.Count == 0)
++        {
++            throw new ArgumentException("A scope needs at least one range.", nameof(cidrs));
++        }
++
++        return scope;
++    }
++
++    public static (byte[] Address, int Prefix) ParseCidr(string cidr)
++    {
++        var parts = cidr.Split('/', 2);
++        if (parts.Length != 2 || !IPAddress.TryParse(parts[0], out var address) || !int.TryParse(parts[1], out var prefix))
++        {
++            throw new FormatException($"'{cidr}' is not a CIDR range.");
++        }
++
++        var bytes = address.GetAddressBytes();
++        var maxPrefix = bytes.Length * 8;
++        if (prefix < 0 || prefix > maxPrefix)
++        {
++            throw new FormatException($"'{cidr}' has a prefix outside 0..{maxPrefix}.");
++        }
++
++        return (bytes, prefix);
++    }
++
++    public bool Allows(IPAddress address)
++    {
++        var candidate = address.GetAddressBytes();
++        foreach (var (network, prefix) in _ranges)
++        {
++            if (candidate.Length != network.Length)
++            {
++                continue;
++            }
++
++            if (InRange(candidate, network, prefix))
++            {
++                return true;
++            }
++        }
++
++        return false;
++    }
++
++    public bool Allows(string address) => IPAddress.TryParse(address, out var parsed) && Allows(parsed);
++
++    /// <summary>
++    /// Every usable host address in the range, network and broadcast excluded. Bounded by
++    /// the prefix cap, so this cannot enumerate something enormous by accident.
++    /// </summary>
++    public IEnumerable<IPAddress> Hosts()
++    {
++        foreach (var (network, prefix) in _ranges)
++        {
++            if (network.Length != 4)
++            {
++                // IPv6 ranges are reported as present but are not swept: a /64 has more
++                // addresses than a run could ever probe, and a scan of one is noise.
++                continue;
++            }
++
++            var total = 1L << (32 - prefix);
++            for (var offset = 1L; offset < total - 1; offset++)
++            {
++                var bytes = (byte[])network.Clone();
++                var value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
++                value += (uint)offset;
++                yield return new IPAddress(new[]
++                {
++                    (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value,
++                });
++            }
++        }
++    }
++
++    private static bool InRange(byte[] candidate, byte[] network, int prefix)
++    {
++        var fullBytes = prefix / 8;
++        for (var index = 0; index < fullBytes; index++)
++        {
++            if (candidate[index] != network[index])
++            {
++                return false;
++            }
++        }
++
++        var remainder = prefix % 8;
++        if (remainder == 0)
++        {
++            return true;
++        }
++
++        var mask = (byte)(0xFF << (8 - remainder));
++        return (candidate[fullBytes] & mask) == (network[fullBytes] & mask);
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Matching/CandidateMatcher.cs b/connector/src/TechMap.Connector.Core/Matching/CandidateMatcher.cs
+new file mode 100644
+index 0000000..bc6c9fd
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Matching/CandidateMatcher.cs
+@@ -0,0 +1,160 @@
++using TechMap.Connector.Core.Discovery;
++using TechMap.Connector.Core.Model;
++
++namespace TechMap.Connector.Core.Matching;
++
++/// <summary>A documented asset, reduced to the fields matching needs.</summary>
++public sealed record DocumentedAsset
++{
++    public required string AssetId { get; init; }
++
++    public string? AssetTag { get; init; }
++
++    public string? Name { get; init; }
++
++    public string? SerialNumber { get; init; }
++
++    public string? Model { get; init; }
++
++    /// <summary>Normalised MACs of the asset's documented interfaces.</summary>
++    public IReadOnlyList<string> InterfaceMacs { get; init; } = Array.Empty<string>();
++}
++
++public enum CandidateState
++{
++    /// <summary>Nothing documented looks like this device.</summary>
++    New = 0,
++
++    /// <summary>A documented asset is this device, and every field agrees.</summary>
++    Matched = 1,
++
++    /// <summary>A documented asset is this device, but some fields disagree.</summary>
++    Conflicting = 2,
++}
++
++public enum MatchStrength
++{
++    None = 0,
++
++    /// <summary>Same serial number. Certain.</summary>
++    Serial = 1,
++
++    /// <summary>Same MAC on an interface. Certain.</summary>
++    Mac = 2,
++
++    /// <summary>Same name. A suggestion, never a match: two sites can both have "sw-01".</summary>
++    Name = 3,
++}
++
++public sealed record FieldChange(string Field, string? Documented, string? Observed);
++
++public sealed record MatchResult
++{
++    public required CandidateState State { get; init; }
++
++    public required MatchStrength Strength { get; init; }
++
++    public string? AssetId { get; init; }
++
++    /// <summary>The field-level proposal a person decides on; empty when everything agrees.</summary>
++    public IReadOnlyList<FieldChange> Diff { get; init; } = Array.Empty<FieldChange>();
++}
++
++/// <summary>
++/// Matching an observation to a documented asset, in the order the specification fixes:
++/// serial before MAC before a name suggestion.
++///
++/// The matcher never decides that something is true about a documented asset. It decides
++/// which asset the device probably is, and what the differences are; a person accepts them
++/// one at a time.
++/// </summary>
++public static class CandidateMatcher
++{
++    public static MatchResult Match(DiscoveredDevice device, IReadOnlyList<DocumentedAsset> documented)
++    {
++        var serial = DeviceIdentifier.Normalise(device.ChassisSerial);
++        if (serial is not null)
++        {
++            var bySerial = documented.FirstOrDefault(asset =>
++                asset.SerialNumber is not null &&
++                string.Equals(asset.SerialNumber.Trim(), serial, StringComparison.OrdinalIgnoreCase));
++
++            if (bySerial is not null)
++            {
++                return Compare(device, bySerial, MatchStrength.Serial);
++            }
++        }
++
++        var deviceMacs = device.Interfaces
++            .Select(iface => iface.Mac)
++            .Where(mac => mac is not null)
++            .Select(mac => mac!)
++            .ToHashSet(StringComparer.OrdinalIgnoreCase);
++
++        if (deviceMacs.Count > 0)
++        {
++            var byMac = documented.FirstOrDefault(asset => asset.InterfaceMacs.Any(mac => deviceMacs.Contains(mac)));
++            if (byMac is not null)
++            {
++                return Compare(device, byMac, MatchStrength.Mac);
++            }
++        }
++
++        var byName = documented.FirstOrDefault(asset =>
++            asset.Name is not null &&
++            device.SysName is not null &&
++            string.Equals(asset.Name.Trim(), device.SysName, StringComparison.OrdinalIgnoreCase));
++
++        if (byName is not null)
++        {
++            // A shared name is a hint, not an identity: the candidate comes back as new, with
++            // the asset offered as an alternative for a person to pick.
++            return new MatchResult { State = CandidateState.New, Strength = MatchStrength.Name };
++        }
++
++        return new MatchResult { State = CandidateState.New, Strength = MatchStrength.None };
++    }
++
++    private static MatchResult Compare(DiscoveredDevice device, DocumentedAsset asset, MatchStrength strength)
++    {
++        var diff = new List<FieldChange>();
++
++        if (device.ChassisSerial is not null &&
++            !string.Equals(asset.SerialNumber?.Trim(), device.ChassisSerial, StringComparison.OrdinalIgnoreCase))
++        {
++            diff.Add(new FieldChange("serialNumber", asset.SerialNumber, device.ChassisSerial));
++        }
++
++        if (device.SysName is not null && !string.Equals(asset.Name?.Trim(), device.SysName, StringComparison.Ordinal))
++        {
++            diff.Add(new FieldChange("name", asset.Name, device.SysName));
++        }
++
++        if (device.Model is not null && !string.Equals(asset.Model?.Trim(), device.Model, StringComparison.OrdinalIgnoreCase))
++        {
++            diff.Add(new FieldChange("model", asset.Model, device.Model));
++        }
++
++        var documentedMacs = asset.InterfaceMacs
++            .Where(mac => mac is not null)
++            .Select(mac => mac.ToLowerInvariant())
++            .ToHashSet();
++        var undocumented = device.Interfaces
++            .Where(iface => iface.Mac is not null && !documentedMacs.Contains(iface.Mac))
++            .Select(iface => iface.Name)
++            .ToList();
++
++        if (undocumented.Count > 0)
++        {
++            diff.Add(new FieldChange("interfaces", null, string.Join(", ", undocumented)));
++        }
++
++        return new MatchResult
++        {
++            State = diff.Count == 0 ? CandidateState.Matched : CandidateState.Conflicting,
++            Strength = strength,
++            AssetId = asset.AssetId,
++            Diff = diff,
++        };
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Model/DiscoveredDevice.cs b/connector/src/TechMap.Connector.Core/Model/DiscoveredDevice.cs
+new file mode 100644
+index 0000000..96ab0e5
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Model/DiscoveredDevice.cs
+@@ -0,0 +1,52 @@
++namespace TechMap.Connector.Core.Model;
++
++/// <summary>How sure the agent is that it knows which device this is.</summary>
++public enum IdentityConfidence
++{
++    /// <summary>Nothing answered that names the device; it is only an address.</summary>
++    AddressOnly = 0,
++
++    /// <summary>A sysObjectID and sysDescr that say "a Cisco 2960S", not which one.</summary>
++    Fingerprint = 1,
++
++    /// <summary>A chassis MAC.</summary>
++    Mac = 2,
++
++    /// <summary>A chassis serial number, the strongest evidence there is.</summary>
++    Serial = 3,
++}
++
++/// <summary>
++/// One device as the agent saw it. This is evidence, not an asset: nothing here is ever
++/// written to a documented asset without a person approving the difference.
++/// </summary>
++public sealed record DiscoveredDevice
++{
++    /// <summary>
++    /// The strongest stable key the agent has: "serial:...", "mac:..." or "addr:...". The
++    /// server dedupes on this, so two runs that see the same device do not make two
++    /// candidates.
++    /// </summary>
++    public required string DeviceKey { get; init; }
++
++    public required IdentityConfidence Confidence { get; init; }
++
++    /// <summary>The address the device answered on.</summary>
++    public required string Address { get; init; }
++
++    public string? SysName { get; init; }
++
++    public string? SysDescr { get; init; }
++
++    public string? SysObjectId { get; init; }
++
++    public string? ChassisSerial { get; init; }
++
++    public string? Vendor { get; init; }
++
++    public string? Model { get; init; }
++
++    public IReadOnlyList<ObservedInterface> Interfaces { get; init; } = Array.Empty<ObservedInterface>();
++
++    public IReadOnlyList<ObservedNeighbour> Neighbours { get; init; } = Array.Empty<ObservedNeighbour>();
++}
+diff --git a/connector/src/TechMap.Connector.Core/Model/ObservedInterface.cs b/connector/src/TechMap.Connector.Core/Model/ObservedInterface.cs
+new file mode 100644
+index 0000000..5a81143
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Model/ObservedInterface.cs
+@@ -0,0 +1,21 @@
++namespace TechMap.Connector.Core.Model;
++
++/// <summary>One interface, as the device described it.</summary>
++public sealed record ObservedInterface
++{
++    public required int Index { get; init; }
++
++    public required string Name { get; init; }
++
++    /// <summary>Normalised lower-case colon-separated MAC, or null for an interface without one.</summary>
++    public string? Mac { get; init; }
++
++    public string? Description { get; init; }
++
++    public long? SpeedBitsPerSecond { get; init; }
++
++    public string? OperationalStatus { get; init; }
++
++    /// <summary>The addresses configured on this interface, as the device reported them.</summary>
++    public IReadOnlyList<string> Addresses { get; init; } = Array.Empty<string>();
++}
+diff --git a/connector/src/TechMap.Connector.Core/Model/ObservedNeighbour.cs b/connector/src/TechMap.Connector.Core/Model/ObservedNeighbour.cs
+new file mode 100644
+index 0000000..8f7a068
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Model/ObservedNeighbour.cs
+@@ -0,0 +1,19 @@
++namespace TechMap.Connector.Core.Model;
++
++/// <summary>
++/// A neighbour a device reported over LLDP. Reported, never scanned: an address learned
++/// this way is evidence that something is there, not permission to probe it.
++/// </summary>
++public sealed record ObservedNeighbour
++{
++    public required string LocalPort { get; init; }
++
++    public required string RemoteChassisId { get; init; }
++
++    public string? RemotePortId { get; init; }
++
++    public string? RemoteSysName { get; init; }
++
++    /// <summary>"lldp" today; the field exists so a later protocol does not change the shape.</summary>
++    public required string Protocol { get; init; }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Spool/FileSpoolStore.cs b/connector/src/TechMap.Connector.Core/Spool/FileSpoolStore.cs
+new file mode 100644
+index 0000000..4328d64
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Spool/FileSpoolStore.cs
+@@ -0,0 +1,179 @@
++using System.Globalization;
++using System.Text.Json;
++
++namespace TechMap.Connector.Core.Spool;
++
++/// <summary>
++/// A spool of JSON files in the agent's own data folder.
++///
++/// Files rather than a database on purpose: a customer's server may have no SQLite, the
++/// volume is small, and a file that is half-written is one lost item rather than a corrupt
++/// store. Names sort in arrival order, so "oldest first" is the directory listing.
++/// </summary>
++public sealed class FileSpoolStore : ISpoolStore
++{
++    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
++
++    private readonly string _directory;
++    private readonly int _maxItems;
++    private readonly Func<DateTimeOffset> _now;
++    private readonly List<SpoolGap> _gaps = new();
++    private long _sequence;
++
++    public FileSpoolStore(string directory, int maxItems = 5000, Func<DateTimeOffset>? now = null)
++    {
++        _directory = directory;
++        _maxItems = maxItems;
++        _now = now ?? (() => DateTimeOffset.UtcNow);
++        Directory.CreateDirectory(_directory);
++        _sequence = Files().Count();
++    }
++
++    public int Count => Files().Count();
++
++    public DateTimeOffset? OldestAt
++    {
++        get
++        {
++            var oldest = Files().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
++            if (oldest is null)
++            {
++                return null;
++            }
++
++            try
++            {
++                return JsonSerializer.Deserialize<SpooledItem>(File.ReadAllText(oldest), Json)?.CreatedAt;
++            }
++            catch (JsonException)
++            {
++                return null;
++            }
++        }
++    }
++
++    public async Task<SpoolGap?> EnqueueAsync(string kind, string json, CancellationToken cancellationToken)
++    {
++        SpoolGap? gap = null;
++        while (Files().Count() >= _maxItems)
++        {
++            var dropped = await DropOldestAsync(cancellationToken);
++            if (dropped is null)
++            {
++                break;
++            }
++
++            gap = new SpoolGap(1, dropped);
++            _gaps.Add(gap);
++        }
++
++        _sequence++;
++        var item = new SpooledItem
++        {
++            Id = $"{_sequence.ToString("D10", CultureInfo.InvariantCulture)}-{kind}",
++            Kind = kind,
++            Json = json,
++            CreatedAt = _now(),
++        };
++
++        await File.WriteAllTextAsync(Path.Combine(_directory, $"{item.Id}.json"), JsonSerializer.Serialize(item, Json), cancellationToken);
++        return gap;
++    }
++
++    public async Task<IReadOnlyList<SpooledItem>> PeekAsync(int max, CancellationToken cancellationToken)
++    {
++        var items = new List<SpooledItem>();
++        foreach (var path in Files().OrderBy(name => name, StringComparer.Ordinal))
++        {
++            if (items.Count >= max)
++            {
++                break;
++            }
++
++            try
++            {
++                var text = await File.ReadAllTextAsync(path, cancellationToken);
++                var item = JsonSerializer.Deserialize<SpooledItem>(text, Json);
++                if (item is not null)
++                {
++                    items.Add(item);
++                }
++            }
++            catch (JsonException)
++            {
++                // A damaged item is skipped, not fatal: the rest of the spool still sends.
++            }
++        }
++
++        return items;
++    }
++
++    public Task RemoveAsync(string id, CancellationToken cancellationToken)
++    {
++        var path = Path.Combine(_directory, $"{id}.json");
++        if (File.Exists(path))
++        {
++            File.Delete(path);
++        }
++
++        return Task.CompletedTask;
++    }
++
++    public async Task RecordFailureAsync(string id, CancellationToken cancellationToken)
++    {
++        var path = Path.Combine(_directory, $"{id}.json");
++        if (!File.Exists(path))
++        {
++            return;
++        }
++
++        try
++        {
++            var item = JsonSerializer.Deserialize<SpooledItem>(await File.ReadAllTextAsync(path, cancellationToken), Json);
++            if (item is null)
++            {
++                return;
++            }
++
++            await File.WriteAllTextAsync(
++                path,
++                JsonSerializer.Serialize(item with { Attempts = item.Attempts + 1 }, Json),
++                cancellationToken);
++        }
++        catch (JsonException)
++        {
++            // Nothing to record on a file that cannot be read.
++        }
++    }
++
++    public Task<IReadOnlyList<SpoolGap>> DrainGapsAsync(CancellationToken cancellationToken)
++    {
++        var drained = _gaps.ToList();
++        _gaps.Clear();
++        return Task.FromResult<IReadOnlyList<SpoolGap>>(drained);
++    }
++
++    private IEnumerable<string> Files() => Directory.EnumerateFiles(_directory, "*.json");
++
++    private async Task<DateTimeOffset?> DropOldestAsync(CancellationToken cancellationToken)
++    {
++        var oldest = Files().OrderBy(name => name, StringComparer.Ordinal).FirstOrDefault();
++        if (oldest is null)
++        {
++            return null;
++        }
++
++        DateTimeOffset? createdAt = null;
++        try
++        {
++            createdAt = JsonSerializer.Deserialize<SpooledItem>(await File.ReadAllTextAsync(oldest, cancellationToken), Json)?.CreatedAt;
++        }
++        catch (JsonException)
++        {
++            // A damaged file is dropped like any other; the gap record is what matters.
++        }
++
++        File.Delete(oldest);
++        return createdAt;
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Core/Spool/ISpoolStore.cs b/connector/src/TechMap.Connector.Core/Spool/ISpoolStore.cs
+new file mode 100644
+index 0000000..3c5c27d
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/Spool/ISpoolStore.cs
+@@ -0,0 +1,45 @@
++namespace TechMap.Connector.Core.Spool;
++
++/// <summary>One unit of work waiting to reach the API.</summary>
++public sealed record SpooledItem
++{
++    public required string Id { get; init; }
++
++    public required string Kind { get; init; }
++
++    public required string Json { get; init; }
++
++    public required DateTimeOffset CreatedAt { get; init; }
++
++    /// <summary>How many sends have failed; a batch that keeps failing is kept for inspection.</summary>
++    public int Attempts { get; init; }
++}
++
++/// <summary>
++/// Where findings wait when the API cannot be reached.
++///
++/// It is bounded on purpose. An agent that keeps everything forever fills a customer's disk;
++/// an agent that keeps nothing loses the work. So it keeps the newest, drops the oldest, and
++/// returns a gap that travels with the next run: a hole in coverage is reported, never
++/// presented as completeness.
++/// </summary>
++public interface ISpoolStore
++{
++    int Count { get; }
++
++    DateTimeOffset? OldestAt { get; }
++
++    /// <summary>Adds an item, dropping the oldest if the cap is reached. Returns the gap, if one was made.</summary>
++    Task<SpoolGap?> EnqueueAsync(string kind, string json, CancellationToken cancellationToken);
++
++    Task<IReadOnlyList<SpooledItem>> PeekAsync(int max, CancellationToken cancellationToken);
++
++    Task RemoveAsync(string id, CancellationToken cancellationToken);
++
++    Task RecordFailureAsync(string id, CancellationToken cancellationToken);
++
++    /// <summary>Gaps created since the last run was reported, so the server hears about them once.</summary>
++    Task<IReadOnlyList<SpoolGap>> DrainGapsAsync(CancellationToken cancellationToken);
++}
++
++public sealed record SpoolGap(int Count, DateTimeOffset? OldestDroppedAt);
+diff --git a/connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj b/connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj
+new file mode 100644
+index 0000000..852f78c
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj
+@@ -0,0 +1,11 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <!--
++    No package references on purpose. Discovery, matching, spooling and the API client are
++    plain C# over interfaces, so they build and test on any machine with the SDK, with no
++    Windows and no network: the SNMP and Windows pieces are adapters.
++  -->
++  <PropertyGroup>
++    <TargetFramework>net8.0</TargetFramework>
++    <RootNamespace>TechMap.Connector.Core</RootNamespace>
++  </PropertyGroup>
++</Project>
+diff --git a/connector/src/TechMap.Connector.Service/ConnectorWorker.cs b/connector/src/TechMap.Connector.Service/ConnectorWorker.cs
+new file mode 100644
+index 0000000..18c7469
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/ConnectorWorker.cs
+@@ -0,0 +1,207 @@
++using System.Text.Json;
++using Microsoft.Extensions.Hosting;
++using Microsoft.Extensions.Logging;
++using TechMap.Connector.Core.Api;
++using TechMap.Connector.Core.Config;
++using TechMap.Connector.Core.Discovery;
++using TechMap.Connector.Core.Spool;
++
++namespace TechMap.Connector.Service;
++
++/// <summary>
++/// The loop: handshake, heartbeat, and - only with a valid consent - a scan, then send what
++/// the spool holds.
++///
++/// The order matters. Nothing is scanned before a handshake has returned a consent that
++/// covers the ranges, and nothing is sent before it was written to the spool, so a crash in
++/// the middle of a send costs a retry rather than a finding.
++/// </summary>
++public sealed class ConnectorWorker : BackgroundService
++{
++    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
++
++    private readonly IConnectorApi _api;
++    private readonly ISpoolStore _spool;
++    private readonly ISnmpWalkerFactory _walkers;
++    private readonly ConnectorSettings _settings;
++    private readonly ILogger<ConnectorWorker> _log;
++    private readonly string _agentVersion;
++
++    public ConnectorWorker(
++        IConnectorApi api,
++        ISpoolStore spool,
++        ISnmpWalkerFactory walkers,
++        ConnectorSettings settings,
++        ILogger<ConnectorWorker> log)
++    {
++        _api = api;
++        _spool = spool;
++        _walkers = walkers;
++        _settings = settings;
++        _log = log;
++        _agentVersion = typeof(ConnectorWorker).Assembly.GetName().Version?.ToString() ?? "0.0.0";
++    }
++
++    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
++    {
++        var heartbeatEvery = TimeSpan.FromMinutes(_settings.HeartbeatMinutes);
++        var scanEvery = TimeSpan.FromMinutes(_settings.ScanIntervalMinutes);
++        var nextHeartbeat = DateTimeOffset.UtcNow;
++        var nextScan = DateTimeOffset.UtcNow;
++
++        while (!stoppingToken.IsCancellationRequested)
++        {
++            var now = DateTimeOffset.UtcNow;
++
++            try
++            {
++                if (now >= nextHeartbeat)
++                {
++                    nextHeartbeat = now + heartbeatEvery;
++                    await HeartbeatAsync(stoppingToken);
++                }
++
++                if (now >= nextScan)
++                {
++                    nextScan = now + scanEvery;
++                    await ScanAsync(stoppingToken);
++                }
++
++                await FlushAsync(stoppingToken);
++            }
++            catch (OperationCanceledException)
++            {
++                break;
++            }
++            catch (ConnectorApiException exception)
++            {
++                // The tray and the log both need the code, not a stack trace: the code is what
++                // the runbook maps to a sentence a technician can act on.
++                _log.LogWarning("API refused: {Code} {Message}", exception.Code, exception.Message);
++                Status.Write(_settings.ResolvedDataDirectory, "stopped", exception.Code, _spool.Count, _spool.OldestAt);
++            }
++
++            await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
++        }
++    }
++
++    private async Task HeartbeatAsync(CancellationToken cancellationToken)
++    {
++        var response = await _api.HeartbeatAsync(
++            new HeartbeatRequest(
++                Status.ReadState(_settings.ResolvedDataDirectory) ?? "idle",
++                _spool.Count,
++                _spool.OldestAt,
++                Status.ReadLastRun(_settings.ResolvedDataDirectory),
++                null,
++                _agentVersion),
++            cancellationToken);
++
++        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
++
++        if (response.ScanRequested)
++        {
++            _log.LogInformation("The server asked for a scan; it will run on the next loop.");
++        }
++    }
++
++    private async Task ScanAsync(CancellationToken cancellationToken)
++    {
++        var handshake = await _api.HandshakeAsync(
++            new HandshakeRequest(_agentVersion, _spool.Count, Status.ReadLastRun(_settings.ResolvedDataDirectory)),
++            cancellationToken);
++
++        if (handshake.Consent is null)
++        {
++            // No consent is a normal state, not an error: the site simply has not been allowed
++            // to be scanned, and the tray says so in a sentence a person can act on.
++            _log.LogInformation("No consent for site {SiteId}; not scanning.", _settings.SiteId);
++            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "NO_CONSENT", _spool.Count, _spool.OldestAt);
++            return;
++        }
++
++        if (handshake.Consent.ExpiresAt <= DateTimeOffset.UtcNow)
++        {
++            _log.LogWarning("Consent {ConsentId} expired at {ExpiresAt}.", handshake.Consent.Id, handshake.Consent.ExpiresAt);
++            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "CONSENT_EXPIRED", _spool.Count, _spool.OldestAt);
++            return;
++        }
++
++        var scope = SubnetScope.Parse(handshake.Consent.Subnets);
++        var walker = _walkers.Create(await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory));
++        var run = new DiscoveryRun(scope, walker, new SystemClock());
++        var runId = Guid.NewGuid().ToString("D");
++
++        Status.Write(_settings.ResolvedDataDirectory, "scanning", null, _spool.Count, _spool.OldestAt);
++
++        var targets = scope.Hosts().Select(address => address.ToString()).ToList();
++        var result = await run.ExecuteAsync(targets, runId, cancellationToken);
++
++        var report = new RunReport
++        {
++            RunId = runId,
++            StartedAt = result.StartedAt,
++            FinishedAt = result.FinishedAt,
++            AgentVersion = _agentVersion,
++            ConsentId = handshake.Consent.Id,
++            Subnets = handshake.Consent.Subnets,
++            Stats = new RunStats(result.HostsProbed, result.HostsResponding, result.Devices.Count, result.Errors),
++            Gaps = (await _spool.DrainGapsAsync(cancellationToken))
++                .Select(gap => new RunGap("spool_dropped", gap.Count, gap.OldestDroppedAt))
++                .ToList(),
++            AgentClockAtStart = DateTimeOffset.UtcNow,
++        };
++
++        // The run is spooled before it is sent: a crash between the scan and the send must cost
++        // a retry, not the finding.
++        await _spool.EnqueueAsync("run", JsonSerializer.Serialize(report, Json), cancellationToken);
++
++        var observations = Observations.From(result, handshake.Consent.Id);
++        await _spool.EnqueueAsync("observations", JsonSerializer.Serialize(observations, Json), cancellationToken);
++
++        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
++        Status.WriteLastRun(_settings.ResolvedDataDirectory, result.FinishedAt);
++    }
++
++    /// <summary>Sends what the spool holds, oldest first, stopping at the first refusal.</summary>
++    private async Task FlushAsync(CancellationToken cancellationToken)
++    {
++        foreach (var item in await _spool.PeekAsync(10, cancellationToken))
++        {
++            try
++            {
++                if (item.Kind == "run")
++                {
++                    var report = JsonSerializer.Deserialize<RunReport>(item.Json, Json);
++                    if (report is not null)
++                    {
++                        await _api.ReportRunAsync(report, cancellationToken);
++                    }
++                }
++                else if (item.Kind == "observations")
++                {
++                    var batch = JsonSerializer.Deserialize<ObservationBatch>(item.Json, Json);
++                    if (batch is not null)
++                    {
++                        await _api.SendObservationsAsync(batch.BatchId, batch, cancellationToken);
++                    }
++                }
++
++                await _spool.RemoveAsync(item.Id, cancellationToken);
++            }
++            catch (ConnectorApiException exception) when (RetryPolicy.IsRetryable((int)exception.StatusCode))
++            {
++                await _spool.RecordFailureAsync(item.Id, cancellationToken);
++                return;
++            }
++            catch (ConnectorApiException exception)
++            {
++                // The server refused this item for a reason that will not change: keep it, stop
++                // sending, and let a person look. A bug must not wedge the queue silently.
++                await _spool.RecordFailureAsync(item.Id, cancellationToken);
++                _log.LogError("Item {ItemId} refused: {Code} {Message}", item.Id, exception.Code, exception.Message);
++                return;
++            }
++        }
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Service/Observations.cs b/connector/src/TechMap.Connector.Service/Observations.cs
+new file mode 100644
+index 0000000..23af3f8
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/Observations.cs
+@@ -0,0 +1,94 @@
++using System.Security.Cryptography;
++using System.Text;
++using TechMap.Connector.Core.Api;
++using TechMap.Connector.Core.Discovery;
++
++namespace TechMap.Connector.Service;
++
++/// <summary>
++/// Turning a run into the observation batch the API takes.
++///
++/// One observation per fact, each with a key derived from the run, the device and the field,
++/// so a retried batch is a no-op on the server rather than a duplicate fact. Interface and
++/// neighbour observations carry the device key, which is how the server attaches them to the
++/// right candidate.
++/// </summary>
++public static class Observations
++{
++    public static ObservationBatch From(DiscoveryRunResult result, string? consentId)
++    {
++        var observations = new List<Observation>();
++
++        foreach (var device in result.Devices)
++        {
++            observations.Add(new Observation
++            {
++                ObservationKey = Key(result.RunId, device.DeviceKey, "device", "identity"),
++                Kind = "device",
++                DeviceKey = device.DeviceKey,
++                ObservedAt = result.FinishedAt,
++                Fields = new Dictionary<string, string?>
++                {
++                    ["sysName"] = device.SysName,
++                    ["sysDescr"] = device.SysDescr,
++                    ["sysObjectId"] = device.SysObjectId,
++                    ["chassisSerial"] = device.ChassisSerial,
++                    ["vendor"] = device.Vendor,
++                    ["model"] = device.Model,
++                    ["confidence"] = device.Confidence.ToString(),
++                },
++                Source = new ObservationSource(device.Address, "2c", device.SysObjectId),
++            });
++
++            foreach (var iface in device.Interfaces)
++            {
++                observations.Add(new Observation
++                {
++                    ObservationKey = Key(result.RunId, device.DeviceKey, "interface", iface.Index.ToString()),
++                    Kind = "interface",
++                    DeviceKey = device.DeviceKey,
++                    ObservedAt = result.FinishedAt,
++                    Fields = new Dictionary<string, string?>
++                    {
++                        ["index"] = iface.Index.ToString(),
++                        ["name"] = iface.Name,
++                        ["mac"] = iface.Mac,
++                        ["operStatus"] = iface.OperationalStatus,
++                        ["addresses"] = iface.Addresses.Count == 0 ? null : string.Join(",", iface.Addresses),
++                    },
++                });
++            }
++
++            foreach (var neighbour in device.Neighbours)
++            {
++                observations.Add(new Observation
++                {
++                    ObservationKey = Key(result.RunId, device.DeviceKey, "neighbour", neighbour.LocalPort),
++                    Kind = "neighbour",
++                    DeviceKey = device.DeviceKey,
++                    ObservedAt = result.FinishedAt,
++                    Fields = new Dictionary<string, string?>
++                    {
++                        ["localPort"] = neighbour.LocalPort,
++                        ["remoteChassisId"] = neighbour.RemoteChassisId,
++                        ["remotePortId"] = neighbour.RemotePortId,
++                        ["remoteSysName"] = neighbour.RemoteSysName,
++                        ["protocol"] = neighbour.Protocol,
++                    },
++                });
++            }
++        }
++
++        return new ObservationBatch
++        {
++            BatchId = $"{result.RunId}-{consentId ?? "no-consent"}",
++            Observations = observations,
++        };
++    }
++
++    private static string Key(string runId, string deviceKey, string kind, string field)
++    {
++        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{runId}|{deviceKey}|{kind}|{field}"));
++        return Convert.ToHexString(bytes).ToLowerInvariant();
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Service/Program.cs b/connector/src/TechMap.Connector.Service/Program.cs
+new file mode 100644
+index 0000000..4cc4d7b
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/Program.cs
+@@ -0,0 +1,57 @@
++using Microsoft.Extensions.DependencyInjection;
++using Microsoft.Extensions.Hosting;
++using TechMap.Connector.Core.Api;
++using TechMap.Connector.Core.Config;
++using TechMap.Connector.Core.Discovery;
++using TechMap.Connector.Core.Spool;
++using TechMap.Connector.Service;
++
++var builder = Host.CreateApplicationBuilder(args);
++builder.Services.AddWindowsService(options => options.ServiceName = "TechMap Connector");
++
++var settings = builder.Configuration.GetSection("Connector").Get<ConnectorSettings>()
++               ?? new ConnectorSettings { ApiBaseUrl = "https://invalid.example", SiteId = string.Empty };
++
++var problems = settings.Validate();
++if (problems.Count > 0)
++{
++    // Refuse to start rather than run with a configuration that cannot work: a service that
++    // starts and silently does nothing is worse than one that says why it will not start.
++    foreach (var problem in problems)
++    {
++        Console.Error.WriteLine($"Connector configuration: {problem}");
++    }
++
++    return 2;
++}
++
++builder.Services.AddSingleton(settings);
++builder.Services.AddSingleton(new TokenStore(settings.ResolvedDataDirectory));
++builder.Services.AddSingleton<ISpoolStore>(_ => new FileSpoolStore(Path.Combine(settings.ResolvedDataDirectory, "spool")));
++builder.Services.AddSingleton<ISnmpWalkerFactory, PendingSnmpWalkerFactory>();
++builder.Services.AddSingleton(sp =>
++{
++    var tokens = sp.GetRequiredService<TokenStore>();
++    return new ConnectorApiClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, settings, _ => Task.FromResult(tokens.Read()));
++});
++builder.Services.AddSingleton<IConnectorApi>(sp => sp.GetRequiredService<ConnectorApiClient>());
++builder.Services.AddHostedService<ConnectorWorker>();
++
++var host = builder.Build();
++await host.RunAsync();
++return 0;
++
++/// <summary>
++/// Placeholder for the SNMP adapter.
++///
++/// The scaffold deliberately ships no SNMP library: the discovery logic is written against
++/// <see cref="ISnmpWalker"/> and tested with a fake, and the adapter that speaks SNMP belongs
++/// in its own project with its own review. Until it exists, a run refuses instead of
++/// pretending to scan.
++/// </summary>
++internal sealed class PendingSnmpWalkerFactory : ISnmpWalkerFactory
++{
++    public ISnmpWalker Create(SnmpCredentials credentials) =>
++        throw new NotSupportedException(
++            "The SNMP adapter is not part of this scaffold. Add it before running a scan.");
++}
+diff --git a/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs b/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
+new file mode 100644
+index 0000000..d96f8e4
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
+@@ -0,0 +1,56 @@
++using System.Security.Cryptography;
++using System.Text;
++using System.Text.Json;
++using TechMap.Connector.Core.Discovery;
++
++namespace TechMap.Connector.Service;
++
++/// <summary>
++/// Reads the SNMP credentials from the agent's own folder, decrypting the secrets with DPAPI.
++///
++/// The credentials never go to the API and never appear in a log. If the file is missing the
++/// agent does not invent a default community string: it refuses the run and says what to
++/// configure, because a guessed "public" is how a scan becomes noise on somebody's network.
++/// </summary>
++public static class SnmpCredentialsProvider
++{
++    private sealed record StoredCredentials(
++        string Version,
++        string? CommunityProtected,
++        string? UserName,
++        string? AuthPasswordProtected,
++        string? PrivacyPasswordProtected);
++
++    public static Task<SnmpCredentials> LoadAsync(string dataDirectory)
++    {
++        var path = Path.Combine(dataDirectory, "snmp.json");
++        if (!File.Exists(path))
++        {
++            throw new InvalidOperationException(
++                "No SNMP credentials are configured on this agent (snmp.json is missing).");
++        }
++
++        var stored = JsonSerializer.Deserialize<StoredCredentials>(File.ReadAllText(path))
++                     ?? throw new InvalidOperationException("snmp.json could not be read.");
++
++        return Task.FromResult(new SnmpCredentials
++        {
++            Version = stored.Version,
++            Community = Unprotect(stored.CommunityProtected),
++            UserName = stored.UserName,
++            AuthPassword = Unprotect(stored.AuthPasswordProtected),
++            PrivacyPassword = Unprotect(stored.PrivacyPasswordProtected),
++        });
++    }
++
++    private static string? Unprotect(string? base64)
++    {
++        if (string.IsNullOrWhiteSpace(base64))
++        {
++            return null;
++        }
++
++        var bytes = ProtectedData.Unprotect(Convert.FromBase64String(base64), null, DataProtectionScope.LocalMachine);
++        return Encoding.UTF8.GetString(bytes);
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Service/Status.cs b/connector/src/TechMap.Connector.Service/Status.cs
+new file mode 100644
+index 0000000..e9e6b79
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/Status.cs
+@@ -0,0 +1,66 @@
++using System.Text.Json;
++
++namespace TechMap.Connector.Service;
++
++/// <summary>
++/// The one file the tray reads.
++///
++/// The tray is a separate process, often a separate user, so it cannot ask the service
++/// anything over a shared object. A small JSON file written after every state change is
++/// enough for "what is it doing", and it cannot leak a token because the token is never put
++/// in it.
++/// </summary>
++public static class Status
++{
++    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
++
++    public sealed record Snapshot(
++        string State,
++        string? Code,
++        int SpoolDepth,
++        DateTimeOffset? OldestSpooledAt,
++        DateTimeOffset? LastRunAt,
++        DateTimeOffset UpdatedAt);
++
++    public static void Write(string dataDirectory, string state, string? code, int spoolDepth, DateTimeOffset? oldest)
++    {
++        Directory.CreateDirectory(dataDirectory);
++        var snapshot = new Snapshot(state, code, spoolDepth, oldest, ReadLastRun(dataDirectory), DateTimeOffset.UtcNow);
++        File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
++    }
++
++    public static Snapshot? Read(string dataDirectory)
++    {
++        var path = Path.Combine(dataDirectory, "status.json");
++        if (!File.Exists(path))
++        {
++            return null;
++        }
++
++        try
++        {
++            return JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path), Json);
++        }
++        catch (JsonException)
++        {
++            return null;
++        }
++    }
++
++    public static string? ReadState(string dataDirectory) => Read(dataDirectory)?.State;
++
++    public static DateTimeOffset? ReadLastRun(string dataDirectory) => Read(dataDirectory)?.LastRunAt;
++
++    public static void WriteLastRun(string dataDirectory, DateTimeOffset finishedAt)
++    {
++        var current = Read(dataDirectory);
++        var snapshot = new Snapshot(
++            current?.State ?? "idle",
++            current?.Code,
++            current?.SpoolDepth ?? 0,
++            current?.OldestSpooledAt,
++            finishedAt,
++            DateTimeOffset.UtcNow);
++        File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj b/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+new file mode 100644
+index 0000000..e36bf3f
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+@@ -0,0 +1,15 @@
++<Project Sdk="Microsoft.NET.Sdk.Worker">
++  <PropertyGroup>
++    <TargetFramework>net8.0-windows</TargetFramework>
++    <RootNamespace>TechMap.Connector.Service</RootNamespace>
++    <UserSecretsId>techmap-connector-service</UserSecretsId>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
++    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
++    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
++  </ItemGroup>
++</Project>
+diff --git a/connector/src/TechMap.Connector.Service/TokenStore.cs b/connector/src/TechMap.Connector.Service/TokenStore.cs
+new file mode 100644
+index 0000000..0fd4a78
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/TokenStore.cs
+@@ -0,0 +1,57 @@
++using System.Security.Cryptography;
++using System.Text;
++
++namespace TechMap.Connector.Service;
++
++/// <summary>
++/// The site token, encrypted at rest with DPAPI at machine scope.
++///
++/// Machine scope rather than user scope because the service runs as its own account and no
++/// interactive login should be needed to start it. The trade is that any administrator on
++/// this machine can decrypt it; that is accepted, because a local administrator can read the
++/// process memory anyway, and the token only reaches discovery on one site.
++/// </summary>
++public sealed class TokenStore
++{
++    private readonly string _path;
++
++    public TokenStore(string dataDirectory)
++    {
++        Directory.CreateDirectory(dataDirectory);
++        _path = Path.Combine(dataDirectory, "token.dat");
++    }
++
++    public string? Read()
++    {
++        if (!File.Exists(_path))
++        {
++            return null;
++        }
++
++        try
++        {
++            var plain = ProtectedData.Unprotect(File.ReadAllBytes(_path), null, DataProtectionScope.LocalMachine);
++            return Encoding.UTF8.GetString(plain);
++        }
++        catch (CryptographicException)
++        {
++            // A token written by another machine, or a corrupted file: treat as "no token" and
++            // make the person enroll again rather than starting with a credential we cannot read.
++            return null;
++        }
++    }
++
++    public void Write(string token)
++    {
++        var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.LocalMachine);
++        File.WriteAllBytes(_path, encrypted);
++    }
++
++    public void Clear()
++    {
++        if (File.Exists(_path))
++        {
++            File.Delete(_path);
++        }
++    }
++}
+diff --git a/connector/src/TechMap.Connector.Service/appsettings.json b/connector/src/TechMap.Connector.Service/appsettings.json
+new file mode 100644
+index 0000000..43152f1
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Service/appsettings.json
+@@ -0,0 +1,17 @@
++{
++  "Logging": {
++    "LogLevel": {
++      "Default": "Information",
++      "Microsoft.Hosting.Lifetime": "Information"
++    }
++  },
++  "Connector": {
++    "ApiBaseUrl": "https://api.techmap.example",
++    "SiteId": "",
++    "HeartbeatMinutes": 15,
++    "ScanIntervalMinutes": 60,
++    "MaxConcurrentDevices": 20,
++    "MaxPacketsPerSecond": 50,
++    "DataDirectory": "%ProgramData%\\TechMap\\Connector"
++  }
++}
+diff --git a/connector/src/TechMap.Connector.Tray/Program.cs b/connector/src/TechMap.Connector.Tray/Program.cs
+new file mode 100644
+index 0000000..da7d9a0
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Tray/Program.cs
+@@ -0,0 +1,7 @@
++using TechMap.Connector.Tray;
++
++// One tray icon, no window until it is asked for. A technician needs to see the state of the
++// connector without opening anything, and to be able to close it without stopping the service.
++ApplicationConfiguration.Initialize();
++using var context = new TrayContext();
++Application.Run(context);
+diff --git a/connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj b/connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj
+new file mode 100644
+index 0000000..4e68094
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj
+@@ -0,0 +1,8 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <TargetFramework>net8.0-windows</TargetFramework>
++    <OutputType>WinExe</OutputType>
++    <UseWindowsForms>true</UseWindowsForms>
++    <RootNamespace>TechMap.Connector.Tray</RootNamespace>
++  </PropertyGroup>
++</Project>
+diff --git a/connector/src/TechMap.Connector.Tray/TrayContext.cs b/connector/src/TechMap.Connector.Tray/TrayContext.cs
+new file mode 100644
+index 0000000..bc6ba26
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Tray/TrayContext.cs
+@@ -0,0 +1,118 @@
++using System.Diagnostics;
++using System.Text.Json;
++
++namespace TechMap.Connector.Tray;
++
++/// <summary>
++/// The tray icon: what the connector is doing, in one glance.
++///
++/// It reads the service's status file and nothing else. It holds no token, makes no network
++/// call and cannot start a scan on its own - "Scan now" asks the server, which is the only
++/// thing that knows whether the site has consent.
++/// </summary>
++public sealed class TrayContext : ApplicationContext
++{
++    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
++
++    private readonly NotifyIcon _icon;
++    private readonly System.Windows.Forms.Timer _timer;
++    private readonly string _dataDirectory;
++
++    public TrayContext()
++    {
++        _dataDirectory = Path.Combine(
++            Environment.ExpandEnvironmentVariables(@"%ProgramData%\TechMap\Connector"));
++
++        var menu = new ContextMenuStrip();
++        menu.Items.Add("Open the connector panel", null, (_, _) => OpenPanel());
++        menu.Items.Add(new ToolStripSeparator());
++        menu.Items.Add("Exit the tray (the service keeps running)", null, (_, _) => ExitThread());
++
++        _icon = new NotifyIcon
++        {
++            Icon = SystemIcons.Application,
++            Visible = true,
++            Text = "TechMap Connector",
++            ContextMenuStrip = menu,
++        };
++
++        _timer = new System.Windows.Forms.Timer { Interval = 15_000 };
++        _timer.Tick += (_, _) => Refresh();
++        _timer.Start();
++        Refresh();
++    }
++
++    private void Refresh()
++    {
++        var snapshot = Read();
++        if (snapshot is null)
++        {
++            _icon.Text = "TechMap Connector: the service has not reported yet";
++            return;
++        }
++
++        var offline = snapshot.SpoolDepth > 0
++            ? $", {snapshot.SpoolDepth} waiting{(snapshot.OldestSpooledAt is null ? "" : $" since {snapshot.OldestSpooledAt:ddd HH:mm}")}"
++            : string.Empty;
++
++        // The text is what a technician reads at a customer site: state, and whether anything is
++        // waiting to be sent. A code is appended only when there is one, because a code with no
++        // explanation is noise.
++        _icon.Text = Truncate($"TechMap Connector: {Describe(snapshot.State)}{offline}");
++    }
++
++    private static string Describe(string state) => state switch
++    {
++        "scanning" => "scanning now",
++        "no-consent" => "not allowed to scan this site",
++        "stopped" => "stopped: needs attention",
++        _ => "idle",
++    };
++
++    private static string Truncate(string value) => value.Length <= 63 ? value : value[..60] + "...";
++
++    private StatusSnapshot? Read()
++    {
++        var path = Path.Combine(_dataDirectory, "status.json");
++        if (!File.Exists(path))
++        {
++            return null;
++        }
++
++        try
++        {
++            return JsonSerializer.Deserialize<StatusSnapshot>(File.ReadAllText(path), Json);
++        }
++        catch (JsonException)
++        {
++            return null;
++        }
++    }
++
++    private static void OpenPanel()
++    {
++        // The panel is the web app: the agent has no local UI beyond the state, on purpose.
++        Process.Start(new ProcessStartInfo("https://app.techmap.example/connector") { UseShellExecute = true });
++    }
++
++    protected override void Dispose(bool disposing)
++    {
++        if (disposing)
++        {
++            _timer.Dispose();
++            _icon.Visible = false;
++            _icon.Dispose();
++        }
++
++        base.Dispose(disposing);
++    }
++
++    /// <summary>The same shape the service writes; kept here so the tray needs no reference to it.</summary>
++    private sealed record StatusSnapshot(
++        string State,
++        string? Code,
++        int SpoolDepth,
++        DateTimeOffset? OldestSpooledAt,
++        DateTimeOffset? LastRunAt,
++        DateTimeOffset UpdatedAt);
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/CandidateMatcherTests.cs b/connector/tests/TechMap.Connector.Core.Tests/CandidateMatcherTests.cs
+new file mode 100644
+index 0000000..c0465ce
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/CandidateMatcherTests.cs
+@@ -0,0 +1,109 @@
++using TechMap.Connector.Core.Matching;
++using TechMap.Connector.Core.Model;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++public sealed class CandidateMatcherTests
++{
++    private static DiscoveredDevice Device(
++        string? serial = null,
++        string? sysName = null,
++        string? model = null,
++        params string[] macs) => new()
++    {
++        DeviceKey = serial is not null ? $"serial:{serial}" : "addr:10.20.30.2",
++        Confidence = serial is not null ? IdentityConfidence.Serial : IdentityConfidence.Fingerprint,
++        Address = "10.20.30.2",
++        SysName = sysName,
++        ChassisSerial = serial,
++        Model = model,
++        Interfaces = macs
++            .Select((mac, index) => new ObservedInterface { Index = index + 1, Name = $"Gi0/{index + 1}", Mac = mac })
++            .ToList(),
++    };
++
++    private static DocumentedAsset Asset(
++        string id,
++        string? name = null,
++        string? serial = null,
++        string? model = null,
++        params string[] macs) => new()
++    {
++        AssetId = id,
++        Name = name,
++        SerialNumber = serial,
++        Model = model,
++        InterfaceMacs = macs,
++    };
++
++    [Fact]
++    public void MatchesOnSerialBeforeAnythingElse()
++    {
++        var result = CandidateMatcher.Match(
++            Device(serial: "FOC1234", sysName: "something-else", macs: "00:1c:0e:aa:bb:01"),
++            new[]
++            {
++                Asset("by-mac", name: "other", macs: "00:1c:0e:aa:bb:01"),
++                Asset("by-serial", name: "hq-sw-01", serial: "foc1234"),
++            });
++
++        Assert.Equal("by-serial", result.AssetId);
++        Assert.Equal(MatchStrength.Serial, result.Strength);
++    }
++
++    [Fact]
++    public void ReportsWhatDiffersInsteadOfChangingTheAsset()
++    {
++        var result = CandidateMatcher.Match(
++            Device(serial: "FOC1234", sysName: "hq-sw-01", model: "WS-C2960S-48TS-L"),
++            new[] { Asset("a1", name: "HQ switch", serial: "FOC1234", model: "C2960") });
++
++        Assert.Equal(CandidateState.Conflicting, result.State);
++        Assert.Contains(result.Diff, change => change.Field == "name" && change.Documented == "HQ switch");
++        Assert.Contains(result.Diff, change => change.Field == "model" && change.Observed == "WS-C2960S-48TS-L");
++    }
++
++    [Fact]
++    public void CallsItMatchedWhenNothingDisagrees()
++    {
++        var result = CandidateMatcher.Match(
++            Device(serial: "FOC1234", sysName: "hq-sw-01", model: "C2960"),
++            new[] { Asset("a1", name: "hq-sw-01", serial: "FOC1234", model: "C2960") });
++
++        Assert.Equal(CandidateState.Matched, result.State);
++        Assert.Empty(result.Diff);
++    }
++
++    [Fact]
++    public void TreatsASharedNameAsASuggestionNotAnIdentity()
++    {
++        var result = CandidateMatcher.Match(
++            Device(sysName: "sw-01"),
++            new[] { Asset("a1", name: "sw-01") });
++
++        Assert.Equal(CandidateState.New, result.State);
++        Assert.Equal(MatchStrength.Name, result.Strength);
++        Assert.Null(result.AssetId);
++    }
++
++    [Fact]
++    public void ProposesInterfacesTheAssetDoesNotHave()
++    {
++        var result = CandidateMatcher.Match(
++            Device(serial: "FOC1234", macs: "00:1c:0e:aa:bb:01", "00:1c:0e:aa:bb:02"),
++            new[] { Asset("a1", serial: "FOC1234", macs: "00:1c:0e:aa:bb:01") });
++
++        var interfaces = Assert.Single(result.Diff, change => change.Field == "interfaces");
++        Assert.Equal("Gi0/2", interfaces.Observed);
++    }
++
++    [Fact]
++    public void FindsNothingWhenNothingAgrees()
++    {
++        var result = CandidateMatcher.Match(Device(serial: "FOC9999"), new[] { Asset("a1", serial: "FOC1234") });
++
++        Assert.Equal(CandidateState.New, result.State);
++        Assert.Equal(MatchStrength.None, result.Strength);
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/DeviceIdentityTests.cs b/connector/tests/TechMap.Connector.Core.Tests/DeviceIdentityTests.cs
+new file mode 100644
+index 0000000..c4ff242
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/DeviceIdentityTests.cs
+@@ -0,0 +1,65 @@
++using TechMap.Connector.Core.Discovery;
++using TechMap.Connector.Core.Model;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++public sealed class DeviceIdentityTests
++{
++    [Theory]
++    [InlineData("00:1C:0E:AA:BB:CC", "00:1c:0e:aa:bb:cc")]
++    [InlineData("001c.0eaa.bbcc", "00:1c:0e:aa:bb:cc")]
++    [InlineData("00-1C-0E-AA-BB-CC", "00:1c:0e:aa:bb:cc")]
++    public void NormalisesAMacHoweverTheDeviceWroteIt(string raw, string expected)
++    {
++        Assert.Equal(expected, DeviceIdentifier.NormaliseMac(raw));
++    }
++
++    [Theory]
++    [InlineData("000000000000")]
++    [InlineData("ff:ff:ff:ff:ff:ff")]
++    [InlineData("02:00:4c:4f:4f:50")] // locally administered: a virtual adapter, not an identity
++    [InlineData("")]
++    [InlineData("not-a-mac")]
++    public void RejectsMacsThatAreNotADeviceIdentity(string raw)
++    {
++        Assert.Null(DeviceIdentifier.NormaliseMac(raw));
++    }
++
++    [Theory]
++    [InlineData("N/A")]
++    [InlineData(" none ")]
++    [InlineData("0")]
++    public void DropsThePlaceholdersDevicesUseForAMissingSerial(string raw)
++    {
++        Assert.Null(DeviceIdentifier.Normalise(raw));
++    }
++
++    [Fact]
++    public void PrefersTheSerialOverTheMacOverTheAddress()
++    {
++        var interfaces = new[] { new ObservedInterface { Index = 1, Name = "Gi0/1", Mac = "00:1c:0e:aa:bb:01" } };
++        var scalars = new Dictionary<string, string> { ["1.3.6.1.2.1.1.5.0"] = "hq-sw-01" };
++
++        var withSerial = DeviceIdentifier.Identify("10.20.30.2", scalars, interfaces, Array.Empty<ObservedNeighbour>(), "FOC1234");
++        Assert.Equal("serial:FOC1234", withSerial.DeviceKey);
++        Assert.Equal(IdentityConfidence.Serial, withSerial.Confidence);
++
++        var withMac = DeviceIdentifier.Identify("10.20.30.2", scalars, interfaces, Array.Empty<ObservedNeighbour>(), null);
++        Assert.Equal("mac:00:1c:0e:aa:bb:01", withMac.DeviceKey);
++        Assert.Equal(IdentityConfidence.Mac, withMac.Confidence);
++
++        var bare = DeviceIdentifier.Identify("10.20.30.2", new Dictionary<string, string>(), Array.Empty<ObservedInterface>(), Array.Empty<ObservedNeighbour>(), null);
++        Assert.Equal("addr:10.20.30.2", bare.DeviceKey);
++        Assert.Equal(IdentityConfidence.AddressOnly, bare.Confidence);
++    }
++
++    [Theory]
++    [InlineData("1.3.6.1.4.1.9.1.1208", "Cisco")]
++    [InlineData("1.3.6.1.4.1.41112.1.4", "Ubiquiti")]
++    [InlineData("1.3.6.1.4.1.99999.1", null)]
++    public void NamesTheVendorOnlyWhenTheEnterpriseNumberIsKnown(string oid, string? expected)
++    {
++        Assert.Equal(expected, DeviceIdentifier.VendorFrom(oid));
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/DiscoveryRunTests.cs b/connector/tests/TechMap.Connector.Core.Tests/DiscoveryRunTests.cs
+new file mode 100644
+index 0000000..821a22d
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/DiscoveryRunTests.cs
+@@ -0,0 +1,127 @@
++using TechMap.Connector.Core.Discovery;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++/// <summary>
++/// A walker that answers from a script, so the run's rules are testable without a network
++/// and without Windows. This is the fake the specification's "testable without Windows"
++/// claim rests on.
++/// </summary>
++internal sealed class FakeWalker : ISnmpWalker
++{
++    private readonly Func<string, string, IReadOnlyList<SnmpObject>?> _answers;
++
++    public FakeWalker(Func<string, string, IReadOnlyList<SnmpObject>?> answers)
++    {
++        _answers = answers;
++    }
++
++    public List<string> Probed { get; } = new();
++
++    public Task<IReadOnlyList<SnmpObject>> GetAsync(string host, IReadOnlyList<string> oids, CancellationToken cancellationToken)
++    {
++        Probed.Add(host);
++        var answer = _answers(host, "get");
++        if (answer is null)
++        {
++            throw new SnmpTimeoutException("no answer");
++        }
++
++        return Task.FromResult(answer);
++    }
++
++    public Task<IReadOnlyList<SnmpObject>> WalkAsync(string host, string rootOid, CancellationToken cancellationToken)
++    {
++        var answer = _answers(host, rootOid);
++        return Task.FromResult(answer ?? (IReadOnlyList<SnmpObject>)Array.Empty<SnmpObject>());
++    }
++}
++
++internal sealed class FixedClock : IClock
++{
++    public DateTimeOffset UtcNow { get; set; } = new(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
++}
++
++public sealed class DiscoveryRunTests
++{
++    private static DiscoveryRun Run(ISnmpWalker walker, params string[] cidrs) =>
++        new(SubnetScope.Parse(cidrs), walker, new FixedClock());
++
++    [Fact]
++    public async Task NeverTouchesAnAddressOutsideTheConsent()
++    {
++        var walker = new FakeWalker((_, _) => new[] { new SnmpObject("1.3.6.1.2.1.1.5.0", "sw-01") });
++        var run = Run(walker, "10.20.30.0/24");
++
++        var result = await run.ExecuteAsync(new[] { "10.20.30.2", "10.20.99.9" }, "run-1", CancellationToken.None);
++
++        Assert.DoesNotContain("10.20.99.9", walker.Probed);
++        Assert.Contains(result.Refusals, refusal => refusal.Address == "10.20.99.9");
++        Assert.Single(result.Devices);
++    }
++
++    [Fact]
++    public async Task CountsAnAddressThatDoesNotAnswerAsAFindingNotAnError()
++    {
++        var walker = new FakeWalker((host, _) => host.EndsWith(".2", StringComparison.Ordinal) ? null : new[] { new SnmpObject("1.3.6.1.2.1.1.5.0", "sw") });
++        var run = Run(walker, "10.20.30.0/24");
++
++        var result = await run.ExecuteAsync(new[] { "10.20.30.2", "10.20.30.3" }, "run-1", CancellationToken.None);
++
++        Assert.Equal(2, result.HostsProbed);
++        Assert.Equal(1, result.HostsResponding);
++        Assert.Equal(0, result.Errors);
++    }
++
++    [Fact]
++    public async Task ReportsACredentialFailureAsAFindingWithAReason()
++    {
++        var walker = new FakeWalker((_, _) => throw new SnmpAuthenticationException("wrong community"));
++        var run = Run(walker, "10.20.30.0/24");
++
++        var result = await run.ExecuteAsync(new[] { "10.20.30.2" }, "run-1", CancellationToken.None);
++
++        Assert.Empty(result.Devices);
++        Assert.Equal(1, result.Errors);
++        Assert.Contains("credentials", result.Refusals[0].Reason, StringComparison.Ordinal);
++    }
++
++    [Fact]
++    public async Task ReadsTheIdentityAndTheSerialWhenTheDeviceHasOne()
++    {
++        var walker = new FakeWalker((_, kind) => kind switch
++        {
++            "get" => new[]
++            {
++                new SnmpObject("1.3.6.1.2.1.1.5.0", "hq-core-sw-01"),
++                new SnmpObject("1.3.6.1.2.1.1.2.0", "1.3.6.1.4.1.9.1.1208"),
++                new SnmpObject("1.3.6.1.2.1.1.1.0", "Cisco IOS Software"),
++            },
++            "1.3.6.1.2.1.2.2.1.6" => new[] { new SnmpObject("1.3.6.1.2.1.2.2.1.6.10101", "00 1c 0e aa bb 01") },
++            "1.3.6.1.2.1.31.1.1.1.1" => new[] { new SnmpObject("1.3.6.1.2.1.31.1.1.1.1.10101", "GigabitEthernet0/1") },
++            "1.3.6.1.2.1.47.1.1.1.1.11" => new[] { new SnmpObject("1.3.6.1.2.1.47.1.1.1.1.11.1", "FOC1234X5YZ") },
++            _ => null,
++        });
++        var run = Run(walker, "10.20.30.0/24");
++
++        var result = await run.ExecuteAsync(new[] { "10.20.30.2" }, "run-1", CancellationToken.None);
++
++        var device = Assert.Single(result.Devices);
++        Assert.Equal("serial:FOC1234X5YZ", device.DeviceKey);
++        Assert.Equal("Cisco", device.Vendor);
++        Assert.Equal("GigabitEthernet0/1", device.Interfaces[0].Name);
++    }
++
++    [Fact]
++    public async Task StopsAtTheRunLimitRatherThanSweepingEverything()
++    {
++        var walker = new FakeWalker((_, _) => new[] { new SnmpObject("1.3.6.1.2.1.1.5.0", "sw") });
++        var run = Run(walker, "10.20.0.0/22");
++        var targets = SubnetScope.Parse(new[] { "10.20.0.0/22" }).Hosts().Select(address => address.ToString()).ToList();
++
++        var result = await run.ExecuteAsync(targets, "run-1", CancellationToken.None);
++
++        Assert.True(result.HostsProbed <= DiscoveryRun.MaxDevicesPerRun);
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/RetryPolicyTests.cs b/connector/tests/TechMap.Connector.Core.Tests/RetryPolicyTests.cs
+new file mode 100644
+index 0000000..7dc49c0
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/RetryPolicyTests.cs
+@@ -0,0 +1,46 @@
++using TechMap.Connector.Core.Api;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++public sealed class RetryPolicyTests
++{
++    [Fact]
++    public void DoublesFromOneSecondAndStopsAtFiveMinutes()
++    {
++        Assert.Equal(TimeSpan.FromSeconds(1), RetryPolicy.DelayFor(1, () => 0));
++        Assert.Equal(TimeSpan.FromSeconds(2), RetryPolicy.DelayFor(2, () => 0));
++        Assert.Equal(TimeSpan.FromSeconds(4), RetryPolicy.DelayFor(3, () => 0));
++        Assert.Equal(TimeSpan.FromMinutes(5), RetryPolicy.DelayFor(40, () => 0));
++    }
++
++    [Fact]
++    public void AddsJitterButNeverBeyondTheCap()
++    {
++        var withJitter = RetryPolicy.DelayFor(3, () => 1);
++        Assert.True(withJitter > TimeSpan.FromSeconds(4));
++        Assert.True(withJitter <= RetryPolicy.Cap);
++    }
++
++    [Theory]
++    [InlineData(429, true)]
++    [InlineData(500, true)]
++    [InlineData(503, true)]
++    [InlineData(400, false)]
++    [InlineData(401, false)]
++    [InlineData(422, false)]
++    public void RetriesOnlyWhatCanChange(int status, bool retryable)
++    {
++        Assert.Equal(retryable, RetryPolicy.IsRetryable(status));
++    }
++
++    [Theory]
++    [InlineData(401, true)]
++    [InlineData(409, true)]
++    [InlineData(426, true)]
++    [InlineData(500, false)]
++    public void KnowsTheStatusesThatMeanStop(int status, bool terminal)
++    {
++        Assert.Equal(terminal, RetryPolicy.IsTerminal(status));
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/SpoolTests.cs b/connector/tests/TechMap.Connector.Core.Tests/SpoolTests.cs
+new file mode 100644
+index 0000000..9358634
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/SpoolTests.cs
+@@ -0,0 +1,76 @@
++using TechMap.Connector.Core.Spool;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++public sealed class SpoolTests : IDisposable
++{
++    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"techmap-spool-{Guid.NewGuid():N}");
++
++    [Fact]
++    public async Task KeepsTheNewestWhenTheCapIsReachedAndReportsTheGap()
++    {
++        var spool = new FileSpoolStore(_directory, maxItems: 2);
++        var now = DateTimeOffset.UnixEpoch;
++
++        Assert.Null(await spool.EnqueueAsync("run", "{\"n\":1}", CancellationToken.None));
++        now = now.AddSeconds(1);
++        Assert.Null(await spool.EnqueueAsync("run", "{\"n\":2}", CancellationToken.None));
++        var gap = await spool.EnqueueAsync("run", "{\"n\":3}", CancellationToken.None);
++
++        Assert.NotNull(gap);
++        Assert.Equal(2, spool.Count);
++
++        var items = await spool.PeekAsync(10, CancellationToken.None);
++        Assert.DoesNotContain(items, item => item.Json.Contains("\"n\":1", StringComparison.Ordinal));
++        Assert.Contains(items, item => item.Json.Contains("\"n\":3", StringComparison.Ordinal));
++    }
++
++    [Fact]
++    public async Task HandsOutGapsOnceAndThenForgetsThem()
++    {
++        var spool = new FileSpoolStore(_directory, maxItems: 1);
++
++        await spool.EnqueueAsync("run", "{}", CancellationToken.None);
++        await spool.EnqueueAsync("run", "{}", CancellationToken.None);
++
++        Assert.Single(await spool.DrainGapsAsync(CancellationToken.None));
++        Assert.Empty(await spool.DrainGapsAsync(CancellationToken.None));
++    }
++
++    [Fact]
++    public async Task SendsTheOldestFirstAndForgetsWhatWasSent()
++    {
++        var spool = new FileSpoolStore(_directory);
++
++        await spool.EnqueueAsync("run", "{\"n\":1}", CancellationToken.None);
++        await spool.EnqueueAsync("observations", "{\"n\":2}", CancellationToken.None);
++
++        var items = await spool.PeekAsync(10, CancellationToken.None);
++        Assert.Equal(2, items.Count);
++        Assert.Contains("\"n\":1", items[0].Json, StringComparison.Ordinal);
++
++        await spool.RemoveAsync(items[0].Id, CancellationToken.None);
++        Assert.Equal(1, spool.Count);
++    }
++
++    [Fact]
++    public async Task CountsFailuresSoABadItemIsVisible()
++    {
++        var spool = new FileSpoolStore(_directory);
++        await spool.EnqueueAsync("run", "{}", CancellationToken.None);
++
++        var item = (await spool.PeekAsync(1, CancellationToken.None))[0];
++        await spool.RecordFailureAsync(item.Id, CancellationToken.None);
++
++        Assert.Equal(1, (await spool.PeekAsync(1, CancellationToken.None))[0].Attempts);
++    }
++
++    public void Dispose()
++    {
++        if (Directory.Exists(_directory))
++        {
++            Directory.Delete(_directory, recursive: true);
++        }
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/SubnetScopeTests.cs b/connector/tests/TechMap.Connector.Core.Tests/SubnetScopeTests.cs
+new file mode 100644
+index 0000000..884b023
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/SubnetScopeTests.cs
+@@ -0,0 +1,55 @@
++using TechMap.Connector.Core.Discovery;
++using Xunit;
++
++namespace TechMap.Connector.Core.Tests;
++
++public sealed class SubnetScopeTests
++{
++    [Fact]
++    public void AllowsOnlyAddressesInsideTheConsentedRange()
++    {
++        var scope = SubnetScope.Parse(new[] { "10.20.30.0/24" });
++
++        Assert.True(scope.Allows("10.20.30.57"));
++        Assert.False(scope.Allows("10.20.31.57"));
++        Assert.False(scope.Allows("8.8.8.8"));
++    }
++
++    [Fact]
++    public void HandlesAPrefixThatIsNotOnAByteBoundary()
++    {
++        var scope = SubnetScope.Parse(new[] { "10.20.16.0/22" });
++
++        Assert.True(scope.Allows("10.20.16.1"));
++        Assert.True(scope.Allows("10.20.19.254"));
++        Assert.False(scope.Allows("10.20.20.1"));
++    }
++
++    [Fact]
++    public void RefusesARangeLargerThanTheConsentMayCover()
++    {
++        var error = Assert.Throws<ArgumentOutOfRangeException>(() => SubnetScope.Parse(new[] { "10.0.0.0/8" }));
++        Assert.Contains("/22", error.Message, StringComparison.Ordinal);
++    }
++
++    [Fact]
++    public void RefusesSomethingThatIsNotACidr()
++    {
++        Assert.Throws<FormatException>(() => SubnetScope.Parse(new[] { "10.20.30.0" }));
++        Assert.Throws<FormatException>(() => SubnetScope.Parse(new[] { "10.20.30.0/33" }));
++    }
++
++    [Fact]
++    public void RequiresAtLeastOneRange()
++    {
++        Assert.Throws<ArgumentException>(() => SubnetScope.Parse(Array.Empty<string>()));
++    }
++
++    [Fact]
++    public void EnumeratesUsableHostsOnly()
++    {
++        var hosts = SubnetScope.Parse(new[] { "10.20.30.0/30" }).Hosts().Select(address => address.ToString()).ToList();
++
++        Assert.Equal(new[] { "10.20.30.1", "10.20.30.2" }, hosts);
++    }
++}
+diff --git a/connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj b/connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj
+new file mode 100644
+index 0000000..2747a8b
+--- /dev/null
++++ b/connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj
+@@ -0,0 +1,14 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <TargetFramework>net8.0</TargetFramework>
++    <IsPackable>false</IsPackable>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
++    <PackageReference Include="xunit" Version="2.9.2" />
++    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\..\src\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
++  </ItemGroup>
++</Project>
+-- 
+2.34.1
+

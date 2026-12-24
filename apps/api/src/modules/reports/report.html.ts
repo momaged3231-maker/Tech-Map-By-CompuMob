@@ -1,3 +1,5 @@
+import { formatReportTime } from './report.clock';
+import { countOf } from './report.words';
 import type { ReportDocument, SiteReportDocument } from './report.types';
 
 /**
@@ -5,8 +7,8 @@ import type { ReportDocument, SiteReportDocument } from './report.types';
  *
  * Everything here is escaped. The document carries no scripts, no external
  * stylesheet, no font fetch and no image, so it prints the same offline and nothing
- * in it can phone home. A client can print to PDF from the browser; that is the
- * export, and it is why there is no PDF library in the dependency tree.
+ * in it can phone home. Printing this page is still the quick export; the file
+ * export is report.pdf.ts, which writes the PDF itself for the same reason.
  */
 /**
  * The paperwork that goes with the site: what it is, what file, which version.
@@ -26,20 +28,16 @@ function renderDocuments(documents: ReportDocument[]): string {
   return `<table><thead><tr><th>Title</th><th>Kind</th><th>File</th><th>Version</th><th>Added</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
-/**
- * The report is read by people in Cairo, so it says the time they will recognise.
- * The stored timestamp stays UTC ISO; only the rendering is localised, and the zone
- * is printed next to it so nobody has to guess which clock a report is on.
- */
-const CAIRO_CLOCK = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Africa/Cairo',
-  dateStyle: 'medium',
-  timeStyle: 'short',
-});
 
 export function renderSiteReportHtml(report: SiteReportDocument): string {
-  const summary = `${report.totals.assets} assets, ${report.totals.interfaces} interfaces, ${report.totals.addresses} addresses, ${report.totals.segments} segments, ${report.totals.connections} connections`;
-  const generated = `${CAIRO_CLOCK.format(new Date(report.generatedAt))} (Africa/Cairo)`;
+  const summary = [
+    countOf(report.totals.assets, 'asset'),
+    countOf(report.totals.interfaces, 'interface'),
+    countOf(report.totals.addresses, 'address', 'addresses'),
+    countOf(report.totals.segments, 'segment'),
+    countOf(report.totals.connections, 'connection'),
+  ].join(', ');
+  const generated = formatReportTime(report.generatedAt);
 
   return `<!doctype html>
 <html lang="en">

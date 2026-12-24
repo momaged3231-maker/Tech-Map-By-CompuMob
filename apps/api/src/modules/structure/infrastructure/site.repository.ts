@@ -52,7 +52,6 @@ export class SiteRepository {
       values: [tenantId, options.customerId ?? null, options.includeArchived ?? false],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: toSite,
     });
   }

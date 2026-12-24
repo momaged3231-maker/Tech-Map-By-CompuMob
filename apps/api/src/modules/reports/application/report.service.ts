@@ -5,6 +5,7 @@ import { UnitOfWork } from '../../../database/unit-of-work';
 import { ReportRepository } from '../infrastructure/report.repository';
 import { buildSiteReport } from '../report.builder';
 import { renderSiteReportHtml } from '../report.html';
+import { renderSiteReportPdf, siteReportPdfFilename } from '../report.pdf';
 import type { SiteReportDocument } from '../report.types';
 
 /**
@@ -38,5 +39,14 @@ export class ReportService {
 
   async siteReportHtml(context: RequestContext, siteId: string): Promise<string> {
     return renderSiteReportHtml(await this.siteReport(context, siteId));
+  }
+
+  /**
+   * The same document as a file. It is built from the same report, so the PDF and
+   * the page can never describe the site differently; only the rendering differs.
+   */
+  async siteReportPdf(context: RequestContext, siteId: string): Promise<{ bytes: Buffer; filename: string }> {
+    const report = await this.siteReport(context, siteId);
+    return { bytes: renderSiteReportPdf(report), filename: siteReportPdfFilename(report) };
   }
 }

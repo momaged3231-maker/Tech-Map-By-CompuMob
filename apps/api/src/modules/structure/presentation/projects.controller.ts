@@ -11,7 +11,7 @@ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
 import { ProjectService } from '../application/project.service';
-import { PROJECT_SORTS } from '../infrastructure/project.repository';
+import { PROJECT_SITE_SORTS, PROJECT_SORTS } from '../infrastructure/project.repository';
 import { CreateProjectDto, LinkSiteDto, UpdateProjectDto } from './dto';
 
 @ApiTags('projects')
@@ -80,9 +80,10 @@ export class ProjectsController {
   async listSites(
     @Req() request: AuthenticatedRequest,
     @Param('projectId') projectId: string,
-  ): Promise<{ data: SiteSummary[] }> {
+    @Query() query: RawPageQuery,
+  ): Promise<Paged<SiteSummary>> {
     const context = await this.context(request);
-    return { data: await this.projects.listSites(context, projectId) };
+    return this.projects.listSites(context, projectId, parsePageQuery(query, PROJECT_SITE_SORTS));
   }
 
   @Post(':projectId/sites')

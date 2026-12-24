@@ -81,7 +81,6 @@ export class MembershipAdminRepository {
       page: options.page,
       // One box over the name people use and the address they signed in with.
       search: { expr: "concat_ws(' ', u.display_name, u.email)", value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.email, id: row.id }),
       map: toMember,
     });
   }
@@ -155,7 +154,6 @@ export class MembershipAdminRepository {
       values: [tenantId],
       page: options.page,
       search: { expr: 'email', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
       map: toInvitation,
     });
   }

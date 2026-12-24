@@ -3,6 +3,22 @@ import type { PoolClient } from 'pg';
 import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { DocumentKind, DocumentLinkSummary, DocumentSummary, Provenance } from '@techmap/contracts';
 
+interface LinkRow {
+  id: string;
+  document_id: string;
+  asset_id: string | null;
+  site_id: string | null;
+  created_at: Date;
+}
+
+const toLink = (row: LinkRow): DocumentLinkSummary => ({
+  id: row.id,
+  documentId: row.document_id,
+  assetId: row.asset_id,
+  siteId: row.site_id,
+  createdAt: row.created_at.toISOString(),
+});
+
 interface DocumentRow {
   id: string;
   title: string;
@@ -52,6 +68,14 @@ function toDocument(row: DocumentRow): DocumentSummary {
 }
 
 /** Sort allowlist for document lists. */
+export const DOCUMENT_LINK_SORTS: SortSpec = {
+  columns: {
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'asc',
+};
+
 export const DOCUMENT_SORTS: SortSpec = {
   columns: {
     title: { expr: 'd.title', cast: 'text' },
@@ -101,7 +125,6 @@ export class DocumentRepository {
       values: [tenantId, options.assetId ?? null, options.siteId ?? null, options.includeSuperseded ?? false],
       page: options.page,
       search: { expr: 'd.title', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.title, id: row.id }),
       map: toDocument,
       countExpression: 'count(distinct d.id)::int',
     });
@@ -224,24 +247,20 @@ export class DocumentRepository {
     );
   }
 
-  async listLinks(client: PoolClient, tenantId: string, documentId: string): Promise<DocumentLinkSummary[]> {
-    const { rows } = await client.query<{
-      id: string;
-      document_id: string;
-      asset_id: string | null;
-      site_id: string | null;
-      created_at: Date;
-    }>(
-      `select id, document_id, asset_id, site_id, created_at from document_links
-        where tenant_id = $1 and document_id = $2 order by created_at`,
-      [tenantId, documentId],
-    );
-    return rows.map((row) => ({
-      id: row.id,
-      documentId: row.document_id,
-      assetId: row.asset_id,
-      siteId: row.site_id,
-      createdAt: row.created_at.toISOString(),
-    }));
+  async listLinks(
+    client: PoolClient,
+    tenantId: string,
+    documentId: string,
+    page: PageQuery,
+  ): Promise<Paged<DocumentLinkSummary>> {
+    return pagedQuery<LinkRow, DocumentLinkSummary>({
+      client,
+      select: 'id, document_id, asset_id, site_id, created_at',
+      from: 'document_links',
+      where: ['tenant_id = $1', 'document_id = $2'],
+      values: [tenantId, documentId],
+      page,
+      map: toLink,
+    });
   }
 }

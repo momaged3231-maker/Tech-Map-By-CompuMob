@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
@@ -76,7 +76,7 @@ export default function NetworksPage() {
     networkId ? `/api/v1/network-segments?networkId=${networkId}&q=${encodeURIComponent(query)}` : null,
   );
   const [segmentId, setSegmentId] = useState('');
-  const members = useApi<Member[]>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
+  const members = usePagedApi<Member>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
 
   const [vlanNumber, setVlanNumber] = useState('10');
   const [vlanName, setVlanName] = useState('');
@@ -326,6 +326,12 @@ export default function NetworksPage() {
               ))}
             </ul>
           )}
+          <Pager
+            page={members.page}
+            atFirstPage={members.atFirstPage}
+            onNext={members.next}
+            onPrevious={members.previous}
+          />
         </section>
       ) : null}
 

@@ -14,6 +14,14 @@ interface ProjectRow {
 
 const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at, archived_at';
 
+interface SiteRow {
+  id: string;
+  customer_id: string;
+  name: string;
+  created_at: Date;
+  archived_at: Date | null;
+}
+
 function toProject(row: ProjectRow): ProjectSummary {
   return {
     id: row.id,
@@ -26,6 +34,16 @@ function toProject(row: ProjectRow): ProjectSummary {
 }
 
 /** Sort allowlist for project lists. */
+/** The sites of a project: a project can hold many, so its list pages too. */
+export const PROJECT_SITE_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 's.name', cast: 'text' },
+    createdAt: { expr: 's.created_at', cast: 'timestamptz' },
+  },
+  default: 'name',
+  defaultDirection: 'asc',
+};
+
 export const PROJECT_SORTS: SortSpec = {
   columns: {
     name: { expr: 'name', cast: 'text' },
@@ -54,7 +72,6 @@ export class ProjectRepository {
       values: [tenantId, options.customerId ?? null, options.includeArchived ?? false],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: toProject,
     });
   }
@@ -97,28 +114,42 @@ export class ProjectRepository {
     return row ? toProject(row) : null;
   }
 
-  async listProjectSites(client: PoolClient, tenantId: string, projectId: string): Promise<SiteSummary[]> {
-    const { rows } = await client.query<{
-      id: string;
-      customer_id: string;
-      name: string;
-      created_at: Date;
-      archived_at: Date | null;
-    }>(
-      `select s.id, s.customer_id, s.name, s.created_at, s.archived_at
-         from project_sites ps
-         join sites s on s.id = ps.site_id and s.tenant_id = ps.tenant_id
-        where ps.tenant_id = $1 and ps.project_id = $2
-        order by s.name`,
-      [tenantId, projectId],
+  async listProjectSites(
+    client: PoolClient,
+    tenantId: string,
+    projectId: string,
+    page: PageQuery,
+  ): Promise<Paged<SiteSummary>> {
+    return pagedQuery<SiteRow, SiteSummary>({
+      client,
+      select: 's.id, s.customer_id, s.name, s.created_at, s.archived_at',
+      from: 'project_sites ps join sites s on s.id = ps.site_id and s.tenant_id = ps.tenant_id',
+      where: ['ps.tenant_id = $1', 'ps.project_id = $2'],
+      values: [tenantId, projectId],
+      page,
+      idExpr: 's.id',
+      map: (row) => ({
+        id: row.id,
+        customerId: row.customer_id,
+        name: row.name,
+        createdAt: row.created_at.toISOString(),
+        archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+      }),
+    });
+  }
+
+  /** Whether this project already holds this site; the link endpoint needs one answer. */
+  async isSiteLinked(
+    client: PoolClient,
+    tenantId: string,
+    projectId: string,
+    siteId: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query(
+      'select 1 from project_sites where tenant_id = $1 and project_id = $2 and site_id = $3',
+      [tenantId, projectId, siteId],
     );
-    return rows.map((row) => ({
-      id: row.id,
-      customerId: row.customer_id,
-      name: row.name,
-      createdAt: row.created_at.toISOString(),
-      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
-    }));
+    return rows.length > 0;
   }
 
   /**

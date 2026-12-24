@@ -40,10 +40,12 @@ export default function ProjectsPage() {
   const [message, setMessage] = useState('');
 
   const [selected, setSelected] = useState<Project | null>(null);
-  const [projectSites, setProjectSites] = useState<Site[]>([]);
   const [customerSites, setCustomerSites] = useState<Site[]>([]);
   const [siteId, setSiteId] = useState('');
   const [renameTo, setRenameTo] = useState('');
+
+  // The sites linked to the selected project, one page at a time.
+  const projectSites = usePagedApi<Site>(selected ? `/api/v1/projects/${selected.id}/sites` : null);
 
   useEffect(() => {
     const first = customers.data?.[0];
@@ -52,26 +54,19 @@ export default function ProjectsPage() {
 
   const loadProject = useCallback(async (project: Project) => {
     setSelected(project);
-    setProjectSites([]);
     setCustomerSites([]);
     setSiteId('');
     setRenameTo(project.name);
     setMessage('');
 
     try {
-      const [linked, available] = await Promise.all([
-        apiFetch(`/api/v1/projects/${project.id}/sites`),
-        apiFetch(`/api/v1/sites?customerId=${project.customerId}`),
-      ]);
-      if (!linked.ok) {
-        setMessage((await readApiError(linked)).message ?? 'Could not load the sites of this project.');
-        return;
-      }
+      // The linked sites come from the paged endpoint through usePagedApi below, so
+      // this only loads the customer's sites to choose from.
+      const available = await apiFetch(`/api/v1/sites?customerId=${project.customerId}&limit=100`);
       if (!available.ok) {
         setMessage((await readApiError(available)).message ?? 'Could not load the customer sites.');
         return;
       }
-      setProjectSites(((await linked.json()) as { data: Site[] }).data);
       setCustomerSites(((await available.json()) as { data: Site[] }).data);
     } catch {
       setMessage('The API did not answer. Try again in a moment.');
@@ -171,6 +166,8 @@ export default function ProjectsPage() {
         );
         return;
       }
+      setSiteId('');
+      projectSites.reload();
       await loadProject(selected);
     } catch {
       setMessage('The API did not answer. Try again in a moment.');
@@ -276,15 +273,21 @@ export default function ProjectsPage() {
           </form>
 
           <h3>Linked sites</h3>
-          {projectSites.length === 0 ? (
+          {(projectSites.data ?? []).length === 0 ? (
             <p>No sites linked yet.</p>
           ) : (
             <ul>
-              {projectSites.map((site) => (
+              {(projectSites.data ?? []).map((site) => (
                 <li key={site.id}>{site.name}</li>
               ))}
             </ul>
           )}
+          <Pager
+            page={projectSites.page}
+            atFirstPage={projectSites.atFirstPage}
+            onNext={projectSites.next}
+            onPrevious={projectSites.previous}
+          />
 
           <form onSubmit={onLink}>
             <label htmlFor="site">Link a site of this customer</label>{' '}
@@ -292,7 +295,7 @@ export default function ProjectsPage() {
             <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
               <option value="">Choose…</option>
               {customerSites
-                .filter((site) => !projectSites.some((linked) => linked.id === site.id))
+                .filter((site) => !(projectSites.data ?? []).some((linked) => linked.id === site.id))
                 .map((site) => (
                   <option key={site.id} value={site.id}>
                     {site.name}

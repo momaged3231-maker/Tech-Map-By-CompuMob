@@ -28,7 +28,6 @@ export class CatalogRepository {
       values: [tenantId],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name.toLowerCase(), id: row.id }),
       map: (row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }),
     });
   }
@@ -59,7 +58,6 @@ export class CatalogRepository {
       values: [tenantId, options.manufacturerId ?? null],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name.toLowerCase(), id: row.id }),
       map: (row) => ({
         id: row.id,
         manufacturerId: row.manufacturer_id,

@@ -14,6 +14,7 @@ import {
   isInvalidTextRepresentation,
   isUniqueViolation,
 } from '../../../common/pg-errors';
+import type { PageQuery, Paged } from '../../../common/pagination';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { InterfaceRepository } from '../infrastructure/interface.repository';
@@ -43,10 +44,10 @@ export class AddressService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, interfaceId: string): Promise<AddressSummary[]> {
+  async list(context: RequestContext, interfaceId: string, page: PageQuery): Promise<Paged<AddressSummary>> {
     assertCan(context.role, 'address', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listAddresses(client, context.tenantId, interfaceId),
+      this.repository.listAddresses(client, context.tenantId, interfaceId, page),
     );
   }
 

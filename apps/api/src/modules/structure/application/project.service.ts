@@ -97,10 +97,10 @@ export class ProjectService {
     });
   }
 
-  async listSites(context: RequestContext, projectId: string): Promise<SiteSummary[]> {
+  async listSites(context: RequestContext, projectId: string, page: PageQuery): Promise<Paged<SiteSummary>> {
     assertCan(context.role, 'project', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listProjectSites(client, context.tenantId, projectId),
+      this.repository.listProjectSites(client, context.tenantId, projectId, page),
     );
   }
 
@@ -137,8 +137,7 @@ export class ProjectService {
 
       // No row inserted: either the link already exists, or the site is not this
       // customer's. Only the first is a success without a new audit event.
-      const sites = await this.repository.listProjectSites(client, context.tenantId, projectId);
-      if (sites.some((site) => site.id === siteId)) {
+      if (await this.repository.isSiteLinked(client, context.tenantId, projectId, siteId)) {
         return { projectId, siteId, linked: false };
       }
       throw new NotFoundException('Site not found for this customer');

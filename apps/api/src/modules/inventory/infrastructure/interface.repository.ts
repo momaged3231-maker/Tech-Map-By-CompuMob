@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import type { AddressSummary, InterfaceKind, InterfaceSummary, Provenance } from '@techmap/contracts';
+import { pagedQuery, type PageQuery, type Paged, type SortSpec } from '../../../common/pagination';
 
 interface InterfaceRow {
   id: string;
@@ -24,6 +25,30 @@ interface AddressRow {
 
 const INTERFACE_COLUMNS = 'id, asset_id, name, mac_address, kind, provenance, created_at';
 const ADDRESS_COLUMNS = 'id, interface_id, host(address) as address, family(address) as family, is_primary, provenance, created_at';
+// The paged list orders by the stored `inet` value, not by the text the client
+// reads, so the page boundary and the ordering agree: a qualified name in ORDER BY
+// cannot be confused with the `address` output alias.
+const ADDRESS_LIST_COLUMNS =
+  'a.id, a.interface_id, host(a.address) as address, family(a.address) as family, a.is_primary, a.provenance, a.created_at';
+
+/** Sort allowlists for the two child lists of an asset. */
+export const INTERFACE_SORTS: SortSpec = {
+  columns: {
+    name: { expr: 'name', cast: 'text' },
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'name',
+  defaultDirection: 'asc',
+};
+
+export const ADDRESS_SORTS: SortSpec = {
+  columns: {
+    address: { expr: 'a.address', cast: 'inet' },
+    createdAt: { expr: 'a.created_at', cast: 'timestamptz' },
+  },
+  default: 'address',
+  defaultDirection: 'asc',
+};
 
 function toInterface(row: InterfaceRow): InterfaceSummary {
   return {
@@ -51,13 +76,21 @@ function toAddress(row: AddressRow): AddressSummary {
 
 @Injectable()
 export class InterfaceRepository {
-  async listInterfaces(client: PoolClient, tenantId: string, assetId: string): Promise<InterfaceSummary[]> {
-    const { rows } = await client.query<InterfaceRow>(
-      `select ${INTERFACE_COLUMNS} from network_interfaces
-        where tenant_id = $1 and asset_id = $2 order by name`,
-      [tenantId, assetId],
-    );
-    return rows.map(toInterface);
+  async listInterfaces(
+    client: PoolClient,
+    tenantId: string,
+    assetId: string,
+    page: PageQuery,
+  ): Promise<Paged<InterfaceSummary>> {
+    return pagedQuery<InterfaceRow, InterfaceSummary>({
+      client,
+      select: INTERFACE_COLUMNS,
+      from: 'network_interfaces',
+      where: ['tenant_id = $1', 'asset_id = $2'],
+      values: [tenantId, assetId],
+      page,
+      map: toInterface,
+    });
   }
 
   async findInterface(client: PoolClient, tenantId: string, interfaceId: string): Promise<InterfaceSummary | null> {
@@ -96,13 +129,22 @@ export class InterfaceRepository {
     return row ? toInterface(row) : null;
   }
 
-  async listAddresses(client: PoolClient, tenantId: string, interfaceId: string): Promise<AddressSummary[]> {
-    const { rows } = await client.query<AddressRow>(
-      `select ${ADDRESS_COLUMNS} from interface_addresses
-        where tenant_id = $1 and interface_id = $2 order by address`,
-      [tenantId, interfaceId],
-    );
-    return rows.map(toAddress);
+  async listAddresses(
+    client: PoolClient,
+    tenantId: string,
+    interfaceId: string,
+    page: PageQuery,
+  ): Promise<Paged<AddressSummary>> {
+    return pagedQuery<AddressRow, AddressSummary>({
+      client,
+      select: ADDRESS_LIST_COLUMNS,
+      from: 'interface_addresses a',
+      where: ['a.tenant_id = $1', 'a.interface_id = $2'],
+      values: [tenantId, interfaceId],
+      page,
+      idExpr: 'a.id',
+      map: toAddress,
+    });
   }
 
   async findAddress(client: PoolClient, tenantId: string, addressId: string): Promise<AddressSummary | null> {

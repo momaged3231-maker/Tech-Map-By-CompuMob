@@ -15,8 +15,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AddressSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { AddressService } from '../application/address.service';
+import { ADDRESS_SORTS } from '../infrastructure/interface.repository';
 import { CreateAddressDto, UpdateAddressDto } from './dto';
 
 @ApiTags('addresses')
@@ -37,11 +39,11 @@ export class AddressesController {
   @ApiOperation({ summary: 'List the addresses on an interface' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('interfaceId') interfaceId?: string,
-  ): Promise<{ data: AddressSummary[] }> {
-    if (!interfaceId) throw new BadRequestException('interfaceId is required');
+    @Query() query: RawPageQuery & { interfaceId?: string },
+  ): Promise<Paged<AddressSummary>> {
+    if (!query.interfaceId) throw new BadRequestException('interfaceId is required');
     const context = await this.context(request);
-    return { data: await this.addresses.list(context, interfaceId) };
+    return this.addresses.list(context, query.interfaceId, parsePageQuery(query, ADDRESS_SORTS));
   }
 
   @Post()

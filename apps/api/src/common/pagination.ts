@@ -134,8 +134,6 @@ export interface PagedQueryInput<Row extends QueryResultRow, Item> {
   search?: { expr: string; value: string | null };
   /** Row id expression; defaults to `id`. */
   idExpr?: string;
-  /** Cursor value of a row; read from the selected columns. */
-  cursorOf: (row: Row) => { key: string; id: string };
   map: (row: Row) => Item;
   /** COUNT expression, for a FROM clause whose joins can duplicate rows. */
   countExpression?: string;
@@ -178,8 +176,13 @@ export async function pagedQuery<Row extends QueryResultRow, Item>(
   }
   const limitParam = listValues.push(page.limit + 1);
 
-  const listed = await client.query<Row>(
-    `select ${select} from ${from}
+  // The cursor value is read from the database, as the sort expression that is in
+  // use, instead of from the mapped item. A list that allows more than one sort
+  // needs the key of the sort the caller chose: reading a fixed field meant a page
+  // two request compared a title against a timestamptz, which either failed or
+  // skipped rows.
+  const listed = await client.query<Row & { __cursor_value: string }>(
+    `select ${select}, (${page.sort.expr})::text as __cursor_value from ${from}
       ${listPredicates.length ? `where ${listPredicates.join(' and ')}` : ''}
       order by ${page.sort.expr} ${page.direction}, ${idExpr} ${page.direction}
       limit $${limitParam}`,
@@ -189,7 +192,10 @@ export async function pagedQuery<Row extends QueryResultRow, Item>(
   const hasMore = listed.rows.length > page.limit;
   const rows = hasMore ? listed.rows.slice(0, page.limit) : listed.rows;
   const last = rows[rows.length - 1];
-  const nextCursor = hasMore && last ? encodeCursor(input.cursorOf(last).key, input.cursorOf(last).id) : null;
+  const nextCursor =
+    hasMore && last
+      ? encodeCursor(last.__cursor_value, String((last as unknown as { id: unknown }).id))
+      : null;
 
   return { data: rows.map(map), page: { limit: page.limit, total, nextCursor } };
 }

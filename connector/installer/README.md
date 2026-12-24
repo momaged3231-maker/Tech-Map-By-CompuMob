@@ -23,7 +23,10 @@ Copy-Item ../artifacts/connector/service/TechMap.Connector.Service.exe installer
 Copy-Item ../artifacts/connector/tray/TechMap.Connector.Tray.exe installer/payload/
 Copy-Item ../artifacts/connector/service/appsettings.json installer/payload/
 
-wix build installer/TechMap.Connector.Installer.wxs -arch x64 -o ../artifacts/TechMap.Connector.msi
+# From the repository root: WiX resolves the payload paths against the working directory,
+# not against the .wxs, so the sources are named from the root.
+cd ..
+wix build connector/installer/TechMap.Connector.Installer.wxs -arch x64 -o artifacts/TechMap.Connector.msi
 ```
 
 CI does exactly this on a Windows runner (`.github/workflows/connector.yml`) and uploads the

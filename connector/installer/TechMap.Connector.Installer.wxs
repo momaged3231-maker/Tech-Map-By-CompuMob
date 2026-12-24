@@ -50,7 +50,7 @@
       <Directory Id="INSTALLFOLDER" Name="TechMap Connector">
 
         <Component Id="ServiceBinary" Guid="8a2f6c14-5d3b-4e77-9b21-6c0d4a8e5f31">
-          <File Id="ServiceExe" Source="payload\TechMap.Connector.Service.exe" KeyPath="yes" />
+          <File Id="ServiceExe" Source="connector\installer\payload\TechMap.Connector.Service.exe" KeyPath="yes" />
 
           <!--
             The service: automatic start, restarted by the service manager if it dies. The
@@ -77,11 +77,11 @@
         </Component>
 
         <Component Id="TrayBinary" Guid="b71e4d90-2c58-4a3f-8e16-9d7f0b5c3a42">
-          <File Id="TrayExe" Source="payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
+          <File Id="TrayExe" Source="connector\installer\payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
         </Component>
 
         <Component Id="ShippedSettings" Guid="c0d58a37-9e41-4b62-8f70-1a3c6e9d2b58">
-          <File Id="AppSettings" Source="payload\appsettings.json" KeyPath="yes" />
+          <File Id="AppSettings" Source="connector\installer\payload\appsettings.json" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>

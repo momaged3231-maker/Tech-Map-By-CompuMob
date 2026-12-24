@@ -200,9 +200,11 @@ export default function SiteConnectorPage() {
                   onChange={(event) => setSubnets(event.target.value)}
                 />
               </Field>
-              <button type="submit" className="btn btn--primary" disabled={busy}>
-                {busy ? 'Saving…' : 'Save setting'}
-              </button>
+              <div className="row" style={{ alignItems: 'end' }}>
+                <button type="submit" className="btn btn--primary" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save setting'}
+                </button>
+              </div>
             </form>
           </CardBody>
         )}

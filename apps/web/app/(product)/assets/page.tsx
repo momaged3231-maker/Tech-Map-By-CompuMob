@@ -203,7 +203,6 @@ export default function AssetsPage() {
               type="button"
               className="btn btn--primary"
               onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
-              disabled={!scope.siteId}
               aria-expanded={adding === 'asset'}
             >
               <IconPlus size={15} /> New asset

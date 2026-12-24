@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The one project that speaks to a device. It is separate so that "we never write to a
+    device" is a property of the Core interface plus a small adapter somebody reviews, rather
+    than a claim spread through the discovery logic.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>TechMap.Connector.Snmp</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Lextm.SharpSnmpLib" Version="12.5.7" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
+  </ItemGroup>
+</Project>

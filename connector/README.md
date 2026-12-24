@@ -2,11 +2,12 @@
 
 The Windows-side agent described in `../Documentation/16-DISCOVERY_CONNECTOR_SPEC.md`.
 
-**Status: not compiled.** There is no .NET SDK in the environment this was written in, so
-nothing here has been built or run. Treat it as a shape to compile on a machine with the SDK,
-not as working software. What *is* true is the structure: discovery, matching, spooling and
-the API client are plain C# with no Windows dependency, so the first `dotnet build` is a fair
-test of them rather than a debugging session.
+**Status: not compiled here.** There is no .NET SDK in the environment this was written in, so
+nothing in this folder has been built or run by the author. The GitHub Actions job in
+`.github/workflows/connector.yml` builds and tests it on windows-latest on every change under
+`connector/`, which is where the real answer comes from. What *is* true is the structure:
+discovery, matching, spooling and the API client are plain C# with no Windows dependency, so
+the tests run anywhere the SDK exists.
 
 ## Layout
 
@@ -22,6 +23,7 @@ connector/
       Api/                           the connector endpoints, the retry policy, the client
       Spool/                         ISpoolStore and a file-backed spool
       Config/                        ConnectorSettings and its validation
+    TechMap.Connector.Snmp/          the SNMP adapter: SharpSnmpLib, Get and Walk only
     TechMap.Connector.Service/       the Windows Service: token store (DPAPI), worker, status
     TechMap.Connector.Tray/          the tray icon: reads the status file, nothing else
   tests/
@@ -42,10 +44,11 @@ WinForms. The first two do not.
 
 ## What is deliberately missing
 
-- **The SNMP adapter.** `ISnmpWalker` is the read-only contract; the class that speaks SNMP
-  (SharpSnmpLib or equivalent) is a separate project with its own review, because that is
-  where "we never write to a device" has to be true in code. Until it exists,
-  `PendingSnmpWalkerFactory` throws instead of pretending to scan.
+- **A compiled SNMP adapter.** `src/TechMap.Connector.Snmp` speaks SNMP through
+  SharpSnmpLib and is wired into the service, but it has never been compiled: it was written
+  where no .NET SDK exists. The connector CI job (`.github/workflows/connector.yml`, Windows)
+  is what turns that into a real build, and its first run is expected to find small mistakes
+  in the library calls.
 - **The installer.** Enrollment codes, service registration and the update path are described
   in the specification, not implemented here.
 - **The server side.** `/api/v1/connector/*`, the token table, consents, runs, observations and

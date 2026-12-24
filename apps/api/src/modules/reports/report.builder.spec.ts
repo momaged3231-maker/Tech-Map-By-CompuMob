@@ -25,6 +25,10 @@ const source: SiteReportSource = {
     { label: 'Uplink to core', kind: 'ethernet', endpoints: ['SW-01 Gi0/1', 'SW-01 Gi0/2'] },
     { label: 'Spare run', kind: 'ethernet', endpoints: ['SW-01 Gi0/2'] },
   ],
+  documents: [
+    { title: 'Site plan', kind: 'drawing', filename: 'plan-v2.pdf', version: 2, addedAt: '2026-12-23T10:00:00.000Z' },
+    { title: 'Fire certificate', kind: 'certificate', filename: 'fire.pdf', version: 1, addedAt: '2026-12-20T10:00:00.000Z' },
+  ],
 };
 
 describe('buildSiteReport', () => {
@@ -39,7 +43,30 @@ describe('buildSiteReport', () => {
 
   it('counts what it prints, so the summary cannot contradict the tables', () => {
     const report = buildSiteReport(source);
-    expect(report.totals).toMatchObject({ assets: 3, interfaces: 2, addresses: 2, segments: 2, connections: 2 });
+    expect(report.totals).toMatchObject({
+      assets: 3,
+      interfaces: 2,
+      addresses: 2,
+      segments: 2,
+      connections: 2,
+      documents: 2,
+    });
+  });
+
+  it('lists the site documents by title, with the version a reader should ask for', () => {
+    const report = buildSiteReport(source);
+    expect(report.documents.map((document) => `${document.title} v${document.version}`)).toEqual([
+      'Fire certificate v1',
+      'Site plan v2',
+    ]);
+    const html = renderSiteReportHtml(report);
+    expect(html).toContain('Site plan');
+    expect(html).toContain('plan-v2.pdf');
+  });
+
+  it('says when a site has no documents instead of leaving a silent gap', () => {
+    const html = renderSiteReportHtml(buildSiteReport({ ...source, documents: [] }));
+    expect(html).toContain('No documents are attached to this site.');
   });
 
   it('orders assets by tag and addresses primary first', () => {

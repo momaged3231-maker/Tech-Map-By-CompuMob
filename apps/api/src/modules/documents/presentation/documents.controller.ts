@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -32,7 +33,7 @@ import {
 import { type RequestContext } from '../../../common/request-context';
 import { DocumentService } from '../application/document.service';
 import { DOCUMENT_SORTS } from '../infrastructure/document.repository';
-import { CreateDocumentLinkDto, UploadDocumentDto } from './dto';
+import { CreateDocumentLinkDto, ReplaceDocumentDto, UploadDocumentDto } from './dto';
 
 /** The subset of a multipart file this endpoint uses. */
 interface UploadedFileLike {
@@ -60,12 +61,13 @@ export class DocumentsController {
   @ApiOperation({ summary: 'List documents, optionally for one asset or one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { assetId?: string; siteId?: string },
+    @Query() query: RawPageQuery & { assetId?: string; siteId?: string; includeSuperseded?: string },
   ): Promise<Paged<DocumentSummary>> {
     const context = await this.context(request);
     return this.documents.list(context, {
       assetId: query.assetId,
       siteId: query.siteId,
+      includeSuperseded: query.includeSuperseded === 'true',
       search: searchTerm(query.q),
       page: parsePageQuery(query, DOCUMENT_SORTS),
     });
@@ -92,6 +94,41 @@ export class DocumentsController {
         bytes: file.buffer,
       }),
     };
+  }
+
+  @Post(':documentId/versions')
+  @HttpCode(201)
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: DOCUMENT_MAX_BYTES } }))
+  @ApiOperation({ summary: 'Upload a new version; the old one stays as history' })
+  async replace(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+    @Body() body: ReplaceDocumentDto,
+    @UploadedFile() file?: UploadedFileLike,
+  ): Promise<{ data: DocumentSummary }> {
+    if (!file) throw new BadRequestException({ message: 'A file is required', code: 'DOCUMENT_FILE_REQUIRED' });
+    const context = await this.context(request);
+    return {
+      data: await this.documents.replace(context, documentId, {
+        filename: file.originalname,
+        mimeType: file.mimetype,
+        bytes: file.buffer,
+        title: body.title,
+        kind: body.kind,
+      }),
+    };
+  }
+
+  @Delete(':documentId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Delete a document; it leaves the lists and keeps its audit trail' })
+  async remove(
+    @Req() request: AuthenticatedRequest,
+    @Param('documentId') documentId: string,
+  ): Promise<void> {
+    const context = await this.context(request);
+    await this.documents.remove(context, documentId);
   }
 
   @Get('storage-policy')

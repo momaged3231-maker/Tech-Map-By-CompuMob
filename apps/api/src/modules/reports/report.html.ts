@@ -1,4 +1,4 @@
-import type { SiteReportDocument } from './report.types';
+import type { ReportDocument, SiteReportDocument } from './report.types';
 
 /**
  * Renders the report as a self-contained HTML document with print styles.
@@ -8,6 +8,24 @@ import type { SiteReportDocument } from './report.types';
  * in it can phone home. A client can print to PDF from the browser; that is the
  * export, and it is why there is no PDF library in the dependency tree.
  */
+/**
+ * The paperwork that goes with the site: what it is, what file, which version.
+ * A site with none says so, rather than leaving the reader to wonder whether the
+ * section was forgotten.
+ */
+function renderDocuments(documents: ReportDocument[]): string {
+  if (documents.length === 0) return '<p class="muted">No documents are attached to this site.</p>';
+  const rows = documents
+    .map(
+      (item) =>
+        `<tr><td>${escapeHtml(item.title)}</td><td>${escapeHtml(humanize(item.kind))}</td>` +
+        `<td>${escapeHtml(item.filename)}</td><td>v${item.version}</td>` +
+        `<td>${escapeHtml(item.addedAt.slice(0, 10))}</td></tr>`,
+    )
+    .join('');
+  return `<table><thead><tr><th>Title</th><th>Kind</th><th>File</th><th>Version</th><th>Added</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+
 export function renderSiteReportHtml(report: SiteReportDocument): string {
   const summary = `${report.totals.assets} assets, ${report.totals.interfaces} interfaces, ${report.totals.addresses} addresses, ${report.totals.segments} segments, ${report.totals.connections} connections`;
   const generated = report.generatedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC').replace(/Z$/, ' UTC');
@@ -81,6 +99,8 @@ ${report.segments
 </table>`
 }
 
+<h2>Documents</h2>
+${renderDocuments(report.documents)}
 <h2>Documented connections</h2>
 ${
   report.connections.length === 0

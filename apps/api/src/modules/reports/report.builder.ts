@@ -1,6 +1,7 @@
 import type {
   ReportAsset,
   ReportConnection,
+  ReportDocument,
   ReportGaps,
   ReportInterface,
   ReportSegment,
@@ -47,6 +48,13 @@ export interface SiteReportSource {
     kind: string;
     /** Each end as the client should read it: interface name with its asset tag. */
     endpoints: string[];
+  }[];
+  documents: {
+    title: string;
+    kind: string;
+    filename: string;
+    version: number;
+    addedAt: string;
   }[];
   generatedAt: string;
 }
@@ -113,6 +121,16 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 
+  const documents: ReportDocument[] = source.documents
+    .map((document) => ({
+      title: document.title,
+      kind: document.kind,
+      filename: document.filename,
+      version: document.version,
+      addedAt: document.addedAt,
+    }))
+    .sort((a, b) => a.title.localeCompare(b.title) || a.version - b.version);
+
   const gaps: ReportGaps = {
     undocumentedAssets: assets.filter((asset) => asset.interfaces.length === 0).map((asset) => asset.assetTag),
     interfacesWithoutAddresses: assets.flatMap((asset) =>
@@ -137,6 +155,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     ),
     segments: segments.length,
     connections: connections.length,
+    documents: documents.length,
     gaps:
       gaps.undocumentedAssets.length +
       gaps.interfacesWithoutAddresses.length +
@@ -148,6 +167,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     siteName: source.site.name,
     customerName: source.site.customerName,
     generatedAt: source.generatedAt,
+    documents,
     assets,
     segments,
     connections,

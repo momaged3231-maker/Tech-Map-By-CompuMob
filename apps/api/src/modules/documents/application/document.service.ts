@@ -53,7 +53,13 @@ export class DocumentService {
 
   async list(
     context: RequestContext,
-    options: { assetId?: string | undefined; siteId?: string | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      assetId?: string | undefined;
+      siteId?: string | undefined;
+      includeSuperseded?: boolean | undefined;
+      search?: string | null | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<DocumentSummary>> {
     assertCan(context.role, 'document', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
@@ -124,12 +130,109 @@ export class DocumentService {
     };
   }
 
+  /**
+   * Upload a new version of a document.
+   *
+   * The new row supersedes the old one instead of overwriting it: the old bytes stay
+   * in the bucket, the old row stays queryable, and the chain says which version a
+   * reader should use. A version that was already replaced is refused rather than
+   * forking the history into two "latest" branches.
+   */
+  async replace(
+    context: RequestContext,
+    documentId: string,
+    input: { filename: string; mimeType: string; bytes: Buffer; title?: string | undefined; kind?: DocumentKind | undefined },
+  ): Promise<DocumentSummary> {
+    assertCan(context.role, 'document', 'update');
+
+    const problem = inspectUpload(
+      { filename: input.filename, mimeType: input.mimeType, bytes: input.bytes },
+      this.policy,
+    );
+    if (problem) throw new UnprocessableEntityException({ message: problem.message, code: problem.code });
+
+    const newDocumentId = randomUUID();
+    const storagePath = `${context.tenantId}/${newDocumentId}`;
+    const checksum = createHash('sha256').update(input.bytes).digest('hex');
+
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const previous = await this.repository.findDocument(client, context.tenantId, documentId);
+      if (!previous || previous.deletedAt) throw new NotFoundException('Document not found');
+      if (!previous.isCurrent) {
+        throw new ConflictException({
+          message: 'A newer version already replaced this one. Replace the current version instead.',
+          code: 'DOCUMENT_NOT_CURRENT',
+        });
+      }
+
+      const created = await this.repository.insertDocument(client, {
+        id: newDocumentId,
+        tenantId: context.tenantId,
+        title: input.title?.trim() ? input.title.trim() : previous.title,
+        kind: input.kind ?? previous.kind,
+        storagePath,
+        originalFilename: safeFilename(input.filename),
+        mimeType: input.mimeType,
+        byteSize: input.bytes.length,
+        checksumSha256: checksum,
+        uploadedBy: context.userId,
+        version: previous.version + 1,
+        supersedesId: previous.id,
+      });
+
+      await this.storage.put({ path: storagePath, contentType: input.mimeType, bytes: input.bytes });
+      await this.repository.copyLinks(client, context.tenantId, previous.id, created.id, context.userId);
+
+      await this.audit.record(client, {
+        tenantId: context.tenantId,
+        actorUserId: context.userId,
+        action: 'document.replaced',
+        targetType: 'document',
+        targetId: created.id,
+        requestId: context.requestId,
+        metadata: {
+          supersedesId: previous.id,
+          version: created.version,
+          mimeType: created.mimeType,
+          byteSize: created.byteSize,
+          checksumSha256: checksum,
+        },
+      });
+      return created;
+    });
+  }
+
+  /**
+   * Delete a document.
+   *
+   * Nothing is destroyed: the API has no DELETE grant on any table (D-15a), so this
+   * hides the row from lists, refuses its download, and records who did it. The
+   * stored object and the audit trail stay where they are.
+   */
+  async remove(context: RequestContext, documentId: string): Promise<void> {
+    assertCan(context.role, 'document', 'update');
+    await this.db.withTenantContext(claimsFor(context), async (client) => {
+      const removed = await this.repository.markDeleted(client, context.tenantId, documentId);
+      if (!removed) throw new NotFoundException('Document not found');
+
+      await this.audit.record(client, {
+        tenantId: context.tenantId,
+        actorUserId: context.userId,
+        action: 'document.deleted',
+        targetType: 'document',
+        targetId: documentId,
+        requestId: context.requestId,
+        metadata: {},
+      });
+    });
+  }
+
   async download(context: RequestContext, documentId: string): Promise<DocumentDownload> {
     assertCan(context.role, 'document', 'read');
     const document = await this.db.withTenantContext(claimsFor(context), (client) =>
       this.repository.findDocument(client, context.tenantId, documentId),
     );
-    if (!document) throw new NotFoundException('Document not found');
+    if (!document || document.deletedAt) throw new NotFoundException('Document not found');
 
     const url = await this.storage.signedUrl({ path: document.storagePath, expiresInSeconds: DOWNLOAD_SECONDS });
     return { url, expiresAt: new Date(Date.now() + DOWNLOAD_SECONDS * 1000).toISOString() };

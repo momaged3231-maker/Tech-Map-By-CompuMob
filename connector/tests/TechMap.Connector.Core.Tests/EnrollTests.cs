@@ -87,6 +87,8 @@ public sealed class EnrollTests
     [InlineData("CODE_USED")]
     [InlineData("TOKEN_MISSING")]
     [InlineData("CONSENT_EXPIRED")]
+    [InlineData("NOT_FOUND")]
+    [InlineData("BAD_RESPONSE")]
     public void EveryFailureHasItsOwnSentence(string code)
     {
         var sentence = EnrollOutcome.Describe(code);
@@ -141,6 +143,54 @@ public sealed class EnrollTests
         };
 
         Assert.Equal(lines.Length, lines.Distinct().Count());
+    }
+
+    [Fact]
+    public void A404IsAnAddressProblemAndSaysWhichAddress()
+    {
+        var sentence = EnrollOutcome.Describe("NOT_FOUND", HttpStatusCode.NotFound, "https://api.example/api/v1");
+
+        // The server answered, so nothing here may tell the technician the code was wrong: a
+        // 404 means the request arrived and matched no route, which is the address.
+        Assert.Contains("https://api.example/api/v1/api/v1/connector/enroll", sentence);
+        Assert.Contains("no /api or /api/v1", sentence);
+        Assert.DoesNotContain("code is not recognised", sentence);
+        Assert.DoesNotContain("could not be reached", sentence);
+    }
+
+    [Fact]
+    public void A404WithNoServerCodeIsStillAnAddressProblem()
+    {
+        var sentence = EnrollOutcome.Describe(null, HttpStatusCode.NotFound, "https://api.example");
+
+        Assert.Contains("https://api.example/api/v1/connector/enroll", sentence);
+    }
+
+    [Theory]
+    [InlineData("INTERNAL_ERROR")]
+    [InlineData("SOMETHING_NEW")]
+    public void AnUnknownServerCodeIsNotReportedAsUnreachable(string code)
+    {
+        var sentence = EnrollOutcome.Describe(code, HttpStatusCode.InternalServerError, "https://api.example");
+
+        // The server answered. Saying it could not be reached sends a technician to check cables
+        // that are fine, and hides the code that would name the real fault.
+        Assert.Contains(code, sentence);
+        Assert.Contains("500", sentence);
+        Assert.DoesNotContain("could not be reached", sentence);
+    }
+
+    [Theory]
+    [InlineData("NOT_FOUND")]
+    [InlineData("BAD_RESPONSE")]
+    [InlineData("INTERNAL_ERROR")]
+    public void TheTrayLineStaysShortForTheNewFailures(string code)
+    {
+        var shortForm = EnrollOutcome.DescribeShort(code);
+
+        Assert.False(string.IsNullOrWhiteSpace(shortForm));
+        Assert.True(shortForm.Length <= 45, $"'{shortForm}' does not fit a tooltip.");
+        Assert.DoesNotContain("could not be reached", shortForm);
     }
 
     private static EnrollRequest Request() =>

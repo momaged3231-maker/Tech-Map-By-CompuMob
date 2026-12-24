@@ -14,18 +14,40 @@ public static class Status
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Detail and ApiBaseUrl are what a failure actually said: the server's own message, and the
+    /// address this machine was pointed at. A code alone ("NOT_FOUND") is not something the tray
+    /// can repeat to a technician, and the message is the part that names the mistake.
+    /// </summary>
     public sealed record Snapshot(
         string State,
         string? Code,
         int SpoolDepth,
         DateTimeOffset? OldestSpooledAt,
         DateTimeOffset? LastRunAt,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt,
+        string? Detail = null,
+        string? ApiBaseUrl = null);
 
-    public static void Write(string dataDirectory, string state, string? code, int spoolDepth, DateTimeOffset? oldest)
+    public static void Write(
+        string dataDirectory,
+        string state,
+        string? code,
+        int spoolDepth,
+        DateTimeOffset? oldest,
+        string? detail = null,
+        string? apiBaseUrl = null)
     {
         Directory.CreateDirectory(dataDirectory);
-        var snapshot = new Snapshot(state, code, spoolDepth, oldest, ReadLastRun(dataDirectory), DateTimeOffset.UtcNow);
+        var snapshot = new Snapshot(
+            state,
+            code,
+            spoolDepth,
+            oldest,
+            ReadLastRun(dataDirectory),
+            DateTimeOffset.UtcNow,
+            detail,
+            apiBaseUrl);
         File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
     }
 
@@ -60,7 +82,9 @@ public static class Status
             current?.SpoolDepth ?? 0,
             current?.OldestSpooledAt,
             finishedAt,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            current?.Detail,
+            current?.ApiBaseUrl);
         File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
     }
 }

@@ -8,9 +8,9 @@ import { EmptyState as UiEmptyState, LoadingState, ResourceAlerts } from './ui';
  *
  * Several screens still call these; rather than let them keep their own unstyled states
  * (which is how the product ended up with two visual languages), each one now renders the
- * shared component. `DefaultFilterNote` deliberately renders nothing: explaining a default
- * filter in prose was the site-default bug written out as a sentence, and the fix is the
- * filter itself, not a note about it.
+ * shared component. The old default-filter note is gone entirely: explaining a default filter
+ * in prose was the site-default bug written out as a sentence, and the fix is the filter
+ * itself, not a note about it.
  */
 export interface ScreenResourceState {
   error: string;
@@ -30,8 +30,4 @@ export function LoadingNote({ what }: { what: string }) {
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return <UiEmptyState title={title}>{children}</UiEmptyState>;
-}
-
-export function DefaultFilterNote(_props: { what: string; filter: string; value: string }) {
-  return null;
 }

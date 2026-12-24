@@ -88,7 +88,6 @@ export function Combobox({
       if (onTerm) searchInput.current?.focus();
     }, 10);
     return () => window.clearTimeout(focus);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   function pick(entry: ComboOption) {

@@ -112,7 +112,6 @@ export function useBreadcrumbs(items: Crumb[]) {
   const key = items.map((item) => `${item.label}|${item.href ?? ''}`).join('>');
   useEffect(() => {
     set(items);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, set]);
 }
 

@@ -1,0 +1,5 @@
+-- No reversal on purpose.
+--
+-- The migration drops two triggers that referenced a column neither table has, so recreating
+-- them would put the 500 back on enrollment, revocation and every last-seen update. If an
+-- updated_at column is ever wanted on these tables, add the column and the trigger together.

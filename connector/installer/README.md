@@ -56,8 +56,8 @@ start system services". Install, then enrol, then start it.
 
 1. Enrol the machine. The easy way is the tray's "Enrol this machine": it asks which server
    this machine reports to (prefilled with the address the installer shipped, which is the
-   production API) and then opens a console window for the code. The code is not echoed as
-   you type it - stars appear instead - and Enter submits it. From a script:
+   production API) and then opens a console window for the code. The code is echoed as you
+   type it, so a slip is visible, and Enter submits it. From a script:
    `TechMap.Connector.Service.exe enroll --api https://techmapapi-production.up.railway.app`,
    then type the code when it asks.
 2. Start the service: `sc start TechMapConnector`, or open Services and start **TechMap

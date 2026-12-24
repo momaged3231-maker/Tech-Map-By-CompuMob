@@ -25,6 +25,10 @@ const document = {
   byteSize: 13,
   provenance: 'documented' as const,
   createdAt: '2026-12-23T00:00:00.000Z',
+  version: 1,
+  supersedesId: null,
+  isCurrent: true,
+  deletedAt: null,
 };
 
 const pdfBytes = Buffer.from('%PDF-1.7 test', 'utf8');
@@ -73,7 +77,18 @@ function harness(options: { putThrows?: boolean; policy?: DocumentPolicy } = {})
   const repository = {
     listDocuments: jest.fn(async () => [document]),
     findDocument: jest.fn(async () => ({ ...document, storageBucket: 'asset-documents', storagePath: 'tenant-1/document-1' })),
-    insertDocument: jest.fn(async () => document),
+    // Echo what was inserted, the way the repository's returning clause does.
+    insertDocument: jest.fn(
+      async (
+        _client: PoolClient,
+        input: { version?: number; supersedesId?: string | null; title?: string },
+      ) => ({
+        ...document,
+        version: input.version ?? 1,
+        supersedesId: input.supersedesId ?? null,
+        title: input.title ?? document.title,
+      }),
+    ),
     insertLink: jest.fn(async () => ({
       id: 'link-1',
       documentId: 'document-1',
@@ -82,6 +97,8 @@ function harness(options: { putThrows?: boolean; policy?: DocumentPolicy } = {})
       createdAt: '2026-12-23T00:00:00.000Z',
     })),
     listLinks: jest.fn(async () => []),
+    markDeleted: jest.fn(async () => true),
+    copyLinks: jest.fn(async () => undefined),
   };
   const service = new DocumentService(
     unitOfWork,
@@ -205,6 +222,59 @@ describe('DocumentService (unit)', () => {
       }),
     ).rejects.toMatchObject({ response: { code: 'DOCUMENT_TYPE_NOT_ALLOWED' } });
     expect(puts).toHaveLength(0);
+  });
+
+  it('replaces a document with a version that supersedes it, and keeps the old row', async () => {
+    const { service, repository, auditCalls, puts } = harness();
+    const replaced = await service.replace(context, 'document-1', {
+      filename: 'plan-v2.pdf',
+      mimeType: 'application/pdf',
+      bytes: pdfBytes,
+    });
+    const inserts = repository.insertDocument.mock.calls as unknown as Array<
+      [unknown, { version: number; supersedesId: string | null; title: string; storagePath: string }]
+    >;
+    const inserted = inserts[0]?.[1];
+    expect(inserted?.version).toBe(2);
+    expect(inserted?.supersedesId).toBe('document-1');
+    expect(inserted?.title).toBe('Site plan');
+    expect(inserted?.storagePath).not.toBe('tenant-1/document-1');
+    expect(puts[0]?.path).toBe(inserted?.storagePath);
+    expect(replaced.version).toBe(2);
+    expect(auditCalls[0]?.event).toMatchObject({
+      action: 'document.replaced',
+      metadata: { supersedesId: 'document-1', version: 2 },
+    });
+    expect(repository.copyLinks).toHaveBeenCalled();
+  });
+
+  it('refuses to replace a version that has already been replaced', async () => {
+    const { service, repository, statements } = harness();
+    repository.findDocument.mockResolvedValueOnce({ ...document, isCurrent: false } as never);
+    await expect(
+      service.replace(context, 'document-1', {
+        filename: 'plan-v3.pdf',
+        mimeType: 'application/pdf',
+        bytes: pdfBytes,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'DOCUMENT_NOT_CURRENT' } });
+    // The check needs the row, so it runs inside the transaction and rolls back.
+    expect(statements).toEqual(['begin', 'rollback']);
+  });
+
+  it('deletes by hiding the row, with an audit event and nothing destroyed', async () => {
+    const { service, repository, auditCalls, puts, statements } = harness();
+    await service.remove(context, 'document-1');
+    expect(repository.markDeleted).toHaveBeenCalledWith(expect.anything(), 'tenant-1', 'document-1');
+    expect(auditCalls[0]?.event).toMatchObject({ action: 'document.deleted', targetId: 'document-1' });
+    expect(puts).toHaveLength(0);
+    expect(statements).toContain('commit');
+  });
+
+  it('refuses a download of a deleted document', async () => {
+    const { service, repository } = harness();
+    repository.findDocument.mockResolvedValueOnce({ ...document, deletedAt: '2026-12-24T00:00:00.000Z' } as never);
+    await expect(service.download(context, 'document-1')).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('signs a download only after the permission check', async () => {

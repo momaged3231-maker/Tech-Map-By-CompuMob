@@ -126,6 +126,31 @@ export class ReportRepository {
       [tenantId, siteId],
     );
 
+    // The current version of every document attached to the site itself or to one of
+    // its assets. Superseded versions and deleted documents are history, not the
+    // site's paperwork, so a client reading the report is never handed two answers.
+    const documents = await client.query<{
+      title: string;
+      kind: string;
+      filename: string;
+      version: number;
+      added_at: Date;
+    }>(
+      `select distinct d.title, d.kind::text as kind, d.original_filename as filename,
+              d.version, d.created_at as added_at
+         from documents d
+         join document_links l on l.document_id = d.id and l.tenant_id = d.tenant_id
+         left join assets a on a.id = l.asset_id and a.tenant_id = l.tenant_id
+        where d.tenant_id = $1
+          and d.deleted_at is null
+          and (l.site_id = $2 or (a.site_id = $2 and a.archived_at is null))
+          and not exists (
+            select 1 from documents n where n.supersedes_id = d.id and n.tenant_id = d.tenant_id
+          )
+        order by d.title, d.version`,
+      [tenantId, siteId],
+    );
+
     return {
       site: { name: header.site_name, customerName: header.customer_name },
       assets: assets.rows.map((row) => ({
@@ -160,6 +185,13 @@ export class ReportRepository {
         label: row.label ?? `${row.kind} connection`,
         kind: row.kind,
         endpoints: row.endpoints ?? [],
+      })),
+      documents: documents.rows.map((row) => ({
+        title: row.title,
+        kind: row.kind,
+        filename: row.filename,
+        version: row.version,
+        addedAt: row.added_at.toISOString(),
       })),
       generatedAt,
     };

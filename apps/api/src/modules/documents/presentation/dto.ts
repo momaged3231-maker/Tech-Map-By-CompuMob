@@ -21,3 +21,16 @@ export class CreateDocumentLinkDto {
   @IsUUID()
   siteId?: string | null;
 }
+
+/** A replacement keeps the old title and kind unless the caller says otherwise. */
+export class ReplaceDocumentDto {
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  title?: string;
+
+  @IsOptional()
+  @IsIn(DOCUMENT_KINDS)
+  kind?: DocumentKind;
+}

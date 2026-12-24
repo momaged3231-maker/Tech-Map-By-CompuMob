@@ -28,6 +28,8 @@ interface DocumentRow {
   byteSize: number;
   provenance: string;
   createdAt: string;
+  version: number;
+  isCurrent: boolean;
 }
 
 export default function DocumentsPage() {
@@ -95,6 +97,59 @@ export default function DocumentsPage() {
       }
       const body = (await response.json()) as { data: { url: string } };
       window.open(body.data.url, '_blank', 'noopener,noreferrer');
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  /**
+   * Upload a new version of a document. The old one stays in the history: this sends
+   * a file to the versions endpoint, which supersedes the current row rather than
+   * overwriting it.
+   */
+  async function onReplace(documentId: string, chosen: File | null) {
+    if (!chosen) return;
+    setMessage('');
+    const form = new FormData();
+    form.append('file', chosen);
+    try {
+      const response = await apiFetch(`/api/v1/documents/${documentId}/versions`, {
+        method: 'POST',
+        body: form,
+      });
+      if (response.status === 201) {
+        documents.reload();
+        setMessage('New version saved. The previous one is kept in the history.');
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED'
+          ? 'Your role cannot replace documents.'
+          : problem.code === 'DOCUMENT_NOT_CURRENT'
+            ? 'A newer version already replaced this one. Replace the current version instead.'
+            : (problem.message ?? 'Could not upload the new version.'),
+      );
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
+
+  async function onDelete(documentId: string) {
+    setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/documents/${documentId}`, { method: 'DELETE' });
+      if (response.ok) {
+        documents.reload();
+        setMessage('Document deleted. It stays in the activity log.');
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED'
+          ? 'Your role cannot delete documents.'
+          : (problem.message ?? 'Could not delete the document.'),
+      );
     } catch {
       setMessage('The API did not answer. Try again in a moment.');
     }
@@ -204,12 +259,30 @@ export default function DocumentsPage() {
         <ul>
           {(documents.data ?? []).map((document) => (
             <li key={document.id}>
-              <strong>{document.title}</strong> <small>({document.kind}, {document.originalFilename})</small>{' '}
+              <strong>{document.title}</strong>{' '}
+              <small>
+                ({document.kind}, {document.originalFilename}, v{document.version})
+              </small>{' '}
               <button type="button" onClick={() => void onDownload(document.id)}>
                 Download
               </button>{' '}
               <button type="button" onClick={() => void onLink(document.id)}>
                 Attach to this site
+              </button>{' '}
+              <label>
+                <span style={{ display: 'none' }}>Replace {document.title}</span>
+                <input
+                  type="file"
+                  aria-label={`Replace ${document.title}`}
+                  onChange={(event) => {
+                    const chosen = event.target.files?.[0] ?? null;
+                    void onReplace(document.id, chosen);
+                    event.target.value = '';
+                  }}
+                />
+              </label>{' '}
+              <button type="button" onClick={() => void onDelete(document.id)}>
+                Delete
               </button>
             </li>
           ))}

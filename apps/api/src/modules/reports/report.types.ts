@@ -57,6 +57,15 @@ export interface ReportGaps {
   connectionsWithoutTwoEnds: string[];
 }
 
+export interface ReportDocument {
+  title: string;
+  kind: string;
+  filename: string;
+  /** Which version of it the report is describing. */
+  version: number;
+  addedAt: string;
+}
+
 export interface SiteReportDocument {
   siteName: string;
   customerName: string;
@@ -64,6 +73,8 @@ export interface SiteReportDocument {
   assets: ReportAsset[];
   segments: ReportSegment[];
   connections: ReportConnection[];
+  /** The current version of each document attached to the site or to its assets. */
+  documents: ReportDocument[];
   gaps: ReportGaps;
   /** Counts for the summary line, derived, so the page cannot contradict itself. */
   totals: {
@@ -72,6 +83,7 @@ export interface SiteReportDocument {
     addresses: number;
     segments: number;
     connections: number;
+    documents: number;
     gaps: number;
   };
 }

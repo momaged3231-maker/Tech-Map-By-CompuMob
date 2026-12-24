@@ -207,6 +207,14 @@ export interface DocumentSummary {
   byteSize: number;
   provenance: Provenance;
   createdAt: string;
+  /** 1 for the first upload, and one more for each replacement. */
+  version: number;
+  /** The version this one replaced, or null for the first. */
+  supersedesId: string | null;
+  /** True when no later version replaced this one: the row a reader should use. */
+  isCurrent: boolean;
+  /** Set when the document was deleted; it stays readable in the audit trail only. */
+  deletedAt: string | null;
 }
 
 export interface DocumentLinkSummary {

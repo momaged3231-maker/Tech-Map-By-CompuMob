@@ -40,16 +40,26 @@ Silent, from a script:
 msiexec /i TechMap.Connector.msi /qn
 ```
 
-Two properties, both optional:
+One property, optional:
 
 | Property | Default | Meaning |
 | --- | --- | --- |
 | `INSTALLFOLDER` | `C:\Program Files\TechMap Connector` | Where the binaries go |
-| `SERVICEACCOUNT` | `LocalSystem` | The account the service runs as |
 
-```powershell
-msiexec /i TechMap.Connector.msi /qn SERVICEACCOUNT="NT AUTHORITY\LocalService"
-```
+The service is installed as LocalSystem and is not started by the installer. It refuses to run
+until the machine is enrolled - it needs a site id and a token, and a fresh install has
+neither - so starting it during the install could only fail, and a failed start is what the
+installer reports as "Service failed to start. Verify that you have sufficient privileges to
+start system services". Install, then enrol, then start it.
+
+## After installing
+
+1. Enrol the machine: run `TechMap.Connector.Service.exe enroll --code <code>` from the
+   install folder, or use the tray's "Enrol this machine" menu.
+2. Start the service: `sc start TechMapConnector`, or open Services and start **TechMap
+   Connector**, or reboot - it is set to start automatically. The tray does not start it yet.
+3. The tray shows what the service is doing. It reads the service's status file and nothing
+   else.
 
 A named account with a password is not supported yet: the password would have to travel as a
 property, which means a command line, which means a credential in a log. That is a decision for

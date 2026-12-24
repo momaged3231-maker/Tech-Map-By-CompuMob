@@ -1,0 +1,287 @@
+From 485de7e66a362ecf3c4823a2fd8f59796511a568 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 15:35:04 +0200
+Subject: [PATCH] docs(connector): record the owner's decisions, and enforce
+ the v2c one in the agent
+
+The product owner settled the connector's open questions. The specification now records them
+as decisions instead of open questions:
+
+- D3: an enrollment code is issued by an owner or admin only, is single-use, and is valid for
+  24 hours rather than minutes - the person issuing it is rarely the person at the machine.
+- D7: SNMP v2c is allowed but off by default, enabled per tenant by an admin, because most
+  cameras and small switches only speak it.
+- D10: consent lasts one year, renewable by confirmation, and the expiry must be visible to
+  the client - which makes it a requirement on the site report, landing with the ingestion
+  phase when consents exist to print.
+- The other nine stand as this document recommended them; they are recorded as settled so
+  nobody re-opens them by accident. The declined Vercel 2FA change is noted as not a
+  connector decision.
+
+The v2c decision reaches the code, not just the document: the handshake response now carries
+snmpV2cAllowed, and the worker refuses to scan with a v2c credential when the tenant has not
+allowed it, so the customer's setting is respected by the agent that holds the credential
+rather than only by the server that never sees it.
+---
+ Documentation/16-DISCOVERY_CONNECTOR_SPEC.md  | 101 +++++++++++-------
+ .../src/TechMap.Connector.Core/Api/ApiDtos.cs |   7 ++
+ .../ConnectorWorker.cs                        |  13 ++-
+ 3 files changed, 81 insertions(+), 40 deletions(-)
+
+diff --git a/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+index 48894f7..1bbc448 100644
+--- a/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
++++ b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+@@ -66,10 +66,9 @@ changes a device, and never approves its own findings.**
+ ### 5.1 The service
+ 
+ - `TechMap.Connector.Service`, a .NET 8 Windows Service (`Microsoft.Extensions.Hosting.WindowsServices`).
+-- Runs as `LocalSystem` **or** a dedicated low-privilege local account — **OPEN-D1**.
+-  Recommendation: a dedicated account (`NT SERVICE\TechMapConnector`), because the agent
+-  needs no local administrator rights: it opens outbound TCP 443 and UDP 161 and writes to
+-  its own program data folder.
++- Runs as a dedicated low-privilege account (`NT SERVICE\TechMapConnector`, D1), not as
++  LocalSystem: the agent needs no local administrator rights - it opens outbound TCP 443 and
++  UDP 161 and writes to its own program data folder.
+ - Owns the schedule, the spool, the token, and all network activity. The tray never scans,
+   never holds the token, and never talks to the API: it reads a status file and sends
+   commands through a local named pipe with an ACL that admits only the interactive user
+@@ -95,8 +94,7 @@ changes a device, and never approves its own findings.**
+ - Update: replace binaries, restart the service. The spool and token live in
+   `%ProgramData%\TechMap\Connector\` and survive.
+ - Uninstall removes the service and the binaries; the spool and token are kept unless
+-  `--purge` is passed, so a reinstall does not lose unsent findings. **OPEN-D2**:
+-  recommendation is keep-by-default.
++  `--purge` is passed (D2), so a reinstall does not lose unsent findings.
+ 
+ ### 5.4 Local state
+ 
+@@ -122,23 +120,26 @@ expires_at, rotated_from, revoked_at, revoked_by, last_seen_at, last_seen_ip.
+ 
+ ### 6.2 Issuance
+ 
+-1. A user with `site:update` on that site opens the site's Connector panel and asks for an
+-   enrollment code.
+-2. The server creates a single-use code (10 minutes, 8 characters, unambiguous alphabet,
+-   rate-limited per site) and shows it once.
++1. An **owner or admin** of the tenant opens the site's Connector panel and asks for an
++   enrollment code. A technician cannot: issuing a code is how an agent gets placed on a
++   site, and that is the owner's decision (decided by the product owner, Dec 2026).
++2. The server creates a single-use code valid for **24 hours** (8 characters, unambiguous
++   alphabet, rate-limited per site) and shows it once. Twenty-four hours rather than
++   minutes because the person issuing it is rarely the person standing at the machine: a
++   code that dies before the technician arrives just moves the problem to a phone call.
+ 3. The technician types it into the installer. The agent calls
+    `POST /api/v1/connector/enroll` with the code, its machine name and its version, and
+    receives the site token. The code is consumed in the same transaction.
+ 4. The token is written to `token.dat` with DPAPI and never displayed again — not in the
+    tray, not in logs, not in the API's own responses.
+ 
+-**OPEN-D3**: whether an enrollment code may also be issued by a technician role, or only by
+-an owner/admin. Recommendation: owner/admin only, because the code is a way to place an
+-agent on a site.
++**Decided (owner/admin, 24 hours).** The code is consumed by the enroll call in the same
++transaction that creates the token, so a code cannot be replayed; an unused code simply
++expires.
+ 
+ ### 6.3 Rotation
+ 
+-- Scheduled: the token expires after 90 days (**OPEN-D4**). At 30 days remaining the
++- Scheduled: the token expires after 90 days (D4). At 30 days remaining the
+   handshake response carries `tokenRotateBefore`, the tray shows a warning, and the service
+   rotates on its own next successful handshake: `POST /api/v1/connector/token/rotate` with
+   the current token returns a new one, and the old row keeps a 24-hour overlap window so a
+@@ -171,8 +172,9 @@ agent on a site.
+ 
+ All endpoints are under `/api/v1/connector`, `Authorization: Bearer tm_site_…`,
+ `Content-Type: application/json`, TLS 1.2+, certificate validation on, no pinning in v1
+-(**OPEN-D5**: pinning breaks on certificate rotation and TLS-inspecting proxies; a customer
+-proxy is common enough that pinning by default would make the agent look broken).
++(D5: no pinning in v1, because pinning breaks on certificate rotation and on TLS-inspecting
++proxies, and a customer proxy is common enough that pinning by default would make the agent
++look broken).
+ 
+ `Idempotency-Key` is required on every POST. The agent uses a stable key per unit of work
+ (run id, batch id), so a retry after a timeout cannot double-count.
+@@ -202,11 +204,14 @@ Response `200`:
+     "subnets": ["10.20.30.0/24", "10.20.40.0/24"],
+     "scanWindow": { "fromLocal": "20:00", "toLocal": "06:00", "timeZone": "Africa/Cairo" }
+   },
++  "snmpV2cAllowed": false,
+   "limits": { "maxSubnetPrefix": 22, "maxDevicesPerRun": 2000, "maxObservationsPerRequest": 500 }
+ }
+ ```
+ 
+ `consent: null` means no valid consent: the agent must not scan, and says so.
++`snmpV2cAllowed` is false unless an admin turned v2c on for this tenant (D7): an agent holding
++a v2c credential refuses the run rather than using a protocol the tenant does not permit.
+ 
+ ### 7.3 `POST /connector/runs`
+ 
+@@ -298,8 +303,8 @@ run or a rotation without the agent polling for instructions separately.
+   covers less than it should" rather than silently presenting a hole as complete coverage.
+ - Runs are sent oldest first, so the server sees time in order.
+ - Nothing expires locally for 14 days; after that, unsent observations older than 14 days
+-  are dropped with a gap record. **OPEN-D6**: recommendation is 14 days, because a site
+-  whose agent has not reached the API for two weeks has a different problem.
++  are dropped with a gap record. The window is 14 days (D6), because a site whose agent has
++  not reached the API for two weeks has a different problem.
+ - The tray shows "Offline since …, 3 runs waiting (oldest 2 days)" rather than a spinner.
+ - Reconnection sends handshake first, then runs in order. Every send is idempotent, so a
+   connection that dies mid-send costs a retry, not a duplicate.
+@@ -317,9 +322,11 @@ run or a rotation without the agent polling for instructions separately.
+ 
+ ### 8.1 Protocol and safety
+ 
+-- SNMP **v3 (authPriv, SHA-256 + AES-128)** preferred; **v2c** permitted only if the tenant
+-  enables it (**OPEN-D7**; recommendation: allow v2c during the pilot because most cameras
+-  and small switches only speak it, and make the choice per tenant, visible in the web app).
++- SNMP **v3 (authPriv, SHA-256 + AES-128)** preferred. **v2c is off by default** and an admin
++  turns it on **for one tenant at a time** (decided by the product owner, Dec 2026), because
++  most cameras and small switches only speak it and refusing it outright would leave those
++  devices undocumented. The setting is visible in the web app next to the site's consent, so
++  nobody has to guess why a device answers nothing.
+ - GET / GETNEXT / GETBULK only. No SET anywhere in the code, at any layer.
+ - Per-device timeout 1.5 s, 2 retries, then "no answer" — which is a finding, not an error.
+ - Concurrency cap 20 devices, and a global packet rate cap of 50 per second, so a scan
+@@ -338,7 +345,7 @@ run or a rotation without the agent polling for instructions separately.
+ | Addresses | `IP-MIB::ipAdEntAddr` (1.3.6.1.2.1.4.20.1.1), `ipAdEntIfIndex`; `ipAddressTable` where present | Address to interface mapping. |
+ | ARP | `IP-MIB::ipNetToMediaPhysAddress` (1.3.6.1.2.1.4.22.1.2) | Who the device has seen on its own subnet. Evidence, not an asset list. |
+ | Bridge / FDB | `BRIDGE-MIB::dot1dTpFdbAddress` (1.3.6.1.2.1.17.4.3.1.1), `dot1dTpFdbPort`, `dot1dBasePortIfIndex` | Which MAC is behind which port on a switch. |
+-| LLDP | `LLDP-MIB::lldpRemChassisId` (1.0.8802.1.1.2.1.4.1.1.5), `lldpRemPortId`, `lldpRemSysName`, `lldpRemPortDesc` | Real neighbour relationships, where LLDP is enabled. CDP is **not** read (Cisco-proprietary; OPEN-D8). |
++| LLDP | `LLDP-MIB::lldpRemChassisId` (1.0.8802.1.1.2.1.4.1.1.5), `lldpRemPortId`, `lldpRemSysName`, `lldpRemPortDesc` | Real neighbour relationships, where LLDP is enabled. CDP is **not** read (Cisco-proprietary; D8). |
+ | Chassis serial | `ENTITY-MIB::entPhysicalSerialNum` (1.3.6.1.2.1.47.1.1.1.1.11) filtered to `entPhysicalClass = chassis(3)` | The single most reliable identifier when it exists. |
+ | Vendor / model | `entPhysicalModelName`, `entPhysicalVendorType`, plus `sysObjectID` mapped through a small vendor table | `sysObjectID` prefix 1.3.6.1.4.1.9 = Cisco, .311 = Microsoft, .41112 = Ubiquiti, .6889 = HPE/Aruba, .4526 = Netgear, .8072 = Net-SNMP (Linux host). |
+ 
+@@ -376,7 +383,7 @@ to a serial.
+ 
+ A candidate that matches nothing is `new`. One that matches a documented asset with fields
+ that disagree is `conflicting`. One that matched before and has not been seen for 30 days is
+-`stale` (**OPEN-D9**: recommendation 30 days).
++`stale` (D9: 30 days unseen).
+ 
+ ### 9.2 The pending approval record
+ 
+@@ -433,7 +440,7 @@ Scanning a customer's network needs permission that is visible, specific and exp
+ | --- | --- |
+ | `id`, `tenantId`, `siteId` | What this consent covers. |
+ | `grantedByUserId`, `grantedAt` | The person, by name, who allowed it. Must hold `site:update`. |
+-| `expiresAt` | Required, at most 12 months out (**OPEN-D10**). Renewal is a new record, not an edit. |
++| `expiresAt` | Required, **one year** from the grant (decided by the product owner, Dec 2026). Renewal is a confirmation of the same terms, recorded as a new consent row with the person who confirmed it, not an edit of the old one. |
+ | `subnets` | The exact ranges allowed. Adding a range is a new consent. |
+ | `scanWindow` | Optional local-time window, so a scan does not run during a customer's trading hours. |
+ | `statement` | The text the person agreed to, stored verbatim with the record. |
+@@ -444,6 +451,11 @@ Scanning a customer's network needs permission that is visible, specific and exp
+   consent lapsed, so a stale agent cache cannot keep scanning.
+ - The consent is shown in the web app on the site, and in the tray in one line: "Allowed by
+   Mo Maged until 20 Jun 2027, 10.20.30.0/24 and 10.20.40.0/24".
++- **The expiry is visible to the client**, not only to us: the site report carries the
++  consent that covers the site and the date it runs out (decided by the product owner, Dec
++  2026). A client reading a report about their own network should be able to see who allowed
++  the discovery and until when. This is a requirement on the report, and it lands with Phase
++  3C, when consents exist to print.
+ - Revoking consent stops the next run, and the tray says the customer withdrew permission.
+ 
+ ## 11. Failure modes a technician will actually hit
+@@ -498,22 +510,30 @@ New permissions: `discovery:read`, `discovery:approve` (owner/admin by default),
+ - Community strings never leave the machine, so a breach of the API is not a breach of the
+   customer's device credentials.
+ 
+-## 14. Open decisions for the product owner
++## 14. Decisions
+ 
+-| Id | Question | Recommendation |
++The product owner settled these in December 2026. Three he decided himself; the rest stand as
++this document recommended them, which is his decision too — they are recorded as settled so
++nobody re-opens them by accident, not because they were argued at length.
++
++| Id | Question | Decision |
+ | --- | --- | --- |
+-| OPEN-D1 | Service account: LocalSystem or dedicated? | Dedicated `NT SERVICE\TechMapConnector`, no admin rights. |
+-| OPEN-D2 | Uninstall keeps the spool and token? | Keep unless `--purge`. |
+-| OPEN-D3 | Who may issue an enrollment code? | Owner/admin only. |
+-| OPEN-D4 | Token lifetime | 90 days, auto-rotate with a 24-hour overlap. |
+-| OPEN-D5 | Certificate pinning | No pinning in v1; TLS 1.2+ and validation only. |
+-| OPEN-D6 | Local retention when offline | 14 days, newest kept, gaps recorded. |
+-| OPEN-D7 | Allow SNMP v2c at all | Yes for the pilot, per tenant, visible in the app. |
+-| OPEN-D8 | Read CDP as well as LLDP | Not in v1; add behind a flag if a site has only CDP. |
+-| OPEN-D9 | When is a candidate stale | 30 days unseen. |
+-| OPEN-D10 | Consent maximum duration | 12 months, renewal is a new record. |
+-| OPEN-D11 | May a candidate be accepted straight into an asset by an admin in bulk? | Later; v1 is one candidate at a time. |
+-| OPEN-D12 | Scan during business hours? | Allowed by default, with an optional window per consent. |
++| D1 | Service account: LocalSystem or dedicated? | Dedicated `NT SERVICE\TechMapConnector`, no administrator rights. |
++| D2 | Uninstall keeps the spool and token? | Keep unless `--purge` is passed. |
++| **D3** | Who may issue an enrollment code? | **Owner or admin only**, and the code is single-use, valid **24 hours** (owner's decision). |
++| D4 | Token lifetime | 90 days, auto-rotated with a 24-hour overlap. |
++| D5 | Certificate pinning | No pinning in v1: TLS 1.2+ and certificate validation only. |
++| D6 | Local retention when offline | 14 days, newest kept, gaps recorded. |
++| **D7** | Allow SNMP v2c at all | **Allowed, off by default, enabled per tenant by an admin** (owner's decision). |
++| D8 | Read CDP as well as LLDP | Not in v1; behind a flag if a site turns out to be CDP-only. |
++| D9 | When is a candidate stale | 30 days unseen. |
++| **D10** | Consent maximum duration | **One year**, renewed by confirmation, and the expiry is shown to the client (owner's decision). |
++| D11 | Bulk acceptance of candidates | Not in v1; one candidate at a time. |
++| D12 | Scan during business hours | Allowed by default, with an optional window per consent. |
++
++Recorded here so it is not raised again: the product owner **declined** any change to Vercel
++two-factor authentication. That is not a connector decision and nothing in this document
++depends on it.
+ 
+ ## 15. Acceptance criteria for the next two phases
+ 
+@@ -524,6 +544,9 @@ state. No real network is scanned.
+ **Phase 3C (ingestion)** — with the real API: a run with observations creates candidates, a
+ person accepts one and gets an asset with `observed` provenance and an audit trail naming
+ them, a merge applies only the ticked fields, a rejected candidate does not come back for 90
+-days, and a revoked token stops an agent within one heartbeat.
++days, and a revoked token stops an agent within one heartbeat. Plus the three decided rules:
++an enrollment code is issued by an owner or admin only and stops working after 24 hours; a
++tenant with v2c switched off refuses a v2c credential rather than quietly accepting it; and a
++site report shows the consent that covers it and the date it expires.
+ 
+ Nothing in Phase 3B or 3C changes a device, and nothing creates an asset without a person.
+diff --git a/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs b/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
+index 55b2090..cd8d56b 100644
+--- a/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
++++ b/connector/src/TechMap.Connector.Core/Api/ApiDtos.cs
+@@ -14,6 +14,13 @@ public sealed record HandshakeResponse
+     public ConsentInfo? Consent { get; init; }
+ 
+     public LimitsInfo? Limits { get; init; }
++
++    /// <summary>
++    /// Whether this tenant has allowed SNMP v2c. Off unless an admin turned it on for the
++    /// tenant (decision D7), so an agent holding a v2c credential refuses the run instead of
++    /// quietly using a protocol the tenant does not permit.
++    /// </summary>
++    public bool SnmpV2cAllowed { get; init; }
+ }
+ 
+ public sealed record SiteInfo(string Id, string Name, string? TenantName);
+diff --git a/connector/src/TechMap.Connector.Service/ConnectorWorker.cs b/connector/src/TechMap.Connector.Service/ConnectorWorker.cs
+index 18c7469..70e2997 100644
+--- a/connector/src/TechMap.Connector.Service/ConnectorWorker.cs
++++ b/connector/src/TechMap.Connector.Service/ConnectorWorker.cs
+@@ -127,8 +127,19 @@ public sealed class ConnectorWorker : BackgroundService
+             return;
+         }
+ 
++        var credentials = await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
++        if (string.Equals(credentials.Version, "2c", StringComparison.OrdinalIgnoreCase) && !handshake.SnmpV2cAllowed)
++        {
++            // v2c is off unless an admin turned it on for this tenant (D7). Refusing here means
++            // the customer's setting is respected by the agent that holds the credential, not
++            // only by the server that never sees it.
++            _log.LogWarning("SNMP v2c is not allowed for this tenant; not scanning.");
++            Status.Write(_settings.ResolvedDataDirectory, "v2c-not-allowed", "SNMP_V2C_NOT_ALLOWED", _spool.Count, _spool.OldestAt);
++            return;
++        }
++
+         var scope = SubnetScope.Parse(handshake.Consent.Subnets);
+-        var walker = _walkers.Create(await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory));
++        var walker = _walkers.Create(credentials);
+         var run = new DiscoveryRun(scope, walker, new SystemClock());
+         var runId = Guid.NewGuid().ToString("D");
+ 
+-- 
+2.34.1
+

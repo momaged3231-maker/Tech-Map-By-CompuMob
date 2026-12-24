@@ -48,22 +48,25 @@ export function renderSiteReportHtml(report: SiteReportDocument): string {
 <style>
   :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 32px 40px 56px; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111827; background: #fff; }
-  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  h2 { font-size: 16px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #e5e7eb; }
+  /* The same ink and the same scale as the app, so a printed report and the screen it was
+     generated from do not look like two products. It stays light and print-first: no card
+     shadows, no background fill on the page, nothing that costs toner. */
+  body { margin: 0; padding: 32px 40px 56px; font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; background: #fff; }
+  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.015em; color: #1e3a5f; }
+  h2 { font-size: 16px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #dbe3ec; color: #1e3a5f; }
   h3 { font-size: 14px; margin: 20px 0 6px; }
   p, li, td, th { font-size: 13px; }
-  .meta { color: #4b5563; margin: 0 0 4px; }
+  .meta { color: #475569; margin: 0 0 4px; }
   table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
-  th { font-weight: 600; color: #374151; background: #f9fafb; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dbe3ec; vertical-align: top; }
+  th { font-weight: 600; color: #475569; background: #f1f5f9; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-  .muted { color: #6b7280; }
-  .gaps { border: 1px solid #fde68a; background: #fffbeb; padding: 12px 16px; border-radius: 6px; }
+  .muted { color: #475569; }
+  .gaps { border: 1px solid #f2d59b; border-left: 4px solid #92400e; background: #fffbeb; padding: 12px 16px; border-radius: 6px; }
   .gaps h2 { margin-top: 0; border-bottom: 0; padding-bottom: 0; }
   .gaps ul { margin: 4px 0 12px 18px; padding: 0; }
-  .empty { color: #065f46; }
-  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 12px; }
+  .empty { color: #15803d; }
+  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #dbe3ec; color: #475569; font-size: 12px; }
   @media print {
     body { padding: 0; }
     h2 { break-after: avoid; }

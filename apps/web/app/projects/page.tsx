@@ -40,7 +40,9 @@ export default function ProjectsPage() {
   const [message, setMessage] = useState('');
 
   const [selected, setSelected] = useState<Project | null>(null);
-  const [customerSites, setCustomerSites] = useState<Site[]>([]);
+  const availableSites = useEntityPicker<Site>(
+    selected ? `/api/v1/sites?customerId=${selected.customerId}` : null,
+  );
   const [siteId, setSiteId] = useState('');
   const [renameTo, setRenameTo] = useState('');
 
@@ -52,43 +54,14 @@ export default function ProjectsPage() {
     if (!customerId && first) setCustomerId(first.id);
   }, [customers.data, customerId]);
 
+  // Selecting a project only resets the panel: the linked sites come from the paged
+  // endpoint and the customer's sites from the searched picker below.
   const loadProject = useCallback(async (project: Project) => {
     setSelected(project);
-    setCustomerSites([]);
     setSiteId('');
     setRenameTo(project.name);
     setMessage('');
-
-    try {
-      // The linked sites come from the paged endpoint through usePagedApi below, so
-      // this only loads the customer's sites to choose from.
-      const available = await apiFetch(`/api/v1/sites?customerId=${project.customerId}&limit=100`);
-      if (!available.ok) {
-        setMessage((await readApiError(available)).message ?? 'Could not load the customer sites.');
-        return;
-      }
-      setCustomerSites(((await available.json()) as { data: Site[] }).data);
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-    }
   }, []);
-
-  /** Narrow the "available sites" list; the endpoint already searches with ?q=. */
-  async function searchAvailableSites(term: string) {
-    if (!selected) return;
-    try {
-      const response = await apiFetch(
-        `/api/v1/sites?customerId=${selected.customerId}&q=${encodeURIComponent(term)}`,
-      );
-      if (!response.ok) {
-        setMessage((await readApiError(response)).message ?? 'Could not load the customer sites.');
-        return;
-      }
-      setCustomerSites(((await response.json()) as { data: Site[] }).data);
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-    }
-  }
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -168,7 +141,6 @@ export default function ProjectsPage() {
       }
       setSiteId('');
       projectSites.reload();
-      await loadProject(selected);
     } catch {
       setMessage('The API did not answer. Try again in a moment.');
     }
@@ -291,18 +263,16 @@ export default function ProjectsPage() {
 
           <form onSubmit={onLink}>
             <label htmlFor="site">Link a site of this customer</label>{' '}
-            <SearchBox placeholder="Search sites" onSearch={(term) => void searchAvailableSites(term)} />
-            <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-              <option value="">Choose…</option>
-              {customerSites
-                .filter((site) => !(projectSites.data ?? []).some((linked) => linked.id === site.id))
-                .map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}
-                  </option>
-                ))}
-            </select>{' '}
+            <EntityPicker
+              id="site"
+              label="Site"
+              source={availableSites}
+              value={siteId}
+              onChange={setSiteId}
+              emptyLabel="Choose…"
+            />{' '}
             <button type="submit">Link</button>
+            <small>Search narrows the list as you type; a site already linked here changes nothing.</small>
           </form>
         </section>
       ) : null}

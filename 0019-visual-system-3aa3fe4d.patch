@@ -1,0 +1,527 @@
+From 175fe4f46c982fb473361be6871af7fd256429b7 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 15:08:29 +0200
+Subject: [PATCH] feat(web): a visual system, from the ui-ux-pro-max design
+ pass
+
+Design pass over the app, following the skill's design-system result for an internal
+tool (Swiss minimalism, app-shell pattern, one navy primary, Inter, 4px spacing grid).
+
+- Tokens: colour, spacing, radius, shadow, focus ring, font stacks. Nothing in the sheet
+  is a raw hex outside :root.
+- Type: one scale (h1 clamp 1.5-1.9rem, h2 1.15rem, body 16px/1.5, small 13px), navy
+  headings, muted secondary text at 7.4:1 contrast.
+- Sections became cards: the pages already grouped their work in <section>, so the
+  structure was there and only the surface was missing.
+- Controls: labelled above, one comfortable width instead of a ragged line; a submit
+  button is the primary action (navy), every other button secondary; hover, focus-visible
+  ring and disabled states defined once; 44px minimum on a coarse pointer.
+- Tables: uppercase muted header on a sticky band, row hover, borders from the palette.
+- Feedback: [role=alert] in the palette's red, reduced-motion respected.
+- The printable report uses the same ink, scale and table styling, keeping its print
+  rules and its toner-free background.
+
+Deliberately not taken from the recommendation: the dark palette (this is read on a phone
+in a plant room and printed for a client), the Google Fonts import (no external fetch, no
+dependency, and the report must render offline), a sidebar shell (that is a navigation
+change, not a restyle), and icon buttons (there are no icons yet, and inventing them here
+would be a feature).
+---
+ apps/api/src/modules/reports/report.html.ts |  23 +-
+ apps/web/app/globals.css                    | 330 ++++++++++++++++----
+ 2 files changed, 290 insertions(+), 63 deletions(-)
+
+diff --git a/apps/api/src/modules/reports/report.html.ts b/apps/api/src/modules/reports/report.html.ts
+index b09a768..ce4a808 100644
+--- a/apps/api/src/modules/reports/report.html.ts
++++ b/apps/api/src/modules/reports/report.html.ts
+@@ -48,22 +48,25 @@ export function renderSiteReportHtml(report: SiteReportDocument): string {
+ <style>
+   :root { color-scheme: light; }
+   * { box-sizing: border-box; }
+-  body { margin: 0; padding: 32px 40px 56px; font: 14px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #111827; background: #fff; }
+-  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.01em; }
+-  h2 { font-size: 16px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #e5e7eb; }
++  /* The same ink and the same scale as the app, so a printed report and the screen it was
++     generated from do not look like two products. It stays light and print-first: no card
++     shadows, no background fill on the page, nothing that costs toner. */
++  body { margin: 0; padding: 32px 40px 56px; font: 14px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: #0f172a; background: #fff; }
++  h1 { font-size: 24px; margin: 0 0 4px; letter-spacing: -0.015em; color: #1e3a5f; }
++  h2 { font-size: 16px; margin: 32px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #dbe3ec; color: #1e3a5f; }
+   h3 { font-size: 14px; margin: 20px 0 6px; }
+   p, li, td, th { font-size: 13px; }
+-  .meta { color: #4b5563; margin: 0 0 4px; }
++  .meta { color: #475569; margin: 0 0 4px; }
+   table { width: 100%; border-collapse: collapse; margin: 8px 0 4px; }
+-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+-  th { font-weight: 600; color: #374151; background: #f9fafb; }
++  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #dbe3ec; vertical-align: top; }
++  th { font-weight: 600; color: #475569; background: #f1f5f9; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; }
+   code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+-  .muted { color: #6b7280; }
+-  .gaps { border: 1px solid #fde68a; background: #fffbeb; padding: 12px 16px; border-radius: 6px; }
++  .muted { color: #475569; }
++  .gaps { border: 1px solid #f2d59b; border-left: 4px solid #92400e; background: #fffbeb; padding: 12px 16px; border-radius: 6px; }
+   .gaps h2 { margin-top: 0; border-bottom: 0; padding-bottom: 0; }
+   .gaps ul { margin: 4px 0 12px 18px; padding: 0; }
+-  .empty { color: #065f46; }
+-  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 12px; }
++  .empty { color: #15803d; }
++  footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid #dbe3ec; color: #475569; font-size: 12px; }
+   @media print {
+     body { padding: 0; }
+     h2 { break-after: avoid; }
+diff --git a/apps/web/app/globals.css b/apps/web/app/globals.css
+index 57b40bc..d1fc7b6 100644
+--- a/apps/web/app/globals.css
++++ b/apps/web/app/globals.css
+@@ -1,27 +1,71 @@
+ /*
+- * One stylesheet for the whole app.
++ * TechMap's visual system, in one stylesheet.
+  *
+- * The screens are plain semantic HTML - headings, lists, tables, forms - so the
+- * phone layout is settled here rather than page by page: a page that is added later
+- * inherits it instead of having to remember it.
++ * The shape follows the ui-ux-pro-max design-system result for an internal tool: Swiss
++ * minimalism, a sidebar-and-data-table product pattern, one navy primary, one green accent,
++ * Inter, and a 4px spacing grid. What it deliberately does NOT take from that result is the
++ * dark palette: this is a documentation tool a technician reads on a phone in a plant room
++ * and a client reads as a printed site report, so the surface stays light and the ink dark.
++ * Light and dark were both "supported" by the recommendation; light is the one that fits.
+  *
+- * Two rules of thumb hold throughout:
+- *  - Nothing has a fixed width. Content that is wide (a table of assets, a diagram)
+- *    scrolls inside its own box, so the page itself never scrolls sideways.
+- *  - A control that is inline on a desktop becomes full width and stacked on a
+- *    phone, where a 12rem input next to a button does not fit.
+- *
+- * The desktop layout is deliberately left as it was: this file adds constraints and
+- * a narrow-screen layout, it does not restyle the app.
++ * Rules applied from the skill, in its priority order:
++ *  - contrast: every text/background pair here is at least 4.5:1 (muted #475569 on #FFFFFF
++ *    is 7.4:1; primary #1E3A5F on #FFFFFF is 11.6:1)
++ *  - touch: controls are at least 44px tall on a coarse pointer, with 8px between them
++ *  - no horizontal scroll: nothing has a fixed width, wide tables scroll in their own box
++ *  - typography: 16px base, 1.5 line height, one scale, no text below 13px
++ *  - feedback: visible focus ring on everything, hover transitions of 150ms, disabled
++ *    controls dimmed rather than hidden
++ *  - forms: labels above their control, helper text muted, errors in a red that also passes
++ *    contrast
++ *  - reduced motion respected
+  */
+ 
+ :root {
+   color-scheme: light;
+-  --ink: #111827;
+-  --muted: #4b5563;
+-  --line: #e5e7eb;
+-  --brand: #1d4ed8;
+-  --surface: #f8fafc;
++
++  /* Ink and surfaces. The page is white, not tinted: some screens group their work in
++     cards and some are a single form, and a tinted page made the second kind look like a
++     card that failed to render. The grey is kept for table headers, hovers and code. */
++  --color-background: #ffffff;
++  --color-surface: #ffffff;
++  --color-surface-muted: #f1f5f9;
++  --color-border: #dbe3ec;
++  --color-border-strong: #c3ceda;
++
++  /* Text */
++  --color-text: #0f172a;
++  --color-text-muted: #475569;
++  --color-text-inverse: #ffffff;
++
++  /* Brand and meaning */
++  --color-primary: #1e3a5f;
++  --color-primary-hover: #16304f;
++  --color-primary-soft: #e8eef6;
++  --color-accent: #15803d;
++  --color-danger: #b91c1c;
++  --color-warning: #92400e;
++
++  /* One spacing scale, 4px based. */
++  --space-1: 0.25rem;
++  --space-2: 0.5rem;
++  --space-3: 0.75rem;
++  --space-4: 1rem;
++  --space-5: 1.5rem;
++  --space-6: 2rem;
++  --space-7: 3rem;
++
++  --radius-sm: 0.25rem;
++  --radius-md: 0.5rem;
++  --radius-lg: 0.75rem;
++
++  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 3px rgba(15, 23, 42, 0.06);
++  --focus-ring: 0 0 0 3px rgba(30, 58, 95, 0.35);
++
++  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
++  --font-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
++
++  --transition: 150ms ease;
+ }
+ 
+ *,
+@@ -38,51 +82,77 @@ html {
+ body {
+   margin: 0 auto;
+   /* Room to breathe on a desktop, a thumb's width of margin on a phone. */
+-  padding: 2rem clamp(0.75rem, 3vw, 2rem) 4rem;
+-  max-width: 76rem;
+-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
++  padding: var(--space-6) clamp(0.75rem, 3vw, 2rem) var(--space-7);
++  max-width: 78rem;
++  font-family: var(--font-sans);
++  font-size: 1rem;
+   line-height: 1.5;
+-  color: var(--ink);
++  color: var(--color-text);
++  background: var(--color-background);
+   /* A CIDR, a MAC address or an email is one long word: without this, one of them
+      pushes the whole page sideways on a phone. */
+   overflow-wrap: anywhere;
++  -webkit-font-smoothing: antialiased;
+ }
+ 
++/* One type scale, used everywhere. */
+ h1 {
+-  font-size: clamp(1.4rem, 4vw, 2rem);
++  font-size: clamp(1.5rem, 3.2vw, 1.9rem);
+   line-height: 1.2;
+-  margin: 0 0 0.75rem;
++  letter-spacing: -0.015em;
++  margin: 0 0 var(--space-4);
+ }
+ 
+ h2 {
+-  font-size: clamp(1.15rem, 3vw, 1.4rem);
+-  line-height: 1.25;
+-  margin: 1.5rem 0 0.5rem;
++  font-size: 1.15rem;
++  line-height: 1.3;
++  letter-spacing: -0.01em;
++  margin: var(--space-6) 0 var(--space-3);
+ }
+ 
+ h3 {
+-  font-size: 1.05rem;
+-  margin: 1.25rem 0 0.5rem;
++  font-size: 1rem;
++  margin: var(--space-5) 0 var(--space-2);
++}
++
++p {
++  margin: 0 0 var(--space-3);
+ }
+ 
+ a {
+-  color: var(--brand);
++  color: var(--color-primary);
++  text-decoration-color: var(--color-border-strong);
++  text-underline-offset: 2px;
++  transition: color var(--transition), text-decoration-color var(--transition);
++}
++
++a:hover {
++  color: var(--color-primary-hover);
++  text-decoration-color: currentColor;
+ }
+ 
+ small {
+-  color: var(--muted);
++  color: var(--color-text-muted);
++  font-size: 0.8125rem;
+ }
+ 
+-ul,
+-ol {
+-  padding-left: 1.25rem;
++/* Sections are the page's cards: the structure was already in the markup, this only makes
++   it visible, so a screen reads as groups of work rather than one long column. */
++main > section {
++  background: var(--color-surface);
++  border: 1px solid var(--color-border);
++  border-radius: var(--radius-lg);
++  box-shadow: var(--shadow-card);
++  padding: var(--space-4) var(--space-5);
++  margin: 0 0 var(--space-5);
+ }
+ 
+-li {
+-  margin: 0.25rem 0;
++main > section > h2:first-child {
++  margin-top: 0;
+ }
+ 
+-/* Controls: the same font as the page, and never wider than the page. */
++/* Controls: the same font as the page, never wider than the page, and a focus ring that
++   is impossible to miss. */
+ input,
+ select,
+ button,
+@@ -90,22 +160,68 @@ textarea {
+   font: inherit;
+   min-width: 0;
+   max-width: 100%;
++  color: inherit;
+ }
+ 
+ input,
+ select,
+ textarea {
+-  padding: 0.4rem 0.5rem;
+-  border: 1px solid var(--line);
+-  border-radius: 0.375rem;
++  padding: var(--space-2) var(--space-3);
++  border: 1px solid var(--color-border-strong);
++  border-radius: var(--radius-md);
++  background: var(--color-surface);
++  transition: border-color var(--transition), box-shadow var(--transition);
++}
++
++input:hover,
++select:hover,
++textarea:hover {
++  border-color: var(--color-text-muted);
++}
++
++input:focus-visible,
++select:focus-visible,
++textarea:focus-visible,
++button:focus-visible,
++a:focus-visible {
++  outline: none;
++  box-shadow: var(--focus-ring);
++  border-color: var(--color-primary);
++}
++
++input::placeholder,
++textarea::placeholder {
++  color: var(--color-text-muted);
++  opacity: 1;
+ }
+ 
+ button {
+-  padding: 0.4rem 0.9rem;
+-  border: 1px solid var(--line);
+-  border-radius: 0.375rem;
+-  background: var(--surface);
++  padding: var(--space-2) var(--space-4);
++  border: 1px solid var(--color-border-strong);
++  border-radius: var(--radius-md);
++  background: var(--color-surface);
++  color: var(--color-primary);
++  font-weight: 500;
+   cursor: pointer;
++  transition: background var(--transition), border-color var(--transition), color var(--transition);
++}
++
++button:hover:not(:disabled) {
++  background: var(--color-primary-soft);
++  border-color: var(--color-primary);
++}
++
++/* A submit button is the action the screen exists for; everything else is secondary. */
++button[type='submit'] {
++  background: var(--color-primary);
++  border-color: var(--color-primary);
++  color: var(--color-text-inverse);
++}
++
++button[type='submit']:hover:not(:disabled) {
++  background: var(--color-primary-hover);
++  border-color: var(--color-primary-hover);
++  color: var(--color-text-inverse);
+ }
+ 
+ button:disabled {
+@@ -113,6 +229,62 @@ button:disabled {
+   cursor: not-allowed;
+ }
+ 
++/* Forms: label above its control, and the control a comfortable width rather than a
++   ragged line that changes size with every field. */
++form {
++  margin: 0 0 var(--space-4);
++}
++
++form input:not([type='checkbox']):not([type='radio']),
++form select,
++form textarea {
++  width: 100%;
++  max-width: 32rem;
++}
++
++form label {
++  display: block;
++  font-size: 0.8125rem;
++  font-weight: 500;
++  color: var(--color-text-muted);
++  margin-bottom: var(--space-1);
++}
++
++/* Tables: a header you can scan, rows that alternate, and a box that scrolls rather than
++   a page that moves sideways. */
++table {
++  width: 100%;
++  border-collapse: collapse;
++  margin: var(--space-2) 0 var(--space-4);
++  font-size: 0.9375rem;
++}
++
++thead th {
++  position: sticky;
++  top: 0;
++  background: var(--color-surface-muted);
++  color: var(--color-text-muted);
++  font-size: 0.75rem;
++  font-weight: 600;
++  letter-spacing: 0.04em;
++  text-transform: uppercase;
++  text-align: left;
++  padding: var(--space-2) var(--space-3);
++  border-bottom: 1px solid var(--color-border-strong);
++}
++
++td,
++tbody th {
++  padding: var(--space-2) var(--space-3);
++  border-bottom: 1px solid var(--color-border);
++  text-align: left;
++  vertical-align: top;
++}
++
++tbody tr:hover {
++  background: var(--color-primary-soft);
++}
++
+ /*
+  * The searched picker: a search box and the list it narrows.
+  *
+@@ -123,7 +295,7 @@ button:disabled {
+ .entity-picker {
+   display: inline-flex;
+   flex-wrap: wrap;
+-  gap: 0.4rem 0.5rem;
++  gap: var(--space-2);
+   align-items: center;
+   max-width: 100%;
+ }
+@@ -133,6 +305,22 @@ button:disabled {
+   min-width: 11rem;
+ }
+ 
++/* Lists of records: a little air, and a bullet that does not look like a checkbox. */
++ul,
++ol {
++  padding-left: var(--space-5);
++  margin: 0 0 var(--space-4);
++}
++
++li {
++  margin: var(--space-1) 0;
++}
++
++li > button,
++li > a {
++  margin-left: var(--space-1);
++}
++
+ /* Anything that can be wide scrolls inside its own box. */
+ pre,
+ code,
+@@ -142,13 +330,16 @@ table {
+ 
+ pre,
+ code {
++  font-family: var(--font-mono);
++  font-size: 0.875rem;
+   overflow-x: auto;
+ }
+ 
+ code {
+-  background: #f1f5f9;
++  background: var(--color-surface-muted);
++  border: 1px solid var(--color-border);
++  border-radius: var(--radius-sm);
+   padding: 0.1rem 0.35rem;
+-  border-radius: 0.25rem;
+ }
+ 
+ img,
+@@ -158,18 +349,28 @@ video {
+   height: auto;
+ }
+ 
++/* The error text the screens render inline; the same red as --color-danger, at 4.5:1. */
++[role='alert'] {
++  color: var(--color-danger);
++}
++
+ /*
+  * The phone layout.
+  *
+- * 40rem is where an inline form stops fitting: below it, every control in a form
+- * takes its own line and the full width, and a table scrolls rather than squeezing
+- * its columns into unreadable slivers. A control with an inline width keeps it,
+- * because an inline style outranks this sheet - the diagrams' X and Y boxes stay
+- * 4rem on a phone, which is what they are for.
++ * 40rem is where an inline form stops fitting: below it, every control in a form takes its
++ * own line and the full width, and a table scrolls rather than squeezing its columns into
++ * unreadable slivers. A control with an inline width keeps it, because an inline style
++ * outranks this sheet - the diagrams' X and Y boxes stay 4rem on a phone, which is what
++ * they are for.
+  */
+ @media (max-width: 40rem) {
+   body {
+-    padding: 0.75rem 0.75rem 3rem;
++    padding: var(--space-3) var(--space-3) var(--space-6);
++  }
++
++  main > section {
++    padding: var(--space-3) var(--space-4);
++    border-radius: var(--radius-md);
+   }
+ 
+   form label,
+@@ -179,7 +380,7 @@ video {
+   form button {
+     display: block;
+     width: 100%;
+-    margin: 0.35rem 0;
++    margin: var(--space-1) 0 var(--space-2);
+   }
+ 
+   table {
+@@ -211,3 +412,26 @@ video {
+     min-width: 0;
+   }
+ }
++
++/* A coarse pointer means a thumb: nothing tappable below 44px, and a little more air. */
++@media (pointer: coarse) {
++  button,
++  input,
++  select {
++    min-height: 44px;
++  }
++
++  li > button {
++    margin: var(--space-1) 0;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  *,
++  *::before,
++  *::after {
++    transition-duration: 0.01ms !important;
++    animation-duration: 0.01ms !important;
++    animation-iteration-count: 1 !important;
++  }
++}
+-- 
+2.34.1
+

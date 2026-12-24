@@ -2049,3 +2049,147 @@ textarea {
     flex: 1 1 100%;
   }
 }
+
+/* Auth screens: the product's own language on one quiet card. Sign-in is the first
+   screen anyone sees, including a client in a walkthrough, so it cannot look like a
+   different product from the one behind it. */
+.auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+  background: var(--canvas);
+}
+
+.auth__card {
+  width: 100%;
+  max-width: 384px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+  padding: var(--space-6);
+}
+
+.auth__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: var(--space-5);
+}
+
+.auth__mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius);
+  background: var(--ink-800);
+  color: var(--ink-text-strong);
+}
+
+.auth__wordmark {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.auth__wordmark strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.auth__wordmark small {
+  color: var(--text-3);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.auth__title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.auth__sub {
+  margin: 0 0 var(--space-5);
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.auth__form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.auth__submit {
+  width: 100%;
+  height: 38px;
+  margin-top: var(--space-1);
+}
+
+.auth__foot {
+  margin: var(--space-4) 0 0;
+  font-size: 13px;
+}
+
+.auth__note {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.auth__muted {
+  margin: 0 0 var(--space-3);
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.auth__code {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  letter-spacing: 0.22em;
+  height: 42px;
+  text-align: center;
+}
+
+.auth__qr {
+  background: #fff;
+  padding: 8px;
+  display: inline-block;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  margin-bottom: var(--space-3);
+}
+
+.auth__qr svg {
+  display: block;
+  width: 168px;
+  height: 168px;
+}
+
+.auth__key {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 2px 6px;
+  word-break: break-all;
+}
+
+.auth__enrol {
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 26rem) {
+  .auth__card {
+    padding: var(--space-5);
+  }
+}

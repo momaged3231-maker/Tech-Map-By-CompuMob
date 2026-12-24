@@ -11,6 +11,8 @@ import {
   setAccessToken,
 } from '../../lib/session-client';
 import { clearApiCache } from '../../lib/use-api';
+import { Alert, Field } from '@/components/ui';
+import { IconGrid } from '@/components/ui/icons';
 
 interface Factor {
   id: string;
@@ -145,59 +147,75 @@ export default function MfaPage() {
   }
 
   return (
-    <main>
-      <h1>Two-factor authentication</h1>
+    <main className="auth">
+      <div className="auth__card">
+        <div className="auth__brand">
+          <span className="auth__mark" aria-hidden="true">
+            <IconGrid size={16} />
+          </span>
+          <span className="auth__wordmark">
+            <strong>TechMap</strong>
+            <small>by Compu Mob</small>
+          </span>
+        </div>
 
-      {mode === 'loading' ? <p>Checking your account…</p> : null}
-
-      {mode === 'enrol' && enrolment ? (
-        <>
-          <p>Scan this with your authenticator app, or enter the key by hand.</p>
-          {enrolment.qrCode ? (
-            <div
-              style={{ background: '#fff', padding: 8, display: 'inline-block', border: '1px solid #e2e8f0' }}
-              // The SVG comes from our own BFF over the same origin.
-              dangerouslySetInnerHTML={{ __html: enrolment.qrCode }}
-            />
-          ) : null}
-          <p>
-            Manual key: <code>{enrolment.secret}</code>
-          </p>
-          <p style={{ wordBreak: 'break-all', fontSize: 12, color: '#475569' }}>{enrolment.uri}</p>
-        </>
-      ) : null}
-
-      {mode === 'challenge' ? (
-        <p>Enter the 6-digit code from your authenticator app.</p>
-      ) : null}
-
-      {mode === 'enrol' || mode === 'challenge' ? (
-        <form onSubmit={onVerify}>
-          <label htmlFor="code">Code</label>{' '}
-          <input
-            id="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            maxLength={6}
-            required
-          />{' '}
-          <button type="submit" disabled={busy || !factorId}>
-            {busy ? 'Checking…' : mode === 'enrol' ? 'Confirm and continue' : 'Verify'}
-          </button>
-        </form>
-      ) : null}
-
-      {error ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {error}
+        <h1 className="auth__title">Two-factor authentication</h1>
+        <p className="auth__sub">
+          {mode === 'enrol'
+            ? 'Add this account to your authenticator app, then enter the code it shows.'
+            : 'Enter the six-digit code from your authenticator app to finish signing in.'}
         </p>
-      ) : null}
 
-      <p>
-        <Link href="/signin">Sign in with another account</Link>
-      </p>
+        {mode === 'loading' ? <p className="auth__muted">Checking your account…</p> : null}
+
+        {mode === 'enrol' && enrolment ? (
+          <div className="auth__enrol">
+            {enrolment.qrCode ? (
+              <div
+                className="auth__qr"
+                // The SVG comes from our own BFF over the same origin.
+                dangerouslySetInnerHTML={{ __html: enrolment.qrCode }}
+              />
+            ) : null}
+            <p className="auth__muted">
+              Manual key <code className="auth__key">{enrolment.secret}</code>
+            </p>
+          </div>
+        ) : null}
+
+        {mode === 'enrol' || mode === 'challenge' ? (
+          <form className="auth__form" onSubmit={onVerify}>
+            <Field label="Six-digit code" htmlFor="code">
+              <input
+                id="code"
+                className="input auth__code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="000000"
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                maxLength={6}
+                required
+                autoFocus
+              />
+            </Field>
+
+            {error ? <Alert tone="error">{error}</Alert> : null}
+
+            <button
+              type="submit"
+              className="btn btn--primary auth__submit"
+              disabled={busy || !factorId}
+            >
+              {busy ? 'Checking…' : mode === 'enrol' ? 'Confirm and continue' : 'Verify'}
+            </button>
+          </form>
+        ) : null}
+
+        <p className="auth__foot">
+          <Link href="/signin">Sign in with another account</Link>
+        </p>
+      </div>
     </main>
   );
 }

@@ -104,21 +104,21 @@ public sealed class ConnectorApiClient : IConnectorApi
 
         for (var attempt = 1; ; attempt++)
         {
-            using var message = new HttpRequestMessage(HttpMethod.Post, path)
+            using var request = new HttpRequestMessage(HttpMethod.Post, path)
             {
                 Content = JsonContent.Create(body, options: Json),
             };
-            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-            message.Headers.Add("X-Connector-Api-Version", "1");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Add("X-Connector-Api-Version", "1");
             if (idempotencyKey is not null)
             {
-                message.Headers.Add("Idempotency-Key", idempotencyKey);
+                request.Headers.Add("Idempotency-Key", idempotencyKey);
             }
 
             HttpResponseMessage response;
             try
             {
-                response = await _http.SendAsync(message, cancellationToken);
+                response = await _http.SendAsync(request, cancellationToken);
             }
             catch (HttpRequestException exception)
             {
@@ -144,14 +144,16 @@ public sealed class ConnectorApiClient : IConnectorApi
                     return accepted;
                 }
 
-                var (code, message) = await ReadErrorAsync(response, cancellationToken);
+                // Named apart from the request above: a deconstruction into `message` here
+                // shadowed it, which C# refuses (CS0136).
+                var (code, errorMessage) = await ReadErrorAsync(response, cancellationToken);
                 var status = (int)response.StatusCode;
 
                 // A terminal status, an unretryable one, or the last attempt all end here; the
                 // caller decides whether to keep the item or tell the person.
                 if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= _maxAttempts)
                 {
-                    throw new ConnectorApiException(response.StatusCode, code, message);
+                    throw new ConnectorApiException(response.StatusCode, code, errorMessage);
                 }
 
                 // A 429 that names its own delay is obeyed; anything else backs off.

@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { NetworkKind, NetworkSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListNetworksQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
 import { NETWORK_SORTS } from '../infrastructure/network.repository';
@@ -32,7 +28,7 @@ export class NetworksController {
   @ApiOperation({ summary: 'List networks, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
+    @Query() query: ListNetworksQueryDto,
   ): Promise<Paged<NetworkSummary>> {
     const context = await this.context(request);
     return this.network.listNetworks(context, {
@@ -65,7 +61,7 @@ export class NetworksController {
   @ApiOperation({ summary: 'Change a network name, kind or description' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('networkId') networkId: string,
+    @Param('networkId', new ParseUUIDPipe()) networkId: string,
     @Body() body: UpdateNetworkDto,
   ): Promise<{ data: NetworkSummary }> {
     const context = await this.context(request);

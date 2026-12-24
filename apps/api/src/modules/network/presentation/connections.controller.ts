@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ConnectionKind, ConnectionSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListConnectionsQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
 import { CONNECTION_SORTS } from '../infrastructure/network.repository';
@@ -32,7 +28,7 @@ export class ConnectionsController {
   @ApiOperation({ summary: 'List connections with their endpoints' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
+    @Query() query: ListConnectionsQueryDto,
   ): Promise<Paged<ConnectionSummary>> {
     const context = await this.context(request);
     return this.network.listConnections(context, {
@@ -68,7 +64,7 @@ export class ConnectionsController {
   @ApiOperation({ summary: 'Change a connection kind, label or notes' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('connectionId') connectionId: string,
+    @Param('connectionId', new ParseUUIDPipe()) connectionId: string,
     @Body() body: UpdateConnectionDto,
   ): Promise<{ data: ConnectionSummary }> {
     const context = await this.context(request);

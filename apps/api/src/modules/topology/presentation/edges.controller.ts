@@ -1,14 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramEdgeSummary, EdgeKind } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListEdgesQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
 import { EDGE_SORTS } from '../infrastructure/diagram.repository';
@@ -32,7 +28,7 @@ export class EdgesController {
   @ApiOperation({ summary: 'List the connections in a diagram' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { diagramId?: string },
+    @Query() query: ListEdgesQueryDto,
   ): Promise<Paged<DiagramEdgeSummary>> {
     if (!query.diagramId) throw new BadRequestException('diagramId is required');
     const context = await this.context(request);
@@ -67,7 +63,7 @@ export class EdgesController {
   @ApiOperation({ summary: 'Relabel or reclassify a connection' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('edgeId') edgeId: string,
+    @Param('edgeId', new ParseUUIDPipe()) edgeId: string,
     @Body() body: UpdateEdgeDto,
   ): Promise<{ data: DiagramEdgeSummary }> {
     const context = await this.context(request);

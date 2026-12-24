@@ -25,6 +25,7 @@
     "test:auth:live": "npm run build:web && node tests/integration/auth-bff.mjs",
     "test:db": "node --test tests/db/pglite.test.mjs",
     "test:db:migrations": "node --test tests/db/migrations.test.mjs",
+    "test:db:search": "node --test tests/db/search.test.mjs",
     "db:status": "node infrastructure/supabase/scripts/migrate.mjs status",
     "db:migrate": "node infrastructure/supabase/scripts/migrate.mjs up",
     "db:rollback": "node infrastructure/supabase/scripts/migrate.mjs down",

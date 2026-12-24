@@ -11,6 +11,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { StructureModule } from './modules/structure/structure.module';
 import { TopologyModule } from './modules/topology/topology.module';
 import { HealthModule } from './modules/health/health.module';
+import { SearchModule } from './modules/search/search.module';
 
 /**
  * Root composition module.
@@ -32,6 +33,7 @@ import { HealthModule } from './modules/health/health.module';
     NetworkModule,
     MembershipModule,
     ArchiveModule,
+    SearchModule,
   ],
 })
 export class AppModule {}

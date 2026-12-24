@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { VlanSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListVlansQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
 import { VLAN_SORTS } from '../infrastructure/network.repository';
@@ -32,7 +28,7 @@ export class VlansController {
   @ApiOperation({ summary: 'List VLANs, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { siteId?: string },
+    @Query() query: ListVlansQueryDto,
   ): Promise<Paged<VlanSummary>> {
     const context = await this.context(request);
     return this.network.listVlans(context, {
@@ -61,7 +57,7 @@ export class VlansController {
   @ApiOperation({ summary: 'Change a VLAN number, name or description' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('vlanId') vlanId: string,
+    @Param('vlanId', new ParseUUIDPipe()) vlanId: string,
     @Body() body: UpdateVlanDto,
   ): Promise<{ data: VlanSummary }> {
     const context = await this.context(request);

@@ -444,3 +444,60 @@ export interface PagedData<T> {
   data: T[];
   page: PageInfo;
 }
+
+/* ---------------------------------------------------------------------------
+ * Search
+ *
+ * One query that finds the records a technician is looking for, whatever kind of
+ * thing it is. Rows are shaped for a list the UI can render without knowing five
+ * different summaries: a type, a title, one line of context, the field that
+ * matched, and where the record sits.
+ * ------------------------------------------------------------------------- */
+
+export type SearchEntityType = 'asset' | 'site' | 'customer' | 'network' | 'document';
+
+export const SEARCH_ENTITY_TYPES: readonly SearchEntityType[] = [
+  'asset',
+  'site',
+  'customer',
+  'network',
+  'document',
+];
+
+/** The field the search term matched, so a result can say why it is here. */
+export type SearchMatchField =
+  | 'name'
+  | 'assetTag'
+  | 'serialNumber'
+  | 'ipAddress'
+  | 'macAddress'
+  | 'cidr'
+  | 'title'
+  | 'filename';
+
+export interface SearchHit {
+  type: SearchEntityType;
+  id: string;
+  title: string;
+  /** One line of context: an asset's tag and serial, a site's customer, a segment's CIDR. */
+  subtitle: string | null;
+  matched: SearchMatchField;
+  /** The site the record belongs to, when it has one. */
+  siteId: string | null;
+  /** The customer the record belongs to, when it has one. */
+  customerId: string | null;
+  /**
+   * Where a screen should open this record today. Exact for a customer; the other
+   * types land on their list, because they have no single-record screen yet.
+   */
+  href: string;
+}
+
+export interface SearchResults {
+  query: string;
+  hits: SearchHit[];
+  /** True when more records matched than the limit returned. */
+  truncated: boolean;
+  /** The types actually searched: a type the caller cannot read is left out. */
+  searchedTypes: SearchEntityType[];
+}

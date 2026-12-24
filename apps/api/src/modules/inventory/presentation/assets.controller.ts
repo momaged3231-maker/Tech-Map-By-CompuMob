@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AssetSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListAssetsQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { AssetService, type AssetInput } from '../application/asset.service';
 import {
@@ -72,7 +68,7 @@ export class AssetsController {
   @ApiOkResponse({ description: 'Assets visible to the caller, with their asset tags' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
+    @Query() query: ListAssetsQueryDto,
   ): Promise<Paged<AssetSummary>> {
     const context = await this.context(request);
     return this.assets.list(context, {
@@ -108,7 +104,7 @@ export class AssetsController {
   @ApiOperation({ summary: 'Update an asset. The tag and the site do not change.' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('assetId') assetId: string,
+    @Param('assetId', new ParseUUIDPipe()) assetId: string,
     @Body() body: UpdateAssetDto,
   ): Promise<{ data: AssetSummary }> {
     const context = await this.context(request);

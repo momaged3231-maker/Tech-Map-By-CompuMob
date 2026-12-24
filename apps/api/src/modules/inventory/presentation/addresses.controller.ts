@@ -1,21 +1,10 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Put,
-  Query,
-  Req,
-  UseGuards,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { AddressSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListAddressesQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { AddressService } from '../application/address.service';
 import { ADDRESS_SORTS } from '../infrastructure/interface.repository';
@@ -39,7 +28,7 @@ export class AddressesController {
   @ApiOperation({ summary: 'List the addresses on an interface' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { interfaceId?: string },
+    @Query() query: ListAddressesQueryDto,
   ): Promise<Paged<AddressSummary>> {
     if (!query.interfaceId) throw new BadRequestException('interfaceId is required');
     const context = await this.context(request);
@@ -67,7 +56,7 @@ export class AddressesController {
   @ApiOperation({ summary: 'Change an address or mark it primary' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('addressId') addressId: string,
+    @Param('addressId', new ParseUUIDPipe()) addressId: string,
     @Body() body: UpdateAddressDto,
   ): Promise<{ data: AddressSummary }> {
     const context = await this.context(request);

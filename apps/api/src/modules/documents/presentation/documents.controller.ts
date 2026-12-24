@@ -1,18 +1,4 @@
-import {
-  BadRequestException,
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  Param,
-  Post,
-  Query,
-  Req,
-  UploadedFile,
-  UseGuards,
-  UseInterceptors,
-} from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
@@ -24,12 +10,8 @@ import {
 } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListDocumentsQueryDto, ListDocumentLinksQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DocumentService } from '../application/document.service';
 import { DOCUMENT_LINK_SORTS } from '../infrastructure/document.repository';
@@ -62,7 +44,7 @@ export class DocumentsController {
   @ApiOperation({ summary: 'List documents, optionally for one asset or one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { assetId?: string; siteId?: string; includeSuperseded?: string },
+    @Query() query: ListDocumentsQueryDto,
   ): Promise<Paged<DocumentSummary>> {
     const context = await this.context(request);
     return this.documents.list(context, {
@@ -104,7 +86,7 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Upload a new version; the old one stays as history' })
   async replace(
     @Req() request: AuthenticatedRequest,
-    @Param('documentId') documentId: string,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
     @Body() body: ReplaceDocumentDto,
     @UploadedFile() file?: UploadedFileLike,
   ): Promise<{ data: DocumentSummary }> {
@@ -126,7 +108,7 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Delete a document; it leaves the lists and keeps its audit trail' })
   async remove(
     @Req() request: AuthenticatedRequest,
-    @Param('documentId') documentId: string,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
   ): Promise<void> {
     const context = await this.context(request);
     await this.documents.remove(context, documentId);
@@ -142,7 +124,7 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Get a short-lived download URL for a document' })
   async download(
     @Req() request: AuthenticatedRequest,
-    @Param('documentId') documentId: string,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
   ): Promise<{ data: DocumentDownload }> {
     const context = await this.context(request);
     return { data: await this.documents.download(context, documentId) };
@@ -152,8 +134,8 @@ export class DocumentsController {
   @ApiOperation({ summary: 'List where a document is attached' })
   async listLinks(
     @Req() request: AuthenticatedRequest,
-    @Param('documentId') documentId: string,
-    @Query() query: RawPageQuery,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+    @Query() query: ListDocumentLinksQueryDto,
   ): Promise<Paged<DocumentLinkSummary>> {
     const context = await this.context(request);
     return this.documents.listLinks(context, documentId, parsePageQuery(query, DOCUMENT_LINK_SORTS));
@@ -164,7 +146,7 @@ export class DocumentsController {
   @ApiOperation({ summary: 'Attach a document to an asset or to a site' })
   async link(
     @Req() request: AuthenticatedRequest,
-    @Param('documentId') documentId: string,
+    @Param('documentId', new ParseUUIDPipe()) documentId: string,
     @Body() body: CreateDocumentLinkDto,
   ): Promise<{ data: DocumentLinkSummary }> {
     const context = await this.context(request);

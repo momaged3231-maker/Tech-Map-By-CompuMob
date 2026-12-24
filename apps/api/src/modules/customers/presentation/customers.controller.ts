@@ -43,6 +43,17 @@ export class CustomersController {
     });
   }
 
+  @Get(':customerId')
+  @ApiOperation({ summary: 'Read one customer in the active tenant' })
+  @ApiOkResponse({ description: 'The customer, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('customerId') customerId: string,
+  ): Promise<{ data: CustomerSummary }> {
+    const context = await this.context(request);
+    return { data: await this.customers.find(context, customerId) };
+  }
+
   @Post()
   @HttpCode(201)
   @ApiOperation({ summary: 'Create a customer' })

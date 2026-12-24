@@ -16,7 +16,7 @@ const context: RequestContext = {
   requestId: 'req-1',
 };
 
-function harness(options: { auditThrows?: boolean } = {}) {
+function harness(options: { auditThrows?: boolean; customerMissing?: boolean } = {}) {
   const client = {} as PoolClient;
   const statements: string[] = [];
   const auditCalls: { event: AuditEvent; client: PoolClient }[] = [];
@@ -40,9 +40,23 @@ function harness(options: { auditThrows?: boolean } = {}) {
     },
   };
   const repository = {
-    insertCustomer: async () => ({ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }),
+    insertCustomer: async () => ({
+      id: 'customer-1',
+      name: 'Acme',
+      createdAt: '2026-12-23T00:00:00.000Z',
+      archivedAt: null,
+    }),
+    findCustomer: async () =>
+      options.customerMissing
+        ? null
+        : {
+            id: 'customer-1',
+            name: 'Acme',
+            createdAt: '2026-12-23T00:00:00.000Z',
+            archivedAt: null,
+          },
     listCustomers: async () => ({
-      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }],
+      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z', archivedAt: null }],
       page: { limit: 25, total: 1, nextCursor: null },
     }),
     renameCustomer: async () => null,
@@ -96,5 +110,17 @@ describe('CustomerService (unit)', () => {
   it('returns 404 when renaming a customer that is not in the tenant', async () => {
     const { service } = harness();
     await expect(service.rename(context, 'missing', 'New name')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('reads one customer for a viewer without writing an audit event', async () => {
+    const { service, auditCalls } = harness();
+    const found = await service.find({ ...context, role: 'viewer' }, 'customer-1');
+    expect(found).toMatchObject({ id: 'customer-1', name: 'Acme', archivedAt: null });
+    expect(auditCalls).toHaveLength(0);
+  });
+
+  it('returns 404 when the customer is not in the tenant', async () => {
+    const { service } = harness({ customerMissing: true });
+    await expect(service.find(context, 'someone-elses')).rejects.toBeInstanceOf(NotFoundException);
   });
 });

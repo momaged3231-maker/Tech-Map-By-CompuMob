@@ -1,92 +1,46 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { ApiConfigError, ApiNetworkError, apiFetch } from '../../lib/session-client';
+import { useState } from 'react';
+import Link from 'next/link';
+import type { CustomerSummary } from '@techmap/contracts';
+import { AppShell } from '../../components/app-shell';
+import { EmptyState, LoadingNote, ScreenAlerts } from '../../components/screen-state';
+import { ArchiveButton } from '../../components/archive-button';
+import { Pager } from '../../components/pager';
+import { SearchBox } from '../../components/search-box';
+import { ApiConfigError, apiFetch } from '../../lib/session-client';
+import { readApiError, usePagedApi } from '../../lib/use-api';
 
-interface Customer {
-  id: string;
-  name: string;
-  createdAt: string;
-}
+const added = (value: string) => new Date(value).toLocaleDateString();
 
-interface ApiError {
-  code?: string;
-  message?: string;
-}
-
-async function readError(response: Response): Promise<ApiError> {
-  const body = (await response.json().catch(() => ({}))) as { error?: ApiError };
-  return body.error ?? {};
-}
-
+/**
+ * Customers: the front door of the product.
+ *
+ * Everything on this screen is real: the rows come from GET /v1/customers with the
+ * search term and the archived flag the reader chose, the row count and the next page
+ * come from the API's own page block, and archive/restore calls the archive endpoints
+ * that already exist. Nothing is sorted or filtered in the browser, so what the page
+ * says about the data is what the API said.
+ */
 export default function CustomersPage() {
-  const [customers, setCustomers] = useState<Customer[]>([]);
-  const [name, setName] = useState('');
-  const [error, setError] = useState('');
-  const [canRetry, setCanRetry] = useState(false);
-  const [needsMfa, setNeedsMfa] = useState(false);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [busy, setBusy] = useState(true);
+  const [query, setQuery] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [name, setName] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    setError('');
-    setCanRetry(false);
-    setNeedsMfa(false);
-    setNeedsSignIn(false);
-
-    let response: Response;
-    try {
-      response = await apiFetch(`/api/v1/customers${includeArchived ? '?includeArchived=true' : ''}`);
-    } catch (caught) {
-      // Never leave the page on "Loading…": a missing API origin and an unreachable
-      // API are different problems with different fixes.
-      if (caught instanceof ApiConfigError) {
-        setError(caught.message);
-      } else if (caught instanceof ApiNetworkError) {
-        setError('The API did not answer. It may be down or the address may be wrong.');
-        setCanRetry(true);
-      } else {
-        setError('Something went wrong while loading customers.');
-        setCanRetry(true);
-      }
-      setBusy(false);
-      return;
-    }
-
-    if (!response.ok) {
-      const problem = await readError(response);
-      if (problem.code === 'MFA_REQUIRED') {
-        setNeedsMfa(true);
-      } else if (response.status === 401) {
-        setNeedsSignIn(true);
-      } else if (problem.code === 'TENANT_REQUIRED' || problem.code === 'TENANT_FORBIDDEN') {
-        setError('Your account has no active tenant yet.');
-      } else if (problem.code === 'SERVICE_UNAVAILABLE') {
-        setError('The API has no database configured.');
-      } else {
-        setError(problem.message ?? 'Could not load customers.');
-        setCanRetry(true);
-      }
-      setBusy(false);
-      return;
-    }
-
-    const body = (await response.json()) as { data: Customer[] };
-    setCustomers(body.data);
-    setBusy(false);
-  }, [includeArchived]);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  const customers = usePagedApi<CustomerSummary>(
+    `/api/v1/customers?q=${encodeURIComponent(query)}${
+      includeArchived ? '&includeArchived=true' : ''
+    }`,
+  );
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
     setError('');
+    setMessage('');
 
     let response: Response;
     try {
@@ -100,21 +54,17 @@ export default function CustomersPage() {
           ? caught.message
           : 'The API did not answer. Try again in a moment.',
       );
-      setCanRetry(true);
       return;
     }
 
     if (response.status === 201) {
       setName('');
-      await load();
+      setMessage(`Added ${trimmed}.`);
+      customers.reload();
       return;
     }
 
-    const problem = await readError(response);
-    if (problem.code === 'MFA_REQUIRED') {
-      setNeedsMfa(true);
-      return;
-    }
+    const problem = await readApiError(response);
     setError(
       problem.code === 'PERMISSION_DENIED'
         ? 'Your role cannot create customers.'
@@ -122,79 +72,122 @@ export default function CustomersPage() {
     );
   }
 
+  const rows = customers.data ?? [];
+  const searching = query.trim().length > 0 || includeArchived;
+
   return (
-    <main>
-      <h1>Customers</h1>
+    <AppShell>
+      <div className="page-head">
+        <div>
+          <h1>Customers</h1>
+          <p className="page-sub">
+            Every customer in this tenant. Open one to see its sites and the assets on each
+            site.
+          </p>
+        </div>
+      </div>
 
-      {needsMfa ? (
-        <p role="alert">
-          Your role needs two-factor authentication before it can change anything.{' '}
-          <a href="/mfa">Set up or verify your authenticator</a>.
-        </p>
-      ) : null}
+      <section>
+        <h2>Find a customer</h2>
 
-      {needsSignIn ? (
-        <p role="alert">
-          You are signed out. <a href="/signin">Sign in</a>.
-        </p>
-      ) : null}
+        <div className="screen-toolbar">
+          <SearchBox placeholder="Search customers by name" onSearch={setQuery} />
+          <label className="check-row">
+            <input
+              type="checkbox"
+              checked={includeArchived}
+              onChange={(event) => setIncludeArchived(event.target.checked)}
+            />{' '}
+            Show archived
+          </label>
+        </div>
 
-      {error ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {error}{' '}
-          {canRetry ? (
-            <button type="button" onClick={() => void load()}>
-              Try again
-            </button>
-          ) : null}
-        </p>
-      ) : null}
+        <ScreenAlerts resource={customers} what="customers" />
 
-      <p>
-        <label>
+        {customers.busy ? (
+          <LoadingNote what="customers" />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            title={searching ? 'No customers match this view' : 'No customers yet'}
+          >
+            <p>
+              {searching
+                ? 'Clear the search, or include archived customers, to see more.'
+                : 'Add the first customer below. Sites, projects and assets all hang off a customer.'}
+            </p>
+          </EmptyState>
+        ) : (
+          <>
+            <div className="table-scroll">
+              <table className="table-cards">
+                <thead>
+                  <tr>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Added</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((customer) => (
+                    <tr key={customer.id}>
+                      <th scope="row">
+                        <Link href={`/customers/${customer.id}`}>{customer.name}</Link>
+                      </th>
+                      <td data-label="Added">{added(customer.createdAt)}</td>
+                      <td data-label="Status">
+                        <span className="badge" data-tone={customer.archivedAt ? 'muted' : 'success'}>
+                          {customer.archivedAt ? 'Archived' : 'Active'}
+                        </span>
+                      </td>
+                      <td data-label="Actions" className="row-actions">
+                        <Link href={`/customers/${customer.id}`}>Open</Link>{' '}
+                        <ArchiveButton
+                          resource="customer"
+                          id={customer.id}
+                          archivedAt={customer.archivedAt}
+                          onDone={() => {
+                            setMessage(
+                              customer.archivedAt
+                                ? `Restored ${customer.name}.`
+                                : `Archived ${customer.name}.`,
+                            );
+                            customers.reload();
+                          }}
+                          onError={setError}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pager
+              page={customers.page}
+              atFirstPage={customers.atFirstPage}
+              onNext={customers.next}
+              onPrevious={customers.previous}
+            />
+          </>
+        )}
+      </section>
+
+      <section>
+        <h2>Add a customer</h2>
+        <form onSubmit={onCreate}>
+          <label htmlFor="customer-name">Customer name</label>
           <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(event) => setIncludeArchived(event.target.checked)}
-          />{' '}
-          Show archived
-        </label>
-      </p>
-
-      <form onSubmit={onCreate}>
-        <label htmlFor="name">New customer</label>{' '}
-        <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />
-        <button type="submit">Add</button>
-      </form>
-
-      {busy ? (
-        <p>Loading…</p>
-      ) : customers.length === 0 ? (
-        <p>No customers yet.</p>
-      ) : (
-        <ul>
-          {customers.map((customer) => (
-            <li key={customer.id}>
-              {customer.name} <small>({new Date(customer.createdAt).toLocaleDateString()})</small>{' '}
-              <button
-                type="button"
-                onClick={() =>
-                  void apiFetch(`/api/v1/archive/customer/${customer.id}`, { method: 'POST' })
-                    .then(() => load())
-                    .catch(() => setError('The API did not answer. Try again in a moment.'))
-                }
-              >
-                Archive
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <p>
-        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> · <a href="/members">Members</a> ·{' '}
-        <a href="/mfa">Two-factor</a> · <a href="/signin">Sign in</a>
-      </p>
-    </main>
+            id="customer-name"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={200}
+            required
+          />
+          <button type="submit">Add customer</button>
+        </form>
+        {message ? <p role="status">{message}</p> : null}
+        {error ? <p role="alert">{error}</p> : null}
+      </section>
+    </AppShell>
   );
 }

@@ -35,6 +35,15 @@ export class CustomerService {
     );
   }
 
+  async find(context: RequestContext, customerId: string): Promise<CustomerSummary> {
+    assertCan(context.role, 'customer', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findCustomer(client, context.tenantId, customerId),
+    );
+    if (!found) throw new NotFoundException('Customer not found');
+    return found;
+  }
+
   async create(context: RequestContext, name: string): Promise<CustomerSummary> {
     assertCan(context.role, 'customer', 'create');
     return this.db.withTenantContext(claimsFor(context), async (client) => {

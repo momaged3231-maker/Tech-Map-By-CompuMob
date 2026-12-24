@@ -73,6 +73,8 @@ export interface CustomerSummary {
   id: string;
   name: string;
   createdAt: string;
+  /** Set when the record is archived: hidden from lists, never deleted. */
+  archivedAt: string | null;
 }
 
 export interface SiteSummary {

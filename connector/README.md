@@ -60,6 +60,13 @@ Files, registers the service and starts it, and puts the tray in the Start menu 
 all-users Startup folder. Enrolling the machine stays a separate act, done from the tray,
 because the person with the enrollment code is standing at the machine.
 
+The address it asks for is the server alone, e.g. `https://techmapapi-production.up.railway.app`:
+the agent appends `/api/v1/connector/enroll` itself, so an address carrying `/api` or `/api/v1`
+posts to a doubled path and the server answers 404. The enroll command prints the URL it will
+post to before it asks for the code. When an enrollment fails, right-click the tray icon and
+choose **Why the last attempt failed...**: it shows the sentence, the address the machine used
+and the server's own message, and the tooltip says the reason in five words.
+
 `installer/README.md` has the same steps written out for building it by hand.
 
 ## What is deliberately missing

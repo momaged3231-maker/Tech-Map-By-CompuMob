@@ -77,6 +77,19 @@ public static class EnrollCommand
             return 2;
         }
 
+        Console.WriteLine($"Enrolling at: {new Uri(api, EnrollOutcome.EnrollPath)}");
+        Console.WriteLine();
+
+        if (api.AbsolutePath.Trim('/').Length > 0)
+        {
+            // The address is combined with a relative path, so anything on the end of it lands
+            // in the middle of the URL: https://host/api/v1 posts to /api/api/v1/connector/enroll
+            // and the server answers 404. Said before the code is typed, not after it fails.
+            Console.WriteLine(
+                $"Note: the address carries a path (\"{api.AbsolutePath}\"). The connector adds /api/v1/connector/enroll itself, so the address should be just the server.");
+            Console.WriteLine();
+        }
+
         Console.WriteLine($"The code is 8 characters and is echoed as you type. API: {settings.ApiBaseUrl}");
         Console.Write("Enrollment code: ");
         var code = ReadSecret();
@@ -123,19 +136,26 @@ public static class EnrollCommand
         catch (ConnectorApiException exception)
         {
             Console.Error.WriteLine(
-                $"Sent {code.Trim().Length} characters to {settings.ApiBaseUrl} (server said {exception.StatusCode}{(exception.Code is null ? string.Empty : " " + exception.Code)}).");
-            return Fail(dataDirectory, exception.Code, exception.StatusCode, exception.Message);
+                $"Sent {code.Trim().Length} characters to {new Uri(api, EnrollOutcome.EnrollPath)} (server said {exception.StatusCode}{(exception.Code is null ? string.Empty : " " + exception.Code)}).");
+            return Fail(dataDirectory, exception.Code, exception.StatusCode, exception.Message, settings.ApiBaseUrl);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
-            return Fail(dataDirectory, null, null, exception.Message);
+            return Fail(dataDirectory, null, null, exception.Message, settings.ApiBaseUrl);
         }
     }
 
-    private static int Fail(string dataDirectory, string? code, HttpStatusCode? status, string detail)
+    private static int Fail(string dataDirectory, string? code, HttpStatusCode? status, string detail, string? apiBaseUrl)
     {
-        var sentence = EnrollOutcome.Describe(code, status);
-        Status.Write(dataDirectory, "not-enrolled", code, SpoolDepth(dataDirectory), OldestSpooled(dataDirectory));
+        var sentence = EnrollOutcome.Describe(code, status, apiBaseUrl);
+        Status.Write(
+            dataDirectory,
+            "not-enrolled",
+            code,
+            SpoolDepth(dataDirectory),
+            OldestSpooled(dataDirectory),
+            detail,
+            apiBaseUrl);
 
         Console.Error.WriteLine();
         Console.Error.WriteLine(sentence);

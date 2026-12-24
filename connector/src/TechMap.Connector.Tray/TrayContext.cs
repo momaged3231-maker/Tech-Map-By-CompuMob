@@ -17,7 +17,9 @@ public sealed class TrayContext : ApplicationContext
 
     private readonly NotifyIcon _icon;
     private readonly System.Windows.Forms.Timer _timer;
+    private readonly ToolStripMenuItem _why;
     private readonly string _dataDirectory;
+    private StatusSnapshot? _last;
 
     public TrayContext()
     {
@@ -30,6 +32,12 @@ public sealed class TrayContext : ApplicationContext
         // with the code in hand, and the installer stays non-interactive beyond a path and an
         // account. The command asks for the code itself, so the code never passes through here.
         menu.Items.Add("Enrol this machine...", null, (_, _) => StartEnroll());
+
+        // A tooltip has room for the reason in five words. This has room for the server's own
+        // message and the address that was tried, which is what a technician needs to fix it.
+        _why = new ToolStripMenuItem("Why the last attempt failed...", null, (_, _) => ShowWhy()) { Visible = false };
+        menu.Items.Add(_why);
+
         menu.Items.Add("Open the connector panel", null, (_, _) => OpenPanel());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit the tray (the service keeps running)", null, (_, _) => ExitThread());
@@ -63,9 +71,14 @@ public sealed class TrayContext : ApplicationContext
         // "not-enrolled" alone sends a technician to the wrong place.
         if (string.Equals(snapshot.State, "not-enrolled", StringComparison.OrdinalIgnoreCase))
         {
+            _last = snapshot;
+            _why.Visible = true;
             _icon.Text = Truncate($"TechMap Connector: {EnrollOutcome.DescribeShort(snapshot.Code)}");
             return;
         }
+
+        _last = snapshot;
+        _why.Visible = false;
 
         var offline = snapshot.SpoolDepth > 0
             ? $", {snapshot.SpoolDepth} waiting{(snapshot.OldestSpooledAt is null ? "" : $" since {snapshot.OldestSpooledAt:ddd HH:mm}")}"
@@ -141,6 +154,39 @@ public sealed class TrayContext : ApplicationContext
 
     private static string Truncate(string value) => value.Length <= 63 ? value : value[..60] + "...";
 
+    /// <summary>
+    /// The whole failure, in the words the server and the client used: the sentence that says
+    /// what is wrong, the address this machine was pointed at, and the server's own message.
+    /// </summary>
+    private void ShowWhy()
+    {
+        var snapshot = _last ?? Read();
+        if (snapshot is null) return;
+
+        var lines = new List<string> { EnrollOutcome.Describe(snapshot.Code, null, snapshot.ApiBaseUrl) };
+        if (!string.IsNullOrWhiteSpace(snapshot.ApiBaseUrl))
+        {
+            lines.Add(string.Empty);
+            lines.Add($"Address this machine used: {snapshot.ApiBaseUrl}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(snapshot.Detail))
+        {
+            lines.Add($"The server said: {snapshot.Detail}");
+        }
+
+        if (snapshot.UpdatedAt != default)
+        {
+            lines.Add($"Last attempt: {snapshot.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}");
+        }
+
+        MessageBox.Show(
+            string.Join(Environment.NewLine, lines),
+            "TechMap Connector",
+            MessageBoxButtons.OK,
+            MessageBoxIcon.Information);
+    }
+
     private StatusSnapshot? Read()
     {
         var path = Path.Combine(_dataDirectory, "status.json");
@@ -159,10 +205,56 @@ public sealed class TrayContext : ApplicationContext
         }
     }
 
-    private static void OpenPanel()
+    private void OpenPanel()
     {
-        // The panel is the web app: the agent has no local UI beyond the state, on purpose.
-        Process.Start(new ProcessStartInfo("https://app.techmap.example/connector") { UseShellExecute = true });
+        // The panel is the web app, at the site's own connector page when this machine already
+        // knows its site. The address comes from the same settings files the service reads, so a
+        // tenant on another server opens the right one.
+        var web = (ConnectorSetting("WebBaseUrl") ?? DefaultWebBaseUrl).TrimEnd('/');
+        var siteId = ConnectorSetting("SiteId");
+        var url = string.IsNullOrWhiteSpace(siteId)
+            ? $"{web}/sites"
+            : $"{web}/sites/{siteId}/connector";
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
+    private const string DefaultWebBaseUrl = "https://tech-map-by-compumob-production.up.railway.app";
+
+    /// <summary>
+    /// One key out of the settings files, layered the way the service layers them: the shipped
+    /// appsettings.json beside the executable, then settings.json beside it, then settings.json
+    /// in the data folder - later files win. Only non-secret keys are read here; the token is
+    /// never in these files.
+    /// </summary>
+    private string? ConnectorSetting(string key)
+    {
+        string? value = null;
+
+        foreach (var path in new[]
+                 {
+                     Path.Combine(AppContext.BaseDirectory, "appsettings.json"),
+                     Path.Combine(AppContext.BaseDirectory, "settings.json"),
+                     Path.Combine(_dataDirectory, "settings.json"),
+                 })
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                using var document = JsonDocument.Parse(File.ReadAllText(path));
+                if (document.RootElement.TryGetProperty("Connector", out var connector) &&
+                    connector.TryGetProperty(key, out var setting) &&
+                    setting.GetString() is { Length: > 0 } found)
+                {
+                    value = found;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or JsonException or UnauthorizedAccessException)
+            {
+                // An unreadable file is not worth failing the menu on: the default stands.
+            }
+        }
+
+        return value;
     }
 
     protected override void Dispose(bool disposing)
@@ -188,5 +280,7 @@ public sealed class TrayContext : ApplicationContext
         int SpoolDepth,
         DateTimeOffset? OldestSpooledAt,
         DateTimeOffset? LastRunAt,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt,
+        string? Detail = null,
+        string? ApiBaseUrl = null);
 }

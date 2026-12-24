@@ -179,6 +179,38 @@ export function Badge({
   );
 }
 
+/**
+ * One status pill for every screen.
+ *
+ * Statuses arrive as API enums (active, spare, faulty, archived). They used to be rendered
+ * three different ways - a green dot pill here, a flat grey lowercase pill there - which
+ * makes the same fact look like three different facts. One mapping, one casing.
+ */
+const STATUS_TONES: Record<string, 'success' | 'warning' | 'danger' | 'info' | 'muted'> = {
+  active: 'success',
+  in_service: 'success',
+  online: 'success',
+  spare: 'info',
+  stock: 'info',
+  in_stock: 'info',
+  maintenance: 'warning',
+  faulty: 'danger',
+  offline: 'danger',
+  retired: 'muted',
+  archived: 'muted',
+  decommissioned: 'muted',
+};
+
+export function StatusPill({ status }: { status: string }) {
+  const key = status.toLowerCase();
+  const label = key.replace(/_/g, ' ');
+  return (
+    <Badge tone={STATUS_TONES[key] ?? 'muted'} dot>
+      {label.charAt(0).toUpperCase() + label.slice(1)}
+    </Badge>
+  );
+}
+
 export function EmptyState({
   title,
   children,

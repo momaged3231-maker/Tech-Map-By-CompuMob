@@ -18,6 +18,7 @@ import {
   PageHeader,
   ResourceAlerts,
   Stat,
+  StatusPill,
 } from '@/components/ui';
 import { IconAssets, IconSites } from '@/components/ui/icons';
 import { useApi, usePagedApi } from '@/lib/use-api';
@@ -113,7 +114,7 @@ export default function CustomerDetailPage() {
           />
           <Stat
             label="Status"
-            value={<Badge tone={record.archivedAt ? 'muted' : 'success'} dot>{record.archivedAt ? 'Archived' : 'Active'}</Badge>}
+            value={<StatusPill status={record.archivedAt ? 'archived' : 'active'} />}
             hint={record.archivedAt ? 'Read only until restored' : 'Live in this tenant'}
           />
         </div>
@@ -180,20 +181,12 @@ export default function CustomerDetailPage() {
                     <tr key={site.id}>
                       <th scope="row" data-label="Site">
                         <Link href={`/sites/${site.id}`}>{site.name}</Link>
-                        {site.id === siteId ? (
-                          <>
-                            {' '}
-                            <Badge tone="info">showing assets</Badge>
-                          </>
-                        ) : null}
                       </th>
                       <td data-label="Added" className="muted nowrap">
                         {day(site.createdAt)}
                       </td>
                       <td data-label="Status">
-                        <Badge tone={site.archivedAt ? 'muted' : 'success'} dot>
-                          {site.archivedAt ? 'Archived' : 'Active'}
-                        </Badge>
+                        <StatusPill status={site.archivedAt ? 'archived' : 'active'} />
                       </td>
                       <td data-label="Actions" className="table__actions">
                         <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
@@ -230,7 +223,6 @@ export default function CustomerDetailPage() {
       <Card>
         <CardHead
           title="Assets"
-          sub={chosenSite ? `Showing ${chosenSite.name}` : 'Assets are stored against a site.'}
           actions={
             siteRows.length > 0 ? (
               <label className="row" style={{ gap: 6 }}>
@@ -294,7 +286,7 @@ export default function CustomerDetailPage() {
                           </th>
                           <td data-label="Name">{asset.name}</td>
                           <td data-label="Status">
-                            <Badge tone="muted">{asset.status.replace(/_/g, ' ')}</Badge>
+                            <StatusPill status={asset.status} />
                           </td>
                           <td data-label="Serial" className="mono muted">
                             {asset.serialNumber ?? '—'}

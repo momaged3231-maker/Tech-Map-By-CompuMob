@@ -191,9 +191,6 @@ export function AppShell({ children }: { children: ReactNode }) {
                 {membership ? membership.role.replace(/_/g, ' ').toLowerCase() : 'no tenant'}
               </span>
             </span>
-            <Link className="btn-icon" href="/mfa" aria-label="Two-factor authentication" title="Two-factor">
-              <IconShield size={16} />
-            </Link>
             <button
               type="button"
               className="btn-icon"
@@ -273,6 +270,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </form>
 
             <div className="topbar__actions">
+              <Link className="btn-icon" href="/mfa" aria-label="Two-factor authentication" title="Two-factor">
+                <IconShield size={16} />
+              </Link>
               <span className="user-chip" title={membership ? `Tenant ${membership.tenantId}` : who}>
                 <span className="avatar" aria-hidden="true">
                   {initials(who)}

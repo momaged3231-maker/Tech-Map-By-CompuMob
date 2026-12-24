@@ -18,6 +18,7 @@ import {
   ResourceAlerts,
   SearchInput,
   Segmented,
+  StatusPill,
   Toolbar,
 } from '@/components/ui';
 import { IconCustomers, IconPlus } from '@/components/ui/icons';
@@ -230,6 +231,9 @@ export default function CustomersPage() {
                     </td>
                     <td data-label="Actions" className="table__actions">
                       <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                        <Link className="btn btn--sm btn--primary" href={`/customers/${customer.id}`}>
+                          Open
+                        </Link>
                         <ArchiveButton
                           resource="customer"
                           id={customer.id}
@@ -244,9 +248,6 @@ export default function CustomersPage() {
                           }}
                           onError={setError}
                         />
-                        <Link className="btn btn--sm" href={`/customers/${customer.id}`}>
-                          Open
-                        </Link>
                       </span>
                     </td>
                   </tr>

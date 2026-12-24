@@ -55,6 +55,12 @@ const toHit = (row: SearchRow): SearchHit => ({
  * An asset is found by its tag, its name, its serial number, the MAC of one of its
  * interfaces, or an address on one of those interfaces — that last one is what makes
  * "10.20.0.5" answerable at all, because addresses hang off interfaces, not assets.
+ *
+ * `interface_addresses.address` is `inet`, and Postgres has no ILIKE for inet: without
+ * the cast to text the planner rejects the whole statement with "operator does not
+ * exist: inet ~~* unknown", so every search fails, not only the ones for an address.
+ * It has to be written here because the error is a property of the statement, and no
+ * amount of matching rows or missing rows changes it.
  */
 const SEARCH_SQL = `
 with hits as (
@@ -82,7 +88,7 @@ with hits as (
                              join interface_addresses ad
                                on ad.interface_id = i.id and ad.tenant_id = i.tenant_id
                             where i.asset_id = a.id and i.tenant_id = a.tenant_id
-                              and ad.address ilike $1) then 'ipAddress'
+                              and ad.address::text ilike $1) then 'ipAddress'
               else 'macAddress' end,
          a.site_id, st.customer_id,
          case when a.asset_tag ilike $3 or a.serial_number ilike $3 then 0
@@ -97,7 +103,7 @@ with hits as (
                        join interface_addresses ad
                          on ad.interface_id = i.id and ad.tenant_id = i.tenant_id
                       where i.asset_id = a.id and i.tenant_id = a.tenant_id
-                        and (ad.address ilike $1 or i.mac_address ilike $1)))
+                        and (ad.address::text ilike $1 or i.mac_address ilike $1)))
 
   union all
   select 'network', n.id, n.name, n.kind, 'name', n.site_id, st.customer_id,

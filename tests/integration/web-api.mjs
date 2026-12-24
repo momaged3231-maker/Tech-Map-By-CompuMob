@@ -72,18 +72,14 @@ try {
   }
   console.log('PASS web server-side fetch of api health (web -> api communication proven)');
 
-  // A visitor with no session is not bounced into the app blind: the root sends them to the
-  // sign-in page, and that page says what they are signing in to.
+  // A visitor without a session gets the product description and a way in, not an immediate
+  // redirect into the application. Keep the front door and sign-in link in the integration proof.
   const root = await fetch(`${webBase}/`, { redirect: 'manual' });
-  const location = root.headers.get('location') ?? '';
-  if (root.status < 300 || root.status >= 400 || !location.includes('/signin')) {
-    throw new Error(`Signed-out root should redirect to /signin, got ${root.status} ${location}`);
+  const rootHtml = await root.text();
+  if (root.status !== 200 || !rootHtml.includes('href="/signin"') || !rootHtml.includes('Sign in')) {
+    throw new Error(`Signed-out root should render a 200 page with the Sign in link, got ${root.status}`);
   }
-  const signinHtml = await (await fetch(`${webBase}/signin`)).text();
-  if (!signinHtml.includes('Sign in to TechMap')) {
-    throw new Error('The sign-in page did not render');
-  }
-  console.log('PASS signed-out root redirects to /signin');
+  console.log('PASS signed-out root renders the product landing page and sign-in link');
 
   // API standalone proof: kill web, API must still answer.
   web.kill();

@@ -247,10 +247,7 @@ export class ConnectorService {
    * nobody has agreed to let us walk - and it means this endpoint can ship before the
    * consent table without ever permitting a scan.
    */
-  async handshake(
-    connector: ConnectorContext,
-    input: { agentVersion: string; spoolDepth?: number | undefined; lastRunAt?: string | null | undefined },
-  ): Promise<{
+  async handshake(connector: ConnectorContext): Promise<{
     apiVersion: number;
     serverTime: string;
     site: { id: string; name: string; tenantName: string };

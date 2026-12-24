@@ -62,15 +62,14 @@ export class ConnectorController {
   @ApiOperation({ summary: 'Where this agent is, when its token expires, and whether it may scan' })
   async handshake(
     @Req() request: ConnectorRequest,
+    // The body is what the DTO pipe validates (agentVersion, spoolDepth, lastRunAt); the
+    // service does not read it yet, and dropping the parameter would drop the validation.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     @Body() body: HandshakeDto,
   ): Promise<{ data: Awaited<ReturnType<ConnectorService['handshake']>> }> {
     if (!request.connector) throw new Error('Connector guard did not run');
     return {
-      data: await this.connector.handshake(request.connector, {
-        agentVersion: body.agentVersion,
-        spoolDepth: body.spoolDepth,
-        lastRunAt: body.lastRunAt ?? null,
-      }),
+      data: await this.connector.handshake(request.connector),
     };
   }
 

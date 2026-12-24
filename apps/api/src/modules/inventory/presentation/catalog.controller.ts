@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged } from '../../../common/pagination';
 import { ListManufacturersQueryDto, ListDeviceModelsQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { CatalogService } from '../application/catalog.service';

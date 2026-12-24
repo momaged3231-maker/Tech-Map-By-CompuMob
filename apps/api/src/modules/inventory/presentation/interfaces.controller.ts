@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import type { InterfaceKind, InterfaceSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { parsePageQuery, type Paged } from '../../../common/pagination';
 import { ListInterfacesQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { InterfaceService } from '../application/interface.service';

@@ -165,7 +165,7 @@ describe('ConnectorService (unit)', () => {
 
   it('tells the agent where it is and that v2c is allowed, with no consent yet', async () => {
     const { service } = harness();
-    const handshake = await service.handshake(connector, { agentVersion: '1.0.0' });
+    const handshake = await service.handshake(connector);
     expect(handshake.site).toEqual({ id: 'site-1', name: 'Cairo HQ', tenantName: 'Nile Logistics' });
     expect(handshake.snmpV2cAllowed).toBe(true);
     expect(handshake.consent).toBeNull();
@@ -222,7 +222,7 @@ describe('Site discovery permission (unit)', () => {
 
   it('hands the permission to the agent at the handshake, with no expiry to wait for', async () => {
     const { service } = harness({ discoveryAllowed: true });
-    const handshake = await service.handshake(connector, { agentVersion: '1.0.0' });
+    const handshake = await service.handshake(connector);
     expect(handshake.consent).toEqual({
       id: 'site-1',
       grantedBy: '',

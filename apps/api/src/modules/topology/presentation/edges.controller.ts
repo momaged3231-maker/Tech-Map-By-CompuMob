@@ -1,14 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramEdgeSummary, EdgeKind } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged } from '../../../common/pagination';
+import { ListEdgesQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
 import { EDGE_SORTS } from '../infrastructure/diagram.repository';
@@ -32,7 +28,7 @@ export class EdgesController {
   @ApiOperation({ summary: 'List the connections in a diagram' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { diagramId?: string },
+    @Query() query: ListEdgesQueryDto,
   ): Promise<Paged<DiagramEdgeSummary>> {
     if (!query.diagramId) throw new BadRequestException('diagramId is required');
     const context = await this.context(request);
@@ -67,7 +63,7 @@ export class EdgesController {
   @ApiOperation({ summary: 'Relabel or reclassify a connection' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('edgeId') edgeId: string,
+    @Param('edgeId', new ParseUUIDPipe()) edgeId: string,
     @Body() body: UpdateEdgeDto,
   ): Promise<{ data: DiagramEdgeSummary }> {
     const context = await this.context(request);
@@ -77,4 +73,15 @@ export class EdgesController {
     if (body.pageNumber !== undefined) changes.pageNumber = body.pageNumber;
     return { data: await this.diagrams.updateEdge(context, edgeId, changes) };
   }
+  @Get(':edgeId')
+  @ApiOperation({ summary: 'Read one edge in the active tenant' })
+  @ApiOkResponse({ description: 'The edge, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('edgeId', new ParseUUIDPipe()) edgeId: string,
+  ): Promise<{ data: DiagramEdgeSummary }> {
+    const context = await this.context(request);
+    return { data: await this.diagrams.findEdge(context, edgeId) };
+  }
+
 }

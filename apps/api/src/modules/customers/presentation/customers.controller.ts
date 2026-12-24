@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged } from '../../../common/pagination';
+import { ListCustomersQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { CustomerService } from '../application/customer.service';
 import { CUSTOMER_SORTS } from '../infrastructure/customer.repository';
@@ -33,7 +29,7 @@ export class CustomersController {
   @ApiOkResponse({ description: 'Customers visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { includeArchived?: string },
+    @Query() query: ListCustomersQueryDto,
   ): Promise<Paged<CustomerSummary>> {
     const context = await this.context(request);
     return this.customers.list(context, {
@@ -48,7 +44,7 @@ export class CustomersController {
   @ApiOkResponse({ description: 'The customer, or 404 when it is not in this tenant' })
   async find(
     @Req() request: AuthenticatedRequest,
-    @Param('customerId') customerId: string,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
   ): Promise<{ data: CustomerSummary }> {
     const context = await this.context(request);
     return { data: await this.customers.find(context, customerId) };
@@ -69,7 +65,7 @@ export class CustomersController {
   @ApiOperation({ summary: 'Rename a customer' })
   async rename(
     @Req() request: AuthenticatedRequest,
-    @Param('customerId') customerId: string,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
     @Body() body: RenameCustomerDto,
   ): Promise<{ data: CustomerSummary }> {
     const context = await this.context(request);
@@ -80,7 +76,7 @@ export class CustomersController {
   @ApiOperation({ summary: 'List sites of a customer' })
   async listSites(
     @Req() request: AuthenticatedRequest,
-    @Param('customerId') customerId: string,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
     @Query('includeArchived') includeArchived?: string,
   ): Promise<{ data: SiteSummary[] }> {
     const context = await this.context(request);
@@ -92,7 +88,7 @@ export class CustomersController {
   @ApiOperation({ summary: 'Create a site under a customer' })
   async createSite(
     @Req() request: AuthenticatedRequest,
-    @Param('customerId') customerId: string,
+    @Param('customerId', new ParseUUIDPipe()) customerId: string,
     @Body() body: CreateSiteDto,
   ): Promise<{ data: SiteSummary }> {
     const context = await this.context(request);

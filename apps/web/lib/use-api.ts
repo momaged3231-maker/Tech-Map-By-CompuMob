@@ -15,8 +15,31 @@ export async function readApiError(response: Response): Promise<ApiErrorBody> {
 
 export interface PageInfo {
   limit: number;
-  total: number;
+  /** Null when the API was asked not to count: "not counted" is not zero. */
+  total: number | null;
   nextCursor: string | null;
+}
+
+/**
+ * A short-lived cache of GET responses, so moving between screens does not refetch the
+ * customer and site lists the previous screen just loaded.
+ *
+ * Twenty seconds: long enough for a person clicking through screens, short enough that a
+ * record created elsewhere shows up without a hard refresh. An explicit reload always
+ * bypasses and clears the entry, so a screen that has just written something is never
+ * looking at a stale copy.
+ */
+const GET_CACHE_MS = 20_000;
+const getCache = new Map<string, { at: number; data: unknown; page: PageInfo | null }>();
+
+function readCache<T>(path: string): { data: T; page: PageInfo | null } | null {
+  const hit = getCache.get(path);
+  if (!hit) return null;
+  if (Date.now() - hit.at > GET_CACHE_MS) {
+    getCache.delete(path);
+    return null;
+  }
+  return { data: hit.data as T, page: hit.page };
 }
 
 export interface ApiResource<T> {
@@ -48,13 +71,31 @@ export function useApi<T>(path: string | null): ApiResource<T> {
   const [busy, setBusy] = useState(path !== null);
   const [nonce, setNonce] = useState(0);
 
-  const reload = useCallback(() => setNonce((value) => value + 1), []);
+  const reload = useCallback(() => {
+    // The caller has just changed something, or wants a fresh read: drop what we hold.
+    if (path !== null) getCache.delete(path);
+    setNonce((value) => value + 1);
+  }, [path]);
 
   useEffect(() => {
     if (path === null) {
       setBusy(false);
       return;
     }
+
+    // A fresh copy from a moment ago is shown at once; a reload never reads it.
+    const cached = nonce === 0 ? readCache<T>(path) : null;
+    if (cached) {
+      setData(cached.data);
+      setPage(cached.page);
+      setBusy(false);
+      setError('');
+      setCanRetry(false);
+      setNeedsMfa(false);
+      setNeedsSignIn(false);
+      return;
+    }
+
     let cancelled = false;
     setBusy(true);
     setError('');
@@ -100,6 +141,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
       }
 
       const body = (await response.json()) as { data: T; page?: PageInfo };
+      getCache.set(path, { at: Date.now(), data: body.data, page: body.page ?? null });
       setData(body.data);
       setPage(body.page ?? null);
       setBusy(false);
@@ -140,10 +182,13 @@ export function usePagedApi<T>(
   }, [path]);
 
   const separator = path && path.includes('?') ? '&' : '?';
+  // count=false: the pager does not need the size of the whole filtered set, and the count
+  // is a second statement over the same rows on every list. Ask for it only when a screen
+  // actually needs a total (none do today).
   const url =
     path === null
       ? null
-      : `${path}${separator}limit=${pageSize}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
+      : `${path}${separator}limit=${pageSize}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}&count=false`;
 
   const resource = useApi<T[]>(url);
 

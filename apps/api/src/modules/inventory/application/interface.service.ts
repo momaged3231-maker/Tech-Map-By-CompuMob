@@ -123,4 +123,18 @@ export class InterfaceService {
       return updated;
     });
   }
+  /**
+   * One interface, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async find(context: RequestContext, interfaceId: string): Promise<InterfaceSummary> {
+    assertCan(context.role, 'interface', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findInterface(client, context.tenantId, interfaceId),
+    );
+    if (!found) throw new NotFoundException('Interface not found');
+    return found;
+  }
+
 }

@@ -727,6 +727,12 @@ video {
   font-size: 0.9375rem;
 }
 
+.default-filter-note {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: 0.9375rem;
+}
+
 .loading-note {
   color: var(--color-text-muted);
   font-size: 0.9375rem;
@@ -871,4 +877,174 @@ video {
     font-weight: 500;
     text-decoration: none;
   }
+}
+
+/*
+ * The search box in the shell.
+ *
+ * It sits in the frame, not on a page, because the question "where is this thing" is
+ * not owned by any one screen. On a desktop it takes the room between the brand and
+ * the signed-in context; on a phone it drops to its own line, full width, where a
+ * thumb can reach it.
+ */
+.app-search {
+  display: flex;
+  flex: 1 1 18rem;
+  gap: var(--space-2);
+  max-width: 34rem;
+  margin: 0;
+}
+
+.app-search input {
+  flex: 1 1 auto;
+}
+
+/* Read by a screen reader, invisible on screen: a label for an input whose
+   placeholder is not a label. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/*
+ * Search results: one row per record, and every row says what kind of record it is and
+ * which field matched. A row is a link, so the whole row is the target rather than a
+ * word inside it.
+ */
+.hit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.hit-list li {
+  margin: 0;
+}
+
+.hit {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  margin-block-end: var(--space-2);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.hit:hover {
+  background: var(--color-primary-soft);
+  border-color: var(--color-border-strong);
+  color: inherit;
+}
+
+.hit-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hit-title {
+  font-weight: 600;
+}
+
+.hit-sub {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+.hit-meta {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 40rem) {
+  .app-search {
+    flex: 1 1 100%;
+    max-width: none;
+    order: 3;
+  }
+}
+
+/*
+ * The topbar carries three things now: the brand, the signed-in context and the search
+ * box. They do not fit on one line without squeezing the search field down to a stub,
+ * and a stub is worse than a second row - so the search takes its own line under the
+ * brand and the context, at every width. It is the same box a thumb reaches on a phone.
+ */
+.app-topbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'brand context'
+    'search search';
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.app-brand {
+  grid-area: brand;
+}
+
+.app-context {
+  grid-area: context;
+  justify-self: end;
+}
+
+.app-search {
+  grid-area: search;
+  max-width: 34rem;
+}
+
+.app-search button {
+  white-space: nowrap;
+}
+
+@media (max-width: 40rem) {
+  .app-topbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'brand'
+      'context'
+      'search';
+  }
+
+  .app-context {
+    justify-self: start;
+  }
+
+  .app-search {
+    max-width: none;
+  }
+}
+
+/* The one time an enrollment code is visible: a value a person has to read and type. */
+.code-reveal {
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+  padding: var(--space-4);
+  margin-block: var(--space-3);
+}
+
+.code-value {
+  margin: 0 0 var(--space-2);
+  font-family: var(--font-mono);
+  font-size: clamp(1.5rem, 4vw, 2rem);
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--color-primary);
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
@@ -99,13 +100,13 @@ export default function SitesPage() {
 
       {customers.needsMfa || sites.needsMfa ? (
         <p role="alert">
-          Your role needs two-factor authentication before it can change anything. <a href="/mfa">Set up or verify</a>.
+          Your role needs two-factor authentication before it can change anything. <Link href="/mfa">Set up or verify</Link>.
         </p>
       ) : null}
 
       {customers.needsSignIn || sites.needsSignIn ? (
         <p role="alert">
-          You are signed out. <a href="/signin">Sign in</a>.
+          You are signed out. <Link href="/signin">Sign in</Link>.
         </p>
       ) : null}
 
@@ -195,7 +196,7 @@ export default function SitesPage() {
                   >
                     Rename
                   </button>{' '}
-                  <a href={`/locations?siteId=${site.id}`}>Locations</a>{' '}
+                  <Link href={`/locations?siteId=${site.id}`}>Locations</Link>{' '}
                   <a href={`/sites/${site.id}/report`} target="_blank" rel="noreferrer">
                     Report
                   </a>{' '}
@@ -208,7 +209,7 @@ export default function SitesPage() {
       )}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/audit">Activity</a>
+        <Link href="/customers">Customers</Link> · <Link href="/projects">Projects</Link> · <Link href="/locations">Locations</Link> · <Link href="/assets">Assets</Link> · <Link href="/audit">Activity</Link>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <p>

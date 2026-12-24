@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
@@ -155,13 +156,13 @@ export default function ProjectsPage() {
 
       {customers.needsMfa || projects.needsMfa ? (
         <p role="alert">
-          Your role needs two-factor authentication before it can change anything. <a href="/mfa">Set up or verify</a>.
+          Your role needs two-factor authentication before it can change anything. <Link href="/mfa">Set up or verify</Link>.
         </p>
       ) : null}
 
       {customers.needsSignIn || projects.needsSignIn ? (
         <p role="alert">
-          You are signed out. <a href="/signin">Sign in</a>.
+          You are signed out. <Link href="/signin">Sign in</Link>.
         </p>
       ) : null}
 
@@ -278,7 +279,7 @@ export default function ProjectsPage() {
       ) : null}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
+        <Link href="/customers">Customers</Link> · <Link href="/sites">Sites</Link> · <Link href="/locations">Locations</Link> · <Link href="/assets">Assets</Link>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <p>

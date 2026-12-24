@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using TechMap.Connector.Core.Api;
 
 namespace TechMap.Connector.Tray;
 
@@ -24,6 +25,11 @@ public sealed class TrayContext : ApplicationContext
             Environment.ExpandEnvironmentVariables(@"%ProgramData%\TechMap\Connector"));
 
         var menu = new ContextMenuStrip();
+
+        // Enrolling is the tray's job, not the installer's: the person is standing at the machine
+        // with the code in hand, and the installer stays non-interactive beyond a path and an
+        // account. The command asks for the code itself, so the code never passes through here.
+        menu.Items.Add("Enrol this machine...", null, (_, _) => StartEnroll());
         menu.Items.Add("Open the connector panel", null, (_, _) => OpenPanel());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit the tray (the service keeps running)", null, (_, _) => ExitThread());
@@ -47,7 +53,17 @@ public sealed class TrayContext : ApplicationContext
         var snapshot = Read();
         if (snapshot is null)
         {
-            _icon.Text = "TechMap Connector: the service has not reported yet";
+            _icon.Text = Truncate(Enrolled()
+                ? "TechMap Connector: the service has not reported yet"
+                : "TechMap Connector: not enrolled - right-click and choose Enrol this machine");
+            return;
+        }
+
+        // A failed enrollment is the one state where the reason matters more than the state:
+        // "not-enrolled" alone sends a technician to the wrong place.
+        if (string.Equals(snapshot.State, "not-enrolled", StringComparison.OrdinalIgnoreCase))
+        {
+            _icon.Text = Truncate($"TechMap Connector: {EnrollOutcome.DescribeShort(snapshot.Code)}");
             return;
         }
 
@@ -63,11 +79,47 @@ public sealed class TrayContext : ApplicationContext
 
     private static string Describe(string state) => state switch
     {
+        "enrolled" => "enrolled, no run yet",
         "scanning" => "scanning now",
         "no-consent" => "not allowed to scan this site",
         "stopped" => "stopped: needs attention",
         _ => "idle",
     };
+
+    /// <summary>Whether a token has ever been written here; the tray only looks, never reads it.</summary>
+    private bool Enrolled() => File.Exists(Path.Combine(_dataDirectory, "token.dat"));
+
+    /// <summary>
+    /// Runs the enroll command in its own console window, so the technician can type the code
+    /// into it. The tray does not run it hidden: an enrollment that fails silently is worse than
+    /// one that shows its reason in a window that stays open.
+    /// </summary>
+    private static void StartEnroll()
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "TechMap.Connector.Service.exe");
+        if (!File.Exists(exe))
+        {
+            MessageBox.Show(
+                $"The connector's command line was not found next to the tray ({exe}). Reinstall the connector.",
+                "TechMap Connector",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(exe, "enroll") { UseShellExecute = true });
+        }
+        catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            MessageBox.Show(
+                $"Enrolling could not be started: {exception.Message}",
+                "TechMap Connector",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+        }
+    }
 
     private static string Truncate(string value) => value.Length <= 63 ? value : value[..60] + "...";
 
@@ -107,7 +159,11 @@ public sealed class TrayContext : ApplicationContext
         base.Dispose(disposing);
     }
 
-    /// <summary>The same shape the service writes; kept here so the tray needs no reference to it.</summary>
+    /// <summary>
+    /// The same shape the service writes. Kept here rather than shared, so that a change to the
+    /// service's snapshot does not silently change what the tray compiles against; only the
+    /// sentences come from Core.
+    /// </summary>
     private sealed record StatusSnapshot(
         string State,
         string? Code,

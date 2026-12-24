@@ -48,9 +48,17 @@ export class UnitOfWork {
   ): Promise<T> {
     const client = await this.pool.connect();
     try {
+      // Three statements, not four. Claims and the role switch are set in one round trip:
+      // set_config('role', ...) is the function form of `set local role`, so both are
+      // transaction-local and both take effect before the first real query. Measured on the
+      // deployed API, an authenticated request costs about 0.9s more than one that does no
+      // database work, and the arithmetic fits the number of round trips - so every statement
+      // removed here is a real saving, not a tidiness.
       await client.query('begin');
-      await client.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
-      await client.query('set local role authenticated');
+      await client.query(
+        "select set_config('request.jwt.claims', $1, true), set_config('role', 'authenticated', true)",
+        [JSON.stringify(claims)],
+      );
       const result = await work(client);
       await client.query('commit');
       return result;

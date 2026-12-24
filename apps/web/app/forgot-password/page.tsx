@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { bffFetch } from '../../lib/session-client';
 
 /**
@@ -45,7 +46,7 @@ export default function ForgotPasswordPage() {
             use, so open it in this browser and choose a new password.
           </p>
           <p>
-            Nothing arrived? Check the spam folder, or <a href="/forgot-password">try again</a>.
+            Nothing arrived? Check the spam folder, or <Link href="/forgot-password">try again</Link>.
           </p>
         </>
       ) : (
@@ -73,7 +74,7 @@ export default function ForgotPasswordPage() {
         </form>
       )}
       <p>
-        <a href="/signin">Back to sign in</a>
+        <Link href="/signin">Back to sign in</Link>
       </p>
     </main>
   );

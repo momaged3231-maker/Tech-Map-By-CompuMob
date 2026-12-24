@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- For the sentences an enrollment failure is reported in, so the tray and the enroll
+         command cannot drift apart. -->
+    <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
+  </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net8.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>

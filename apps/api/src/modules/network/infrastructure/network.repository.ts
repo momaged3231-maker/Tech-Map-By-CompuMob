@@ -77,6 +77,28 @@ const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance, crea
 const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
 const ENDPOINT_COLUMNS = 'id, connection_id, position, interface_id, asset_id';
 
+/**
+ * "This connection belongs to site $2", as SQL.
+ *
+ * A connection has two ends and each end is either an interface on an asset or an asset on its
+ * own - documenting a link between two switches without naming a port is the normal case, and
+ * it is what the asset-to-asset endpoints are for. The filter used to join through
+ * network_interfaces only, so an asset-to-asset connection matched nothing and never appeared
+ * on the Connections screen at all, whatever site it was on. Both shapes are checked now, and
+ * the joins are LEFT joins so that an end with no interface still reaches the asset check
+ * instead of dropping the whole row.
+ */
+export const CONNECTION_SITE_FILTER = `($2::uuid is null or exists (
+  select 1
+    from connection_endpoints e
+    left join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id
+    left join assets via_interface on via_interface.id = i.asset_id and via_interface.tenant_id = i.tenant_id
+    left join assets direct on direct.id = e.asset_id and direct.tenant_id = e.tenant_id
+   where e.connection_id = c.id
+     and (via_interface.site_id = $2::uuid or direct.site_id = $2::uuid)
+))`;
+
+
 const toVlan = (row: VlanRow): VlanSummary => ({
   id: row.id,
   siteId: row.site_id,
@@ -418,13 +440,7 @@ export class NetworkRepository {
       where: [
         'c.tenant_id = $1',
         '($3::boolean or c.archived_at is null)',
-        `($2::uuid is null or exists (
-           select 1
-             from connection_endpoints e
-             join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id
-             join assets a on a.id = i.asset_id and a.tenant_id = i.tenant_id
-            where e.connection_id = c.id and a.site_id = $2::uuid
-         ))`,
+        CONNECTION_SITE_FILTER,
       ],
       values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
       page: options.page,

@@ -291,4 +291,18 @@ export class DocumentService {
       this.repository.listLinks(client, context.tenantId, documentId, page),
     );
   }
+  /**
+   * One document, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async find(context: RequestContext, documentId: string): Promise<DocumentSummary> {
+    assertCan(context.role, 'document', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findDocument(client, context.tenantId, documentId),
+    );
+    if (!found) throw new NotFoundException('Document not found');
+    return found;
+  }
+
 }

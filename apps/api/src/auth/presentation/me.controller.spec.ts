@@ -13,15 +13,18 @@ function request(auth: { sub: string; email?: string; aal: 'aal1' | 'aal2' }): A
 
 function harness(profile: { email: string | null; displayName: string | null } | null) {
   const setDisplayName = jest.fn(async () => undefined);
+  // The first visit creates the row, so ensureProfile is what a caller with an address gets.
+  const ensureProfile = jest.fn(async () => profile ?? { email: 'mo@x.test', displayName: null });
   const memberships = {
     listForUser: jest.fn(async () => [
       { tenantId: 'tenant-1', role: 'tenant_owner', status: 'active' },
       { tenantId: 'tenant-2', role: 'viewer', status: 'invited' },
     ]),
     getProfile: jest.fn(async () => profile),
+    ensureProfile,
     setDisplayName,
   } as unknown as MembershipRepository;
-  return { controller: new MeController(memberships), setDisplayName };
+  return { controller: new MeController(memberships), setDisplayName, ensureProfile };
 }
 
 describe('MeController (unit)', () => {
@@ -34,6 +37,25 @@ describe('MeController (unit)', () => {
 
     expect(response.data.displayName).toBe('Mo Maged');
     expect(response.data.email).toBe('mo@x.test');
+  });
+
+  it('creates the profile row on the first visit, so a fresh account can set a name', async () => {
+    const { controller, ensureProfile } = harness({ email: 'new@x.test', displayName: null });
+
+    const response = await controller.me(request({ sub: 'user-1', email: 'new@x.test', aal: 'aal1' }));
+
+    expect(ensureProfile).toHaveBeenCalledWith('user-1', 'new@x.test');
+    expect(response.data.displayName).toBeNull();
+  });
+
+  it('passes the address on a write, so a missing row can be created with it', async () => {
+    const { controller, setDisplayName } = harness(null);
+
+    await controller.updateProfile(request({ sub: 'user-1', email: 'new@x.test', aal: 'aal1' }), {
+      displayName: 'Mo Maged',
+    });
+
+    expect(setDisplayName).toHaveBeenCalledWith('user-1', 'new@x.test', 'Mo Maged');
   });
 
   it('reports a null display name when none is set, rather than the address', async () => {
@@ -51,7 +73,7 @@ describe('MeController (unit)', () => {
       displayName: '  Mo Maged  ',
     });
 
-    expect(setDisplayName).toHaveBeenCalledWith('user-1', 'Mo Maged');
+    expect(setDisplayName).toHaveBeenCalledWith('user-1', null, 'Mo Maged');
     expect(response.data.displayName).toBe('Mo Maged');
   });
 
@@ -62,7 +84,7 @@ describe('MeController (unit)', () => {
       displayName: '   ',
     });
 
-    expect(setDisplayName).toHaveBeenCalledWith('user-1', null);
+    expect(setDisplayName).toHaveBeenCalledWith('user-1', null, null);
     expect(response.data.displayName).toBeNull();
   });
 });

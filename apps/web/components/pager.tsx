@@ -18,9 +18,8 @@ export function Pager({
   onNext: () => void;
   onPrevious: () => void;
 }) {
-  if (!page || page.total === 0) return null;
-
-  const shown = page.total;
+  if (!page) return null;
+  if (page.total === 0) return null;
   return (
     <p style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       <button type="button" onClick={onPrevious} disabled={atFirstPage}>
@@ -30,7 +29,7 @@ export function Pager({
         Next
       </button>
       <small>
-        {shown} in total, {page.limit} per page
+        {page.total === null ? `${page.limit} per page` : `${page.total} in total, ${page.limit} per page`}
         {page.nextCursor ? '' : ' — this is the last page'}
       </small>
     </p>

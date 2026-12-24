@@ -7,7 +7,34 @@ using TechMap.Connector.Core.Spool;
 using TechMap.Connector.Service;
 using TechMap.Connector.Snmp;
 
+// Setting the SNMP credentials is a local act, done once by a technician in a console, and
+// handled before the host is built so that writing a community string never starts the
+// service. There is no server route that hands one over: §3 and §13 of the spec say the API
+// never receives a community string and cannot ask for one.
+if (args.Length > 0 && string.Equals(args[0], "snmp-config", StringComparison.OrdinalIgnoreCase))
+{
+    return SnmpConfigCommand.Run(args[1..]);
+}
+
+// Enrolling this machine: the one time it talks to the API without a token. Also handled
+// before the host is built, so a person can enrol without the service running.
+if (args.Length > 0 && string.Equals(args[0], "enroll", StringComparison.OrdinalIgnoreCase))
+{
+    return await EnrollCommand.RunAsync(args[1..]);
+}
+
 var builder = Host.CreateApplicationBuilder(args);
+
+// The spec puts the connector's settings in its data directory (settings.json, §5.4), so they
+// survive an upgrade of the program folder; the host reads appsettings.json beside the exe by
+// default. Both are read, with settings.json last so it wins where the two overlap. Without
+// this, a file written where the spec says would have been ignored by the service that needs it.
+var defaultDataDirectory = Environment.ExpandEnvironmentVariables(@"%ProgramData%\TechMap\Connector");
+builder.Configuration.AddJsonFile(
+    Path.Combine(defaultDataDirectory, "settings.json"),
+    optional: true,
+    reloadOnChange: false);
+
 builder.Services.AddWindowsService(options => options.ServiceName = "TechMap Connector");
 
 var settings = builder.Configuration.GetSection("Connector").Get<ConnectorSettings>()

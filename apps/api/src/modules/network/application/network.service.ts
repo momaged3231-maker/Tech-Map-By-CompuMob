@@ -508,4 +508,60 @@ export class NetworkService {
       return updated;
     });
   }
+  /**
+   * One network, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findNetwork(context: RequestContext, networkId: string): Promise<NetworkSummary> {
+    assertCan(context.role, 'network', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findNetwork(client, context.tenantId, networkId),
+    );
+    if (!found) throw new NotFoundException('Network not found');
+    return found;
+  }
+
+  /**
+   * One vlan, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findVlan(context: RequestContext, vlanId: string): Promise<VlanSummary> {
+    assertCan(context.role, 'vlan', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findVlan(client, context.tenantId, vlanId),
+    );
+    if (!found) throw new NotFoundException('VLAN not found');
+    return found;
+  }
+
+  /**
+   * One segment, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findSegment(context: RequestContext, segmentId: string): Promise<SegmentSummary> {
+    assertCan(context.role, 'network', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findSegment(client, context.tenantId, segmentId),
+    );
+    if (!found) throw new NotFoundException('Segment not found');
+    return found;
+  }
+
+  /**
+   * One connection, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findConnection(context: RequestContext, connectionId: string): Promise<ConnectionSummary> {
+    assertCan(context.role, 'connection', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findConnection(client, context.tenantId, connectionId),
+    );
+    if (!found) throw new NotFoundException('Connection not found');
+    return found;
+  }
+
 }

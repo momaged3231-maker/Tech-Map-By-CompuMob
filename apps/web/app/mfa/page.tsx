@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiConfigError, ApiNetworkError, apiFetch, bffFetch } from '../../lib/session-client';
 
@@ -174,7 +175,7 @@ export default function MfaPage() {
       ) : null}
 
       <p>
-        <a href="/signin">Sign in with another account</a>
+        <Link href="/signin">Sign in with another account</Link>
       </p>
     </main>
   );

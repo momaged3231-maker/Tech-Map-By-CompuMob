@@ -1,12 +1,8 @@
-import { Body, Controller, Get, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { SiteSummary } from '@techmap/contracts';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged } from '../../../common/pagination';
+import { ListSitesQueryDto } from '../../../common/list-queries.dto';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
@@ -33,7 +29,7 @@ export class SitesController {
   @ApiOkResponse({ description: 'Sites visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { customerId?: string; includeArchived?: string },
+    @Query() query: ListSitesQueryDto,
   ): Promise<Paged<SiteSummary>> {
     const context = await this.context(request);
     return this.sites.list(context, {
@@ -48,10 +44,21 @@ export class SitesController {
   @ApiOperation({ summary: 'Rename a site' })
   async rename(
     @Req() request: AuthenticatedRequest,
-    @Param('siteId') siteId: string,
+    @Param('siteId', new ParseUUIDPipe()) siteId: string,
     @Body() body: RenameSiteDto,
   ): Promise<{ data: SiteSummary }> {
     const context = await this.context(request);
     return { data: await this.sites.rename(context, siteId, body.name.trim()) };
   }
+  @Get(':siteId')
+  @ApiOperation({ summary: 'Read one site in the active tenant' })
+  @ApiOkResponse({ description: 'The site, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('siteId', new ParseUUIDPipe()) siteId: string,
+  ): Promise<{ data: SiteSummary }> {
+    const context = await this.context(request);
+    return { data: await this.sites.find(context, siteId) };
+  }
+
 }

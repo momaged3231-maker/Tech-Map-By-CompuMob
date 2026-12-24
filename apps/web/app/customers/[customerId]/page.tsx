@@ -132,7 +132,7 @@ export default function CustomerDetailPage() {
                         <button type="button" onClick={() => setSiteId(site.id)}>
                           {site.id === siteId ? 'Showing assets' : 'Show assets'}
                         </button>{' '}
-                        <Link href="/sites">Open site</Link>
+                        <Link href={`/sites/${site.id}`}>Open site</Link>
                       </td>
                     </tr>
                   ))}
@@ -199,7 +199,9 @@ export default function CustomerDetailPage() {
                     <tbody>
                       {assetRows.map((asset) => (
                         <tr key={asset.id}>
-                          <th scope="row">{asset.assetTag}</th>
+                          <th scope="row">
+                            <Link href={`/assets/${asset.id}`}>{asset.assetTag}</Link>
+                          </th>
                           <td data-label="Name">{asset.name}</td>
                           <td data-label="Status">
                             <span className="badge" data-tone="muted">

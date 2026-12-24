@@ -1,12 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ProjectLinkResult, ProjectSummary, SiteSummary } from '@techmap/contracts';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged } from '../../../common/pagination';
+import { ListProjectsQueryDto, ListProjectSitesQueryDto } from '../../../common/list-queries.dto';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { type RequestContext } from '../../../common/request-context';
@@ -33,7 +29,7 @@ export class ProjectsController {
   @ApiOkResponse({ description: 'Projects visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { customerId?: string; includeArchived?: string },
+    @Query() query: ListProjectsQueryDto,
   ): Promise<Paged<ProjectSummary>> {
     const context = await this.context(request);
     return this.projects.list(context, {
@@ -65,7 +61,7 @@ export class ProjectsController {
   @ApiOperation({ summary: 'Rename a project or change its description' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Body() body: UpdateProjectDto,
   ): Promise<{ data: ProjectSummary }> {
     const context = await this.context(request);
@@ -79,8 +75,8 @@ export class ProjectsController {
   @ApiOperation({ summary: 'List the sites linked to a project' })
   async listSites(
     @Req() request: AuthenticatedRequest,
-    @Param('projectId') projectId: string,
-    @Query() query: RawPageQuery,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Query() query: ListProjectSitesQueryDto,
   ): Promise<Paged<SiteSummary>> {
     const context = await this.context(request);
     return this.projects.listSites(context, projectId, parsePageQuery(query, PROJECT_SITE_SORTS));
@@ -91,10 +87,21 @@ export class ProjectsController {
   @ApiOperation({ summary: 'Link one of the customer\'s sites to a project' })
   async linkSite(
     @Req() request: AuthenticatedRequest,
-    @Param('projectId') projectId: string,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Body() body: LinkSiteDto,
   ): Promise<{ data: ProjectLinkResult }> {
     const context = await this.context(request);
     return { data: await this.projects.linkSite(context, projectId, body.siteId) };
   }
+  @Get(':projectId')
+  @ApiOperation({ summary: 'Read one project in the active tenant' })
+  @ApiOkResponse({ description: 'The project, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+  ): Promise<{ data: ProjectSummary }> {
+    const context = await this.context(request);
+    return { data: await this.projects.find(context, projectId) };
+  }
+
 }

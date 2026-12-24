@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signIn } from '../../lib/session-client';
 
@@ -63,7 +64,7 @@ export default function SignInPage() {
         ) : null}
       </form>
       <p>
-        <a href="/forgot-password">Forgot your password?</a>
+        <Link href="/forgot-password">Forgot your password?</Link>
       </p>
     </main>
   );

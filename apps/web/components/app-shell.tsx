@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import type { ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useRef, type ReactNode } from 'react';
 import type { MeData } from '@techmap/contracts';
 import { useApi } from '../lib/use-api';
 import { signOut } from '../lib/session-client';
@@ -39,6 +39,8 @@ const NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname() ?? '';
+  const router = useRouter();
+  const searchInput = useRef<HTMLInputElement>(null);
   const me = useApi<MeData>('/api/v1/me');
 
   const membership = me.data?.memberships?.[0] ?? null;
@@ -50,6 +52,36 @@ export function AppShell({ children }: { children: ReactNode }) {
         <p className="app-brand">
           <Link href="/customers">TechMap</Link> <span className="app-brand-sub">by Compu Mob</span>
         </p>
+
+        {/*
+          One search box for the whole product, in the frame rather than on a page:
+          a technician looking for an IP should not first have to decide which screen
+          owns it. Submitting goes to /search, which is the page that can show every
+          kind of result with the field that matched.
+        */}
+        <form
+          className="app-search"
+          role="search"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const term = searchInput.current?.value.trim() ?? '';
+            if (term.length >= 2) router.push(`/search?q=${encodeURIComponent(term)}`);
+          }}
+        >
+          <label className="visually-hidden" htmlFor="app-search-input">
+            Search assets, sites, customers, networks and documents
+          </label>
+          <input
+            id="app-search-input"
+            ref={searchInput}
+            type="search"
+            name="q"
+            placeholder="Search a tag, serial, IP, site or customer"
+            maxLength={200}
+            autoComplete="off"
+          />
+          <button type="submit">Search</button>
+        </form>
 
         <div className="app-context">
           {me.busy ? (

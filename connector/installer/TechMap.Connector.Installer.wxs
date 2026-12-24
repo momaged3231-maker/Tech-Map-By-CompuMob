@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The TechMap Connector installer.
+
+  What it does, and all it does: copies the service and the tray to Program Files, registers the
+  service, starts it, and puts the tray in the Start menu and in the all-users Startup folder so
+  it is there when the technician logs in.
+
+  What it deliberately does not do: ask for anything except a path and a service account, and
+  touch the enrollment code. Enrolling is the tray's job (menu: "Enrol this machine..."), because
+  the person with the code is standing at the machine, and an installer that stops to ask
+  questions is an installer that cannot be run from a script across twenty machines.
+
+  No UI: this is built for `msiexec /i ... /qn`, with two public properties a script may set:
+    INSTALLFOLDER   where the binaries go (default: Program Files\TechMap Connector)
+    SERVICEACCOUNT  the account the service runs as (default: LocalSystem)
+
+  A service account with a password is not supported yet: ServiceInstall would need the password
+  passed through, which means a property, which means a command line, which means a credential in
+  a log. That is a decision to take deliberately, not a default to slip in.
+
+  Nothing here has been built or run where it was written: there is no WiX on the machine that
+  authored it. CI builds it on a Windows runner, and the first run of this file is the first
+  proof that it is valid. Treat it as a starting point that a technician will find four things
+  wrong with.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <Package
+      Name="TechMap Connector"
+      Manufacturer="CompuMob"
+      Version="1.0.0"
+      UpgradeCode="3f4c9a12-7b2e-4d58-9c61-0a5e8d2b7c93"
+      Scope="perMachine"
+      Compressed="yes">
+
+    <SummaryInformation Description="TechMap Connector: discovers this site's devices and reports them to TechMap." />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of the TechMap Connector is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- The two things a script may set. Everything else is fixed on purpose. -->
+    <Property Id="SERVICEACCOUNT" Value="LocalSystem" />
+
+    <!--
+      Program Files: the binaries. The service and the tray live in the same folder, so one
+      appsettings.json serves both and the tray finds the service executable beside itself.
+    -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="TechMap Connector">
+
+        <Component Id="ServiceBinary" Guid="8a2f6c14-5d3b-4e77-9b21-6c0d4a8e5f31">
+          <File Id="ServiceExe" Source="payload\TechMap.Connector.Service.exe" KeyPath="yes" />
+
+          <!--
+            The service: automatic start, restarted by the service manager if it dies. The
+            account is the property above, so a script can say LocalSystem or a named account.
+          -->
+          <ServiceInstall
+              Id="ConnectorServiceInstall"
+              Name="TechMapConnector"
+              DisplayName="TechMap Connector"
+              Description="Discovers the devices on this site and reports them to TechMap. It never receives SNMP credentials from the server."
+              Type="ownProcess"
+              Start="auto"
+              ErrorControl="normal"
+              Account="[SERVICEACCOUNT]" />
+
+          <!-- Started at the end of the install, stopped on upgrade and uninstall. -->
+          <ServiceControl
+              Id="ConnectorServiceControl"
+              Name="TechMapConnector"
+              Start="install"
+              Stop="both"
+              Remove="uninstall"
+              Wait="yes" />
+        </Component>
+
+        <Component Id="TrayBinary" Guid="b71e4d90-2c58-4a3f-8e16-9d7f0b5c3a42">
+          <File Id="TrayExe" Source="payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
+        </Component>
+
+        <Component Id="ShippedSettings" Guid="c0d58a37-9e41-4b62-8f70-1a3c6e9d2b58">
+          <File Id="AppSettings" Source="payload\appsettings.json" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <!-- Start menu: one entry, the tray. The panel is the web app, not a local window. -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ConnectorMenuFolder" Name="TechMap Connector">
+        <Component Id="StartMenuShortcut" Guid="d4a7f261-8b39-4c05-9e72-5f1a8c3b6d04">
+          <Shortcut
+              Id="TrayStartMenuShortcut"
+              Name="TechMap Connector"
+              Description="What the connector is doing, and the way to enrol this machine."
+              Target="[INSTALLFOLDER]TechMap.Connector.Tray.exe"
+              WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveConnectorMenuFolder" On="uninstall" />
+          <!-- HKMU is HKLM for this per-machine package; the keypath keeps the component whole. -->
+          <RegistryValue Root="HKMU" Key="Software\CompuMob\TechMap\Connector" Name="startMenu" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <!--
+      Startup: the tray for anyone who logs in, so the state is visible without anyone
+      remembering to launch it. It is a shortcut to the same executable, not a second copy.
+    -->
+    <StandardDirectory Id="CommonStartupFolder">
+      <Component Id="StartupShortcut" Guid="e92b5c48-1a76-4d3e-8b05-7c2f9a4e6d13">
+        <Shortcut
+            Id="TrayStartupShortcut"
+            Name="TechMap Connector"
+            Description="What the connector is doing."
+            Target="[INSTALLFOLDER]TechMap.Connector.Tray.exe"
+            WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\CompuMob\TechMap\Connector" Name="startup" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Connector" Title="TechMap Connector" Level="1">
+      <ComponentRef Id="ServiceBinary" />
+      <ComponentRef Id="TrayBinary" />
+      <ComponentRef Id="ShippedSettings" />
+      <ComponentRef Id="StartMenuShortcut" />
+      <ComponentRef Id="StartupShortcut" />
+    </Feature>
+  </Package>
+</Wix>

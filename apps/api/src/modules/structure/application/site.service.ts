@@ -48,4 +48,18 @@ export class SiteService {
       return updated;
     });
   }
+  /**
+   * One site, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async find(context: RequestContext, siteId: string): Promise<SiteSummary> {
+    assertCan(context.role, 'site', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findSite(client, context.tenantId, siteId),
+    );
+    if (!found) throw new NotFoundException('Site not found');
+    return found;
+  }
+
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, usePagedApi } from '../../lib/use-api';
@@ -8,6 +9,7 @@ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
+import { DefaultFilterNote } from '../../components/screen-state';
 
 interface Customer {
   id: string;
@@ -52,8 +54,17 @@ interface Connection {
 export default function ConnectionsPage() {
   const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [customerId, setCustomerId] = useState('');
-  const sites = useEntityPicker<Site>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+  // Every site the caller can see, asked for at the same time as the customer list rather
+  // than after it. The customer filter is applied here, so the screen still behaves as one
+  // that fetched its sites per customer - it just does not wait two round trips to do it.
+  const sites = useEntityPicker<Site>('/api/v1/sites');
   const [siteId, setSiteId] = useState('');
+
+  // The site list is unfiltered by the API (one request, in parallel with the customer list);
+  // the customer still narrows it here, so a screen shows the same sites it always did.
+  const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
+  // Whether a person picked the site, as opposed to the screen opening on the first one.
+  const [siteChosen, setSiteChosen] = useState(false);
   const [query, setQuery] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
   const connections = usePagedApi<Connection>(
@@ -74,9 +85,9 @@ export default function ConnectionsPage() {
   }, [customers.data, customerId]);
 
   useEffect(() => {
-    const first = sites.data?.[0];
+    const first = siteOptions[0];
     if (!siteId && first) setSiteId(first.id);
-  }, [sites.data, siteId]);
+  }, [siteOptions, siteId]);
 
   async function loadInterfaces(assetId: string) {
     if (!assetId || interfaces[assetId]) return;
@@ -134,6 +145,7 @@ export default function ConnectionsPage() {
   }
 
   const failure = customers.error || sites.error || connections.error || assets.error;
+  const defaultSite = siteOptions.find((site) => site.id === siteId)?.name;
 
   return (
     <main>
@@ -178,11 +190,18 @@ export default function ConnectionsPage() {
         <EntityPicker
           id="site"
           label="Site"
-          source={sites}
+          source={{ ...sites, data: siteOptions }}
           value={siteId}
-          onChange={setSiteId}
+          onChange={(next) => {
+            setSiteChosen(true);
+            setSiteId(next);
+          }}
         />
       </p>
+
+      {!siteChosen && defaultSite ? (
+        <DefaultFilterNote what="connections" filter="site" value={defaultSite} />
+      ) : null}
 
       <form onSubmit={onCreate}>
         {[0, 1].map((index) => (
@@ -260,7 +279,7 @@ export default function ConnectionsPage() {
       )}
 
       <p>
-        <a href="/networks">Networks</a> · <a href="/assets">Assets</a> · <a href="/diagrams">Diagrams</a>
+        <Link href="/networks">Networks</Link> · <Link href="/assets">Assets</Link> · <Link href="/diagrams">Diagrams</Link>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
       <p>

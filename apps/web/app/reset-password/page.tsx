@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { bffFetch } from '../../lib/session-client';
 import { passwordProblem, readRecoveryFragment, type RecoverySession } from '../../lib/recovery';
 
@@ -77,7 +78,7 @@ export default function ResetPasswordPage() {
         <h1>Password changed</h1>
         <p>Your new password is set, and the reset link no longer works.</p>
         <p>
-          <a href="/signin">Sign in with the new password</a>
+          <Link href="/signin">Sign in with the new password</Link>
         </p>
       </main>
     );
@@ -89,7 +90,7 @@ export default function ResetPasswordPage() {
         <h1>Choose a new password</h1>
         <p role="alert">{problem}</p>
         <p>
-          <a href="/forgot-password">Send a new reset link</a>
+          <Link href="/forgot-password">Send a new reset link</Link>
         </p>
       </main>
     );

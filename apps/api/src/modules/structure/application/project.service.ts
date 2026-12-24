@@ -143,4 +143,18 @@ export class ProjectService {
       throw new NotFoundException('Site not found for this customer');
     });
   }
+  /**
+   * One project, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async find(context: RequestContext, projectId: string): Promise<ProjectSummary> {
+    assertCan(context.role, 'project', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findProject(client, context.tenantId, projectId),
+    );
+    if (!found) throw new NotFoundException('Project not found');
+    return found;
+  }
+
 }

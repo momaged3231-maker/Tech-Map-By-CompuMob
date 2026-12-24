@@ -44,6 +44,15 @@ export interface PageQuery {
   sortKey: string;
   sort: SortColumn;
   direction: 'asc' | 'desc';
+  /**
+   * Whether to count the whole filtered set before reading the page.
+   *
+   * A count is a second statement over the same rows, and a screen showing its first page
+   * rarely needs the total: the pager can say "25 per page" and learn the total when someone
+   * asks. `?count=false` skips it and the reply carries total: null, which is honest -
+   * "not counted" is not "zero".
+   */
+  count: boolean;
 }
 
 export interface RawPageQuery {
@@ -52,11 +61,13 @@ export interface RawPageQuery {
   sort?: string;
   direction?: string;
   q?: string;
+  count?: string;
 }
 
 export interface PageInfo {
   limit: number;
-  total: number;
+  /** Null when the caller asked not to count, which is not the same as zero. */
+  total: number | null;
   nextCursor: string | null;
 }
 
@@ -102,6 +113,7 @@ export function parsePageQuery(raw: RawPageQuery, spec: SortSpec): PageQuery {
     sort,
     direction,
     cursor: raw.cursor ? decodeCursor(raw.cursor) : null,
+    count: raw.count !== 'false',
   };
 }
 
@@ -157,12 +169,15 @@ export async function pagedQuery<Row extends QueryResultRow, Item>(
     predicates.push(`${input.search.expr} ilike $${param}`);
   }
 
-  const counted = await client.query<{ total: number }>(
-    `select ${input.countExpression ?? 'count(*)::int'} as total from ${from}
-      ${predicates.length ? `where ${predicates.join(' and ')}` : ''}`,
-    baseValues,
-  );
-  const total = counted.rows[0]?.total ?? 0;
+  let total: number | null = null;
+  if (page.count) {
+    const counted = await client.query<{ total: number }>(
+      `select ${input.countExpression ?? 'count(*)::int'} as total from ${from}
+        ${predicates.length ? `where ${predicates.join(' and ')}` : ''}`,
+      baseValues,
+    );
+    total = counted.rows[0]?.total ?? 0;
+  }
 
   const listValues = [...baseValues];
   const listPredicates = [...predicates];

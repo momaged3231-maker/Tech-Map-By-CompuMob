@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Param, Req, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe, Req, Res, UseGuards } from '@nestjs/common';
 import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
@@ -30,7 +30,7 @@ export class ReportsController {
   @ApiOperation({ summary: 'The site documentation report as data' })
   async report(
     @Req() request: AuthenticatedRequest,
-    @Param('siteId') siteId: string,
+    @Param('siteId', new ParseUUIDPipe()) siteId: string,
   ): Promise<{ data: SiteReportDocument }> {
     return { data: await this.reports.siteReport(await this.context(request), siteId) };
   }
@@ -40,7 +40,7 @@ export class ReportsController {
   @ApiProduces('application/pdf')
   async reportPdf(
     @Req() request: AuthenticatedRequest,
-    @Param('siteId') siteId: string,
+    @Param('siteId', new ParseUUIDPipe()) siteId: string,
     @Res() response: Response,
   ): Promise<void> {
     const report = await this.reports.siteReportPdf(await this.context(request), siteId);
@@ -57,7 +57,7 @@ export class ReportsController {
   @ApiProduces('text/html')
   @Header('Content-Type', 'text/html; charset=utf-8')
   @Header('Content-Disposition', 'inline; filename="site-report.html"')
-  async reportHtml(@Req() request: AuthenticatedRequest, @Param('siteId') siteId: string): Promise<string> {
+  async reportHtml(@Req() request: AuthenticatedRequest, @Param('siteId', new ParseUUIDPipe()) siteId: string): Promise<string> {
     return this.reports.siteReportHtml(await this.context(request), siteId);
   }
 }

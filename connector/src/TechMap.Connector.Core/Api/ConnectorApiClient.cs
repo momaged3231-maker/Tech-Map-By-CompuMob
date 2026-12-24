@@ -69,6 +69,23 @@ public sealed class ConnectorApiClient : IConnectorApi
         }
     }
 
+    /// <summary>
+    /// The one call made before this machine has a token.
+    ///
+    /// It is not retried, on purpose: the server consumes the code in the same transaction that
+    /// mints the token, so a second attempt after a lost reply would come back CODE_USED even
+    /// though a token exists. Failing fast and asking for a new code is the honest outcome, and
+    /// it is why this passes maxAttempts: 1.
+    /// </summary>
+    public Task<EnrollResponse> EnrollAsync(EnrollRequest request, CancellationToken cancellationToken) =>
+        PostAsync<EnrollRequest, EnrollResponse>(
+            "api/v1/connector/enroll",
+            request,
+            idempotencyKey: null,
+            cancellationToken,
+            requireToken: false,
+            maxAttempts: 1);
+
     public Task<HandshakeResponse> HandshakeAsync(HandshakeRequest request, CancellationToken cancellationToken) =>
         PostAsync<HandshakeRequest, HandshakeResponse>("api/v1/connector/handshake", request, null, cancellationToken);
 
@@ -94,21 +111,32 @@ public sealed class ConnectorApiClient : IConnectorApi
         string path,
         TRequest body,
         string? idempotencyKey,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool requireToken = true,
+        int? maxAttempts = null)
     {
-        var token = await _tokenProvider(cancellationToken);
-        if (string.IsNullOrWhiteSpace(token))
+        string? token = null;
+        if (requireToken)
         {
-            throw new ConnectorApiException(HttpStatusCode.Unauthorized, "TOKEN_MISSING", "This agent has no site token.");
+            token = await _tokenProvider(cancellationToken);
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                throw new ConnectorApiException(HttpStatusCode.Unauthorized, "TOKEN_MISSING", "This agent has no site token.");
+            }
         }
 
+        var attempts = maxAttempts ?? _maxAttempts;
         for (var attempt = 1; ; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, path)
             {
                 Content = JsonContent.Create(body, options: Json),
             };
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            if (token is not null)
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            }
+
             request.Headers.Add("X-Connector-Api-Version", "1");
             if (idempotencyKey is not null)
             {
@@ -122,7 +150,7 @@ public sealed class ConnectorApiClient : IConnectorApi
             }
             catch (HttpRequestException exception)
             {
-                if (attempt >= _maxAttempts)
+                if (attempt >= attempts)
                 {
                     throw new ConnectorApiException(HttpStatusCode.ServiceUnavailable, "UNREACHABLE", exception.Message);
                 }
@@ -135,7 +163,27 @@ public sealed class ConnectorApiClient : IConnectorApi
             {
                 if (response.IsSuccessStatusCode)
                 {
-                    var accepted = await response.Content.ReadFromJsonAsync<TResponse>(Json, cancellationToken);
+                    // Every connector route answers inside a `data` envelope (enroll, handshake,
+                    // heartbeat, runs, observations). Reading the raw body into TResponse left
+                    // every one of those calls failing on a missing required property the first
+                    // time it met the real server, so the envelope is unwrapped here, once.
+                    // The fallback keeps a bare body working if a route ever answers without one.
+                    var payloadText = await response.Content.ReadAsStringAsync(cancellationToken);
+                    TResponse? accepted;
+                    try
+                    {
+                        using var document = JsonDocument.Parse(payloadText);
+                        var payload = document.RootElement.ValueKind == JsonValueKind.Object &&
+                                      document.RootElement.TryGetProperty("data", out var data)
+                            ? data
+                            : document.RootElement;
+                        accepted = payload.Deserialize<TResponse>(Json);
+                    }
+                    catch (JsonException exception)
+                    {
+                        throw new ConnectorApiException(response.StatusCode, "BAD_RESPONSE", exception.Message);
+                    }
+
                     if (accepted is null)
                     {
                         throw new ConnectorApiException(response.StatusCode, "EMPTY_RESPONSE", "The API answered with nothing.");
@@ -151,7 +199,7 @@ public sealed class ConnectorApiClient : IConnectorApi
 
                 // A terminal status, an unretryable one, or the last attempt all end here; the
                 // caller decides whether to keep the item or tell the person.
-                if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= _maxAttempts)
+                if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= attempts)
                 {
                     throw new ConnectorApiException(response.StatusCode, code, errorMessage);
                 }

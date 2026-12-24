@@ -30,6 +30,30 @@ interface DeviceModel {
   name: string;
 }
 
+interface ImportProblem {
+  line: number;
+  field: string;
+  message: string;
+}
+
+interface ImportPreviewRow {
+  line: number;
+  name: string;
+  status: AssetStatus;
+  serialNumber: string | null;
+  notes: string | null;
+  siteId: string | null;
+  siteName: string | null;
+  resolvedSiteId: string | null;
+}
+
+interface ImportPreview {
+  rows: ImportPreviewRow[];
+  problems: ImportProblem[];
+  ignoredColumns: string[];
+  totals: { rows: number; ready: number; blocked: number };
+}
+
 interface Asset {
   id: string;
   siteId: string;
@@ -78,6 +102,13 @@ export default function AssetsPage() {
   const interfaces = usePagedApi<NetInterface>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
   const [interfaceId, setInterfaceId] = useState('');
   const addresses = usePagedApi<Address>(interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null);
+
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [importProblems, setImportProblems] = useState<ImportProblem[]>([]);
+  const [importFileName, setImportFileName] = useState('');
+  const [importCsv, setImportCsv] = useState('');
+  const [importMessage, setImportMessage] = useState('');
+  const [importBusy, setImportBusy] = useState(false);
 
   const [name, setName] = useState('');
   const [status, setStatus] = useState<AssetStatus>('planned');
@@ -347,6 +378,174 @@ export default function AssetsPage() {
           ))}
         </ul>
       )}
+
+      <section>
+        <h2>Import assets from a spreadsheet</h2>
+        <p>
+          <small>
+            The file is checked first: nothing is written until you press Import, and then every row is written or
+            none is.
+          </small>
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+          }}
+        >
+          <label htmlFor="import-file">CSV file</label>{' '}
+          <input
+            id="import-file"
+            type="file"
+            accept=".csv,text/csv"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              setImportPreview(null);
+              setImportProblems([]);
+              setImportMessage('');
+              if (!file) {
+                setImportFileName('');
+                setImportCsv('');
+                return;
+              }
+              setImportFileName(file.name);
+              void file.text().then(async (text) => {
+                setImportCsv(text);
+                setImportBusy(true);
+                try {
+                  const response = await apiFetch('/api/v1/assets/import/preview', {
+                    method: 'POST',
+                    body: JSON.stringify({ csv: text }),
+                  });
+                  if (!response.ok) {
+                    setImportMessage((await readApiError(response)).message ?? 'That file could not be read.');
+                    return;
+                  }
+                  const body = (await response.json()) as { data: ImportPreview };
+                  setImportPreview(body.data);
+                  setImportProblems(body.data.problems);
+                } catch {
+                  setImportMessage('The API did not answer. Try again in a moment.');
+                } finally {
+                  setImportBusy(false);
+                }
+              });
+            }}
+          />{' '}
+          <button
+            type="button"
+            onClick={() => {
+              void apiFetch('/api/v1/assets/import/template')
+                .then((response) => (response.ok ? response.json() : null))
+                .then((body: { data: { csv: string } } | null) => {
+                  if (!body) return;
+                  const url = URL.createObjectURL(new Blob([body.data.csv], { type: 'text/csv' }));
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'techmap-assets-template.csv';
+                  link.click();
+                  URL.revokeObjectURL(url);
+                })
+                .catch(() => setImportMessage('The template could not be downloaded.'));
+            }}
+          >
+            Download the template
+          </button>
+        </form>
+
+        {importBusy ? <p>Checking {importFileName}…</p> : null}
+        {importMessage ? (
+          <p role="alert" style={{ color: '#b91c1c' }}>
+            {importMessage}
+          </p>
+        ) : null}
+
+        {importPreview ? (
+          <>
+            <p>
+              {importPreview.totals.rows} rows in {importFileName}: {importPreview.totals.ready} ready,{' '}
+              {importPreview.totals.blocked} with a problem.
+            </p>
+            {importPreview.ignoredColumns.length > 0 ? (
+              <p>
+                <small>Columns this import does not read: {importPreview.ignoredColumns.join(', ')}</small>
+              </p>
+            ) : null}
+            {importProblems.length > 0 ? (
+              <ul>
+                {importProblems.map((problem, index) => (
+                  <li key={`${problem.line}-${problem.field}-${index}`}>
+                    <small>
+                      {problem.line === 0 ? 'File' : `Line ${problem.line}`} ({problem.field}): {problem.message}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <table>
+              <thead>
+                <tr>
+                  <th>Line</th>
+                  <th>Name</th>
+                  <th>Site</th>
+                  <th>Status</th>
+                  <th>Serial</th>
+                </tr>
+              </thead>
+              <tbody>
+                {importPreview.rows.map((row) => {
+                  const blocked = importProblems.some((problem) => problem.line === row.line);
+                  return (
+                    <tr key={row.line} style={blocked ? { color: '#b91c1c' } : undefined}>
+                      <td>{row.line}</td>
+                      <td>{row.name || '-'}</td>
+                      <td>{row.siteName ?? row.siteId ?? '-'}</td>
+                      <td>{row.status}</td>
+                      <td>{row.serialNumber ?? '-'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            <p>
+              <button
+                type="button"
+                disabled={importProblems.length > 0 || importPreview.rows.length === 0}
+                onClick={() => {
+                  setImportBusy(true);
+                  setImportMessage('');
+                  void apiFetch('/api/v1/assets/import', {
+                    method: 'POST',
+                    body: JSON.stringify({ csv: importCsv }),
+                  })
+                    .then(async (response) => {
+                      if (!response.ok) {
+                        const problem = await readApiError(response);
+                        setImportMessage(problem.message ?? 'Nothing was imported.');
+                        return;
+                      }
+                      const body = (await response.json()) as { data: { created: number } };
+                      setImportMessage('');
+                      setImportPreview(null);
+                      setImportCsv('');
+                      setImportFileName('');
+                      assets.reload();
+                      setMessage(`${body.data.created} assets imported.`);
+                    })
+                    .catch(() => setImportMessage('The API did not answer. Try again in a moment.'))
+                    .finally(() => setImportBusy(false));
+                }}
+              >
+                Import {importPreview.totals.ready} assets
+              </button>{' '}
+              {importProblems.length > 0 ? (
+                <small>Fix the rows above, then choose the file again.</small>
+              ) : (
+                <small>Every row is written, or none is.</small>
+              )}
+            </p>
+          </>
+        ) : null}
+      </section>
 
       {assetId ? (
         <section>

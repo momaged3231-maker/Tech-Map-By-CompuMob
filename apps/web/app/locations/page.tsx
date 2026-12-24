@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { LOCATION_KINDS, type LocationKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
+import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -51,9 +52,9 @@ function toRows(locations: Location[]): TreeRow[] {
 }
 
 export default function LocationsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
+  const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [customerId, setCustomerId] = useState('');
-  const sites = useApi<Site[]>(customerId ? `/api/v1/sites?customerId=${customerId}&limit=100` : null);
+  const sites = useEntityPicker<Site>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
   const [siteId, setSiteId] = useState('');
   const [query, setQuery] = useState('');
   const locations = usePagedApi<Location>(
@@ -187,28 +188,24 @@ export default function LocationsPage() {
 
       <p>
         <label htmlFor="customer">Customer</label>{' '}
-        <select
+        <EntityPicker
           id="customer"
+          label="Customer"
+          source={customers}
           value={customerId}
-          onChange={(event) => {
-            setCustomerId(event.target.value);
+          onChange={(next) => {
+            setCustomerId(next);
             setSiteId('');
           }}
-        >
-          {(customers.data ?? []).map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>{' '}
+        />{' '}
         <label htmlFor="site">Site</label>{' '}
-        <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-          {(sites.data ?? []).map((site) => (
-            <option key={site.id} value={site.id}>
-              {site.name}
-            </option>
-          ))}
-        </select>
+        <EntityPicker
+          id="site"
+          label="Site"
+          source={sites}
+          value={siteId}
+          onChange={setSiteId}
+        />
       </p>
 
       <form onSubmit={onCreate}>

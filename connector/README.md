@@ -69,6 +69,22 @@ and the server's own message, and the tooltip says the reason in five words.
 
 `installer/README.md` has the same steps written out for building it by hand.
 
+### Before the first scan
+
+A scan walks SNMP, so the agent needs a community string on the machine itself. It is never
+sent to the API and there is no server route that hands one over, by design. Set it once, as
+an administrator:
+
+```
+& 'C:\Program Files\TechMap Connector\TechMap.Connector.Service.exe' snmp-config
+```
+
+It asks for the version (`2c`) and the community string, which is not echoed, and writes
+`%ProgramData%\TechMap\Connector\snmp.json` protected with DPAPI at `LocalMachine` scope.
+Without that file the tray says "SNMP credentials are not set" and a scan is skipped - the
+service keeps running either way. A scan probes every address in the site's consented ranges,
+so a site with no range allowed, or a range that is not this machine's network, finds nothing.
+
 ## What is deliberately missing
 
 - **A solution file.** Add one when the projects are real; a hand-written one with invented

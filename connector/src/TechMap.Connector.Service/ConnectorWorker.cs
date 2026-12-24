@@ -80,6 +80,22 @@ public sealed class ConnectorWorker : BackgroundService
                 _log.LogWarning("API refused: {Code} {Message}", exception.Code, exception.Message);
                 Status.Write(_settings.ResolvedDataDirectory, "stopped", exception.Code, _spool.Count, _spool.OldestAt);
             }
+            catch (Exception exception)
+            {
+                // A background service that lets an exception out stops the whole host, and a
+                // service that has stopped looks exactly like a broken install. Anything
+                // unexpected is said in the log and in the status file, and the loop keeps its
+                // cadence instead of taking the process down with it.
+                _log.LogError(exception, "The connector loop failed; it will try again on the next pass.");
+                Status.Write(
+                    _settings.ResolvedDataDirectory,
+                    "stopped",
+                    "LOOP_FAILED",
+                    _spool.Count,
+                    _spool.OldestAt,
+                    exception.Message,
+                    _settings.ApiBaseUrl);
+            }
 
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
         }
@@ -105,6 +121,31 @@ public sealed class ConnectorWorker : BackgroundService
         }
     }
 
+    /// <summary>
+    /// The SNMP credentials, or null when this machine has none yet - in which case the status
+    /// file already says so and the scan is skipped.
+    /// </summary>
+    private async Task<SnmpCredentials?> LoadCredentialsAsync()
+    {
+        try
+        {
+            return await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or JsonException or UnauthorizedAccessException)
+        {
+            _log.LogWarning("No usable SNMP credentials: {Message}", exception.Message);
+            Status.Write(
+                _settings.ResolvedDataDirectory,
+                "no-credentials",
+                "SNMP_CREDENTIALS_MISSING",
+                _spool.Count,
+                _spool.OldestAt,
+                exception.Message,
+                null);
+            return null;
+        }
+    }
+
     private async Task ScanAsync(CancellationToken cancellationToken)
     {
         var handshake = await _api.HandshakeAsync(
@@ -127,7 +168,14 @@ public sealed class ConnectorWorker : BackgroundService
             return;
         }
 
-        var credentials = await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
+        var credentials = await LoadCredentialsAsync();
+        if (credentials is null)
+        {
+            // No community string on this machine yet is a thing a person sets once, with
+            // `snmp-config`. It is not a reason to stop the service and it must not read as a
+            // broken install in the tray, so it is a state with a sentence.
+            return;
+        }
         if (string.Equals(credentials.Version, "2c", StringComparison.OrdinalIgnoreCase) && !handshake.SnmpV2cAllowed)
         {
             // v2c is off unless an admin turned it on for this tenant (D7). Refusing here means

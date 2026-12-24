@@ -108,9 +108,9 @@ export default function CustomerDetailPage() {
         <div className="stat-row">
           <Stat label="Sites" value={siteRows.length} hint="On this customer" />
           <Stat
-            label="Assets"
+            label="Assets here"
             value={assets.busy ? '…' : assetRows.length}
-            hint={chosenSite ? `On ${chosenSite.name}` : 'Choose a site below'}
+            hint={chosenSite ? `On ${chosenSite.name} only` : 'Choose a site below'}
           />
           <Stat
             label="Status"

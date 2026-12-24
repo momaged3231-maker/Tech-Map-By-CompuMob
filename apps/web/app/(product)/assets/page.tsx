@@ -8,6 +8,7 @@ import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
+import { RowMenu } from '@/components/ui/menu';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
 import {
   Badge,
@@ -674,17 +675,20 @@ export default function AssetsPage() {
                           >
                             Interfaces
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn--sm"
-                            onClick={() =>
-                              void apiFetch(`/api/v1/archive/asset/${asset.id}`, { method: 'POST' })
-                                .then(() => assets.reload())
-                                .catch(() => setMessage('The API did not answer. Try again in a moment.'))
-                            }
-                          >
-                            Archive
-                          </button>
+                          <RowMenu label={`More actions for ${asset.assetTag}`}>
+                            <Link href={`/assets/${asset.id}`}>Open asset</Link>
+                            <button
+                              type="button"
+                              className="menu__danger"
+                              onClick={() =>
+                                void apiFetch(`/api/v1/archive/asset/${asset.id}`, { method: 'POST' })
+                                  .then(() => assets.reload())
+                                  .catch(() => setMessage('The API did not answer. Try again in a moment.'))
+                              }
+                            >
+                              Archive
+                            </button>
+                          </RowMenu>
                         </span>
                       </td>
                     </tr>

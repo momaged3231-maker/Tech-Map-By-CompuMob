@@ -3,24 +3,35 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { NetworkSummary, SegmentSummary, SiteSummary } from '@techmap/contracts';
-import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { Pager } from '@/components/pager';
+import {
+  Badge,
+  Card,
+  CardHead,
+  EmptyState,
+  Kv,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  Stat,
+  StatusPill,
+} from '@/components/ui';
+import { IconNetworks } from '@/components/ui/icons';
 import { useApi, usePagedApi } from '@/lib/use-api';
 
 /**
- * One network: what it is, where it runs, and the segments inside it.
+ * One network: which site it belongs to, and the subnets inside it.
  *
- * The segment list is the useful part: a CIDR is what a technician recognises, and
- * searching for one lands here.
+ * The subnets are the useful part of this screen - a CIDR, its name and its gateway are what
+ * someone types into a device - so they are a table, not a list of sentences.
  */
 export default function NetworkDetailPage() {
   const params = useParams<{ networkId: string }>();
   const networkId = params?.networkId ?? '';
 
   const network = useApi<NetworkSummary>(networkId ? `/api/v1/networks/${networkId}` : null);
-  const site = useApi<SiteSummary>(
-    network.data?.siteId ? `/api/v1/sites/${network.data.siteId}` : null,
-  );
+  const site = useApi<SiteSummary>(network.data?.siteId ? `/api/v1/sites/${network.data.siteId}` : null);
   const segments = usePagedApi<SegmentSummary>(
     networkId ? `/api/v1/network-segments?networkId=${networkId}` : null,
   );
@@ -28,75 +39,78 @@ export default function NetworkDetailPage() {
   const record = network.data;
   const segmentRows = segments.data ?? [];
 
+  useBreadcrumbs([
+    { label: 'Networks', href: '/networks' },
+    { label: record?.name ?? 'Network' },
+  ]);
+
   return (
     <>
+      <PageHeader
+        title={record?.name ?? 'Network'}
+        subtitle={
+          record
+            ? `${record.kind.toUpperCase()}${site.data ? ` · ${site.data.name}` : ''}`
+            : 'Loading this network…'
+        }
+        actions={
+          site.data ? (
+            <Link className="btn" href={`/sites/${site.data.id}`}>
+              Open site
+            </Link>
+          ) : null
+        }
+      />
 
-      <div className="page-head">
-        <div>
-          <h1>{record?.name ?? 'Network'}</h1>
-          {record ? <p className="page-sub">{record.kind.toUpperCase()}</p> : null}
-        </div>
-      </div>
-
-      <ScreenAlerts resource={network} what="this network" />
-      {network.busy ? <LoadingNote what="this network" /> : null}
+      <ResourceAlerts resource={network} what="this network" />
 
       {record ? (
-        <section>
-          <h2>Details</h2>
-          <dl className="kv">
-            <div>
-              <dt>Kind</dt>
-              <dd>{record.kind}</dd>
-            </div>
-            <div>
-              <dt>Provenance</dt>
-              <dd>{record.provenance}</dd>
-            </div>
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className="badge" data-tone={record.archivedAt ? 'muted' : 'success'}>
-                  {record.archivedAt ? 'Archived' : 'Active'}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Network ID</dt>
-              <dd>
-                <code>{record.id}</code>
-              </dd>
-            </div>
-          </dl>
-          {record.description ? <p className="page-sub">{record.description}</p> : null}
-        </section>
+        <div className="stat-row">
+          <Stat label="Subnets" value={segments.busy ? '…' : segmentRows.length} hint="Inside this network" />
+          <Stat label="Kind" value={<Badge>{record.kind}</Badge>} hint="What sort of network it is" />
+          <Stat
+            label="State"
+            value={<StatusPill status={record.archivedAt ? 'archived' : 'active'} />}
+            hint={record.archivedAt ? 'Archived: read only' : 'Documented'}
+          />
+        </div>
       ) : null}
 
-      <section>
-        <h2>Site</h2>
-        <ScreenAlerts resource={site} what="the site" />
-        {site.busy ? (
-          <LoadingNote what="the site" />
-        ) : site.data ? (
-          <p>
-            <Link href={`/sites/${site.data.id}`}>{site.data.name}</Link>
-          </p>
-        ) : record && !record.siteId ? (
-          <p className="page-sub">
-            This network is tenant-wide: a WAN or a VPN that does not belong to one site.
-          </p>
-        ) : null}
-      </section>
+      {record ? (
+        <Card>
+          <CardHead title="Overview" />
+          <div className="card__body">
+            <Kv
+              items={[
+                { label: 'Network', value: record.name },
+                { label: 'Kind', value: <Badge>{record.kind}</Badge> },
+                { label: 'Site', value: site.data ? <Link href={`/sites/${site.data.id}`}>{site.data.name}</Link> : '—' },
+                { label: 'Description', value: record.description ?? '—' },
+                { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
+                { label: 'Network ID', value: <span className="mono muted">{record.id}</span> },
+              ]}
+            />
+          </div>
+        </Card>
+      ) : null}
 
-      <section>
-        <h2>Segments</h2>
-        <ScreenAlerts resource={segments} what="the segments" />
-
+      <Card>
+        <CardHead title="Subnets" sub="The CIDR blocks inside this network, with their gateways." />
+        <ResourceAlerts resource={segments} what="the subnets" />
         {segments.busy ? (
-          <LoadingNote what="segments" />
+          <LoadingState label="Loading subnets" rows={2} />
         ) : segmentRows.length === 0 ? (
-          <EmptyState title="No segments in this network yet">
-            <p>A segment is one CIDR: the part of the network that shares an address range.</p>
+          <EmptyState
+            icon={<IconNetworks size={18} />}
+            title="No subnets in this network yet"
+            action={
+              <Link className="btn btn--sm btn--primary" href="/networks">
+                Add a subnet
+              </Link>
+            }
+          >
+            A subnet is a CIDR block with an optional gateway and VLAN, and it is where an asset
+            gets its address.
           </EmptyState>
         ) : (
           <>
@@ -104,31 +118,41 @@ export default function NetworkDetailPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th scope="col">Segment</th>
-                    <th scope="col">CIDR</th>
+                    <th scope="col">Subnet</th>
+                    <th scope="col">Name</th>
                     <th scope="col">Gateway</th>
+                    <th scope="col">VLAN</th>
                   </tr>
                 </thead>
                 <tbody>
                   {segmentRows.map((segment) => (
                     <tr key={segment.id}>
-                      <th scope="row">{segment.name}</th>
-                      <td data-label="CIDR">{segment.cidr}</td>
-                      <td data-label="Gateway">{segment.gateway ?? '—'}</td>
+                      <th scope="row" data-label="Subnet" className="mono">
+                        {segment.cidr}
+                      </th>
+                      <td data-label="Name">{segment.name}</td>
+                      <td data-label="Gateway" className="mono muted">
+                        {segment.gateway ?? '—'}
+                      </td>
+                      <td data-label="VLAN" className="muted">
+                        {segment.vlanId ? segment.vlanId.slice(0, 8) : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pager
-              page={segments.page}
-              atFirstPage={segments.atFirstPage}
-              onNext={segments.next}
-              onPrevious={segments.previous}
-            />
+            <div className="card__foot">
+              <Pager
+                page={segments.page}
+                atFirstPage={segments.atFirstPage}
+                onNext={segments.next}
+                onPrevious={segments.previous}
+              />
+            </div>
           </>
         )}
-      </section>
+      </Card>
     </>
   );
 }

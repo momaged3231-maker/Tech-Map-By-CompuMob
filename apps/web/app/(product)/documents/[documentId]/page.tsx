@@ -4,12 +4,25 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { DocumentLinkSummary, DocumentSummary } from '@techmap/contracts';
-import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { Pager } from '@/components/pager';
+import {
+  Badge,
+  Card,
+  CardHead,
+  EmptyState,
+  Kv,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  Stat,
+} from '@/components/ui';
+import { IconDocuments } from '@/components/ui/icons';
 import { ApiConfigError, apiFetch } from '@/lib/session-client';
 import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
 
-const day = (value: string) => new Date(value).toLocaleDateString();
+const day = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 const size = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -20,16 +33,14 @@ const size = (bytes: number) => {
 /**
  * One document: the file, its version, and where it is attached.
  *
- * The download is a short-lived URL minted by the API, so the button asks for one at
- * the moment of the click rather than holding a link that has already expired.
+ * The download is a short-lived URL minted by the API, so the button asks for one at the
+ * moment of the click rather than holding a link that has already expired.
  */
 export default function DocumentDetailPage() {
   const params = useParams<{ documentId: string }>();
   const documentId = params?.documentId ?? '';
 
-  const document = useApi<DocumentSummary>(
-    documentId ? `/api/v1/documents/${documentId}` : null,
-  );
+  const document = useApi<DocumentSummary>(documentId ? `/api/v1/documents/${documentId}` : null);
   const links = usePagedApi<DocumentLinkSummary>(
     documentId ? `/api/v1/documents/${documentId}/links` : null,
   );
@@ -39,6 +50,11 @@ export default function DocumentDetailPage() {
 
   const record = document.data;
   const linkRows = links.data ?? [];
+
+  useBreadcrumbs([
+    { label: 'Documents', href: '/documents' },
+    { label: record?.title ?? 'Document' },
+  ]);
 
   async function download() {
     if (!documentId) return;
@@ -66,72 +82,73 @@ export default function DocumentDetailPage() {
 
   return (
     <>
+      <PageHeader
+        title={record?.title ?? 'Document'}
+        subtitle={
+          record
+            ? `${record.originalFilename} · version ${record.version}${record.isCurrent ? ' · current' : ''}`
+            : 'Loading this document…'
+        }
+        actions={
+          record ? (
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={() => void download()}>
+              {busy ? 'Preparing…' : 'Download'}
+            </button>
+          ) : null
+        }
+      />
 
-      <div className="page-head">
-        <div>
-          <h1>{record?.title ?? 'Document'}</h1>
-          {record ? (
-            <p className="page-sub">
-              {record.originalFilename} · version {record.version}
-              {record.isCurrent ? ' · current' : ''}
-            </p>
-          ) : null}
+      <ResourceAlerts resource={document} what="this document" />
+      {error ? (
+        <div className="alert alert--error" role="alert">
+          <div className="alert__body">{error}</div>
         </div>
-        {record ? (
-          <button type="button" disabled={busy} onClick={() => void download()}>
-            {busy ? 'Preparing…' : 'Download'}
-          </button>
-        ) : null}
-      </div>
-
-      <ScreenAlerts resource={document} what="this document" />
-      {error ? <p role="alert">{error}</p> : null}
-      {document.busy ? <LoadingNote what="this document" /> : null}
-
-      {record ? (
-        <section>
-          <h2>Details</h2>
-          <dl className="kv">
-            <div>
-              <dt>Kind</dt>
-              <dd>{record.kind}</dd>
-            </div>
-            <div>
-              <dt>File</dt>
-              <dd>{record.originalFilename}</dd>
-            </div>
-            <div>
-              <dt>Type</dt>
-              <dd>{record.mimeType}</dd>
-            </div>
-            <div>
-              <dt>Size</dt>
-              <dd>{size(record.byteSize)}</dd>
-            </div>
-            <div>
-              <dt>Version</dt>
-              <dd>{record.version}</dd>
-            </div>
-            <div>
-              <dt>Added</dt>
-              <dd>{day(record.createdAt)}</dd>
-            </div>
-          </dl>
-        </section>
       ) : null}
 
-      <section>
-        <h2>Attached to</h2>
-        <ScreenAlerts resource={links} what="the attachments" />
+      {record ? (
+        <div className="stat-row">
+          <Stat label="Version" value={record.version} hint={record.isCurrent ? 'Current' : 'Replaced by a newer one'} />
+          <Stat label="Size" value={size(record.byteSize)} hint={record.mimeType} />
+          <Stat label="Kind" value={<Badge>{record.kind}</Badge>} hint={day(record.createdAt)} />
+        </div>
+      ) : null}
 
+      {record ? (
+        <Card>
+          <CardHead title="Overview" />
+          <div className="card__body">
+            <Kv
+              items={[
+                { label: 'Title', value: record.title },
+                { label: 'File', value: <span className="mono">{record.originalFilename}</span> },
+                { label: 'Type', value: record.mimeType },
+                { label: 'Size', value: size(record.byteSize) },
+                { label: 'Version', value: `${record.version}${record.isCurrent ? ' (current)' : ''}` },
+                { label: 'Added', value: day(record.createdAt) },
+                { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
+                { label: 'Document ID', value: <span className="mono muted">{record.id}</span> },
+              ]}
+            />
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHead title="Attached to" sub="A document attached to a site appears in that site's report." />
+        <ResourceAlerts resource={links} what="the attachments" />
         {links.busy ? (
-          <LoadingNote what="attachments" />
+          <LoadingState label="Loading attachments" rows={2} />
         ) : linkRows.length === 0 ? (
-          <EmptyState title="Not attached to a site or an asset yet">
-            <p>
-              A document that is attached to a site shows up in that site's report. Attaching it
-              is done from the documents screen.
-            </p>
+          <EmptyState
+            icon={<IconDocuments size={18} />}
+            title="Not attached to a site or an asset yet"
+            action={
+              <Link className="btn btn--sm" href="/documents">
+                Attach it from the documents screen
+              </Link>
+            }
+          >
+            A file that is not attached belongs to no site, so it will not appear in a report.
           </EmptyState>
         ) : (
           <>
@@ -146,32 +163,34 @@ export default function DocumentDetailPage() {
                 <tbody>
                   {linkRows.map((link) => (
                     <tr key={link.id}>
-                      <th scope="row">
+                      <th scope="row" data-label="Attached to">
                         {link.siteId ? (
                           <Link href={`/sites/${link.siteId}`}>Site {link.siteId.slice(0, 8)}</Link>
                         ) : link.assetId ? (
-                          <Link href={`/assets/${link.assetId}`}>
-                            Asset {link.assetId.slice(0, 8)}
-                          </Link>
+                          <Link href={`/assets/${link.assetId}`}>Asset {link.assetId.slice(0, 8)}</Link>
                         ) : (
                           'Unattached'
                         )}
                       </th>
-                      <td data-label="Attached on">{day(link.createdAt)}</td>
+                      <td data-label="Attached on" className="muted">
+                        {day(link.createdAt)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pager
-              page={links.page}
-              atFirstPage={links.atFirstPage}
-              onNext={links.next}
-              onPrevious={links.previous}
-            />
+            <div className="card__foot">
+              <Pager
+                page={links.page}
+                atFirstPage={links.atFirstPage}
+                onNext={links.next}
+                onPrevious={links.previous}
+              />
+            </div>
           </>
         )}
-      </section>
+      </Card>
     </>
   );
 }

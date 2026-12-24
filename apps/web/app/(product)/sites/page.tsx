@@ -8,6 +8,7 @@ import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
+import { RowMenu } from '@/components/ui/menu';
 import {
   Badge,
   Card,
@@ -322,34 +323,32 @@ export default function SitesPage() {
                       </td>
                       <td data-label="Actions" className="table__actions">
                         <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                          <Link className="btn btn--sm" href={`/locations?siteId=${site.id}`}>
-                            Locations
+                          <Link className="btn btn--sm btn--primary" href={`/sites/${site.id}`}>
+                            Open
                           </Link>
-                          <a
-                            className="btn btn--sm"
-                            href={`/sites/${site.id}/report`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Report
-                          </a>
-                          <button
-                            type="button"
-                            className="btn btn--sm"
-                            onClick={() => {
-                              setRenaming(site.id);
-                              setRenameTo(site.name);
-                            }}
-                          >
-                            Rename
-                          </button>
-                          <ArchiveButton
-                            resource="site"
-                            id={site.id}
-                            archivedAt={site.archivedAt}
-                            onDone={() => sites.reload()}
-                            onError={setMessage}
-                          />
+                          <RowMenu label={`More actions for ${site.name}`}>
+                            <Link href={`/locations?siteId=${site.id}`}>Locations</Link>
+                            <a href={`/sites/${site.id}/report`} target="_blank" rel="noreferrer">
+                              Site report
+                            </a>
+                            <a href={`/sites/${site.id}/report.pdf`}>Report PDF</a>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenaming(site.id);
+                                setRenameTo(site.name);
+                              }}
+                            >
+                              Rename
+                            </button>
+                            <ArchiveButton
+                              resource="site"
+                              id={site.id}
+                              archivedAt={site.archivedAt}
+                              onDone={() => sites.reload()}
+                              onError={setMessage}
+                            />
+                          </RowMenu>
                         </span>
                       </td>
                     </tr>

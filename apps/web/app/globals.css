@@ -1870,7 +1870,7 @@ textarea.input:focus {
   padding: 1px 5px;
 }
 
-.content form {
+.content form:not([class]) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -1886,4 +1886,55 @@ textarea.input:focus {
 .content ul {
   margin: 0;
   padding-inline-start: 18px;
+}
+
+/* ------------------------------------------------------------ row overflow */
+
+.menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu__popover {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  inset-inline-end: 0;
+  min-width: 168px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.menu__popover > a,
+.menu__popover > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.menu__popover > a:hover,
+.menu__popover > button:hover {
+  background: var(--surface-3);
+  text-decoration: none;
+}
+
+.menu__popover > .menu__danger {
+  color: var(--danger);
 }

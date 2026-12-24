@@ -4,7 +4,16 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { SiteSummary } from '@techmap/contracts';
-import { LoadingNote, ScreenAlerts } from '@/components/screen-state';
+import { useBreadcrumbs } from '@/components/app-shell';
+import {
+  Card,
+  CardBody,
+  CardHead,
+  Field,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+} from '@/components/ui';
 import { ApiConfigError, apiFetch } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
 
@@ -37,6 +46,12 @@ export default function SiteConnectorPage() {
   const site = useApi<SiteSummary>(siteId ? `/api/v1/sites/${siteId}` : null);
   const discovery = useApi<Discovery>(siteId ? `/api/v1/sites/${siteId}/discovery` : null);
   const settings = useApi<{ snmpV2cAllowed: boolean }>('/api/v1/tenant/connector-settings');
+
+  useBreadcrumbs([
+    { label: 'Sites', href: '/sites' },
+    { label: site.data?.name ?? 'Site', href: `/sites/${siteId}` },
+    { label: 'Connector' },
+  ]);
 
   const [allowed, setAllowed] = useState(false);
   const [subnets, setSubnets] = useState('');
@@ -114,117 +129,141 @@ export default function SiteConnectorPage() {
 
   return (
     <>
+      <PageHeader
+        title="Connector"
+        subtitle={`Discovery for ${site.data?.name ?? 'this site'}: whether it may be scanned, the code that lets an agent run here, and the protocol it may speak.`}
+        actions={
+          site.data ? (
+            <a className="btn" href={`/sites/${siteId}`}>
+              Open site
+            </a>
+          ) : null
+        }
+      />
 
-      <div className="page-head">
-        <div>
-          <h1>Connector</h1>
-          <p className="page-sub">
-            Discovery for {site.data?.name ?? 'this site'}: whether it may be scanned, the code
-            that lets an agent run here, and the protocol it may speak.
-          </p>
+      {message ? (
+        <p className="toast" role="status">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <div className="alert alert--error" role="alert">
+          <div className="alert__body">{error}</div>
         </div>
-      </div>
+      ) : null}
 
-      {message ? <p role="status">{message}</p> : null}
-      {error ? <p role="alert">{error}</p> : null}
-
-      <section>
-        <h2>Scanning this site</h2>
-        <ScreenAlerts resource={discovery} what="the site's setting" />
-
+      <Card>
+        <CardHead
+          title="Scanning this site"
+          sub={
+            current
+              ? current.allowed
+                ? `Allowed since ${day(current.allowedAt ?? '')}${current.subnets.length > 0 ? `, for ${current.subnets.join(', ')}` : ''}.`
+                : 'Not allowed. No agent will scan this site.'
+              : undefined
+          }
+        />
+        <ResourceAlerts resource={discovery} what="the site's setting" />
         {discovery.busy ? (
-          <LoadingNote what="the setting" />
-        ) : current ? (
-          <p className="page-sub">
-            {current.allowed
-              ? `Allowed since ${day(current.allowedAt ?? '')}${
-                  current.subnets.length > 0 ? `, for ${current.subnets.join(', ')}` : ''
-                }.`
-              : 'Not allowed. No agent will scan this site.'}
-          </p>
-        ) : null}
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            saveDiscovery();
-          }}
-        >
-          <label className="check-row" htmlFor="discovery-allowed">
-            <input
-              id="discovery-allowed"
-              type="checkbox"
-              checked={allowed}
-              onChange={(event) => setAllowed(event.target.checked)}
-            />{' '}
-            The client agreed this site may be scanned
-          </label>
-          <label htmlFor="discovery-subnets">Ranges the agent may walk, one per line</label>
-          <textarea
-            id="discovery-subnets"
-            rows={3}
-            placeholder="10.20.30.0/24"
-            value={subnets}
-            onChange={(event) => setSubnets(event.target.value)}
-          />
-          <button type="submit" disabled={busy}>
-            {busy ? 'Saving…' : 'Save'}
-          </button>
-        </form>
-      </section>
-
-      <section>
-        <h2>Enrollment code</h2>
-        <p className="page-sub">
-          A code is single-use and lasts 24 hours. The technician types it into the installer on
-          the machine that will run the agent.
-        </p>
-        <p>
-          <button type="button" disabled={busy} onClick={issueCode}>
-            Issue a code
-          </button>
-        </p>
-        {code ? (
-          <div className="code-reveal">
-            <p className="code-value">{code.code}</p>
-            <p className="page-sub">
-              Shown once, expires {day(code.expiresAt)}. The server stores only its hash, so it
-              cannot be shown again: if it is lost, issue another.
-            </p>
-          </div>
-        ) : null}
-      </section>
-
-      <section>
-        <h2>SNMP v2c for this tenant</h2>
-        <ScreenAlerts resource={settings} what="the tenant settings" />
-        <p className="page-sub">
-          Off by default. Most cameras and small switches speak only v2c, and without this the
-          agent refuses to scan - the handshake says so, and the tray explains it.
-        </p>
-        <p className="page-sub">
-          The community string itself is set on the machine that runs the agent, with{' '}
-          <code>TechMap.Connector.Service.exe snmp-config</code>, and it never reaches this
-          server. We cannot see it, store it, or ask for it: if a device refuses the credentials,
-          the fix is on that machine, not on this page.
-        </p>
-        {settings.busy ? (
-          <LoadingNote what="the tenant settings" />
+          <LoadingState label="Loading the setting" rows={2} />
         ) : (
-          <p className="screen-toolbar">
-            <span>
-              Currently <strong>{settings.data?.snmpV2cAllowed ? 'allowed' : 'not allowed'}</strong>
-            </span>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setV2c(!(settings.data?.snmpV2cAllowed ?? false))}
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveDiscovery();
+              }}
             >
-              {settings.data?.snmpV2cAllowed ? 'Turn v2c off' : 'Allow v2c'}
-            </button>
-          </p>
+              <Field label="Consent" htmlFor="discovery-allowed" hint="The client agreed this site may be scanned.">
+                <label className="check">
+                  <input
+                    id="discovery-allowed"
+                    type="checkbox"
+                    checked={allowed}
+                    onChange={(event) => setAllowed(event.target.checked)}
+                  />
+                  Scanning is allowed
+                </label>
+              </Field>
+              <Field
+                label="Ranges the agent may walk"
+                htmlFor="discovery-subnets"
+                hint="One per line, or comma separated."
+              >
+                <textarea
+                  id="discovery-subnets"
+                  className="input"
+                  rows={3}
+                  placeholder="10.20.30.0/24"
+                  value={subnets}
+                  onChange={(event) => setSubnets(event.target.value)}
+                />
+              </Field>
+              <button type="submit" className="btn btn--primary" disabled={busy}>
+                {busy ? 'Saving…' : 'Save setting'}
+              </button>
+            </form>
+          </CardBody>
         )}
-      </section>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Enrollment code"
+          sub="Single use, valid 24 hours. The technician types it into the installer on the machine that runs the agent."
+          actions={
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={issueCode}>
+              Issue a code
+            </button>
+          }
+        />
+        <CardBody>
+          {code ? (
+            <>
+              <p className="mono" style={{ fontSize: 20, letterSpacing: '0.08em' }}>
+                {code.code}
+              </p>
+              <p className="small muted" style={{ marginTop: 6 }}>
+                Shown once, expires {day(code.expiresAt)}. The server stores only its hash, so it
+                cannot be shown again: if it is lost, issue another.
+              </p>
+            </>
+          ) : (
+            <p className="small muted">No code issued in this session.</p>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="SNMP v2c for this tenant"
+          sub="Off by default. Most cameras and small switches speak only v2c, and without this the agent refuses to scan."
+          actions={
+            settings.busy ? null : (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => setV2c(!(settings.data?.snmpV2cAllowed ?? false))}
+              >
+                {settings.data?.snmpV2cAllowed ? 'Turn v2c off' : 'Allow v2c'}
+              </button>
+            )
+          }
+        />
+        <ResourceAlerts resource={settings} what="the tenant settings" />
+        <CardBody>
+          <p className="small">
+            Currently <strong>{settings.data?.snmpV2cAllowed ? 'allowed' : 'not allowed'}</strong>.
+          </p>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            The community string is set on the machine that runs the agent, with{' '}
+            <code>TechMap.Connector.Service.exe snmp-config</code>, and never reaches this server.
+            If a device refuses the credentials, the fix is on that machine, not here.
+          </p>
+        </CardBody>
+      </Card>
     </>
   );
 }

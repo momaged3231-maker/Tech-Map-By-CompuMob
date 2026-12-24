@@ -20,6 +20,8 @@ export function Pager({
 }) {
   if (!page) return null;
   if (page.total === 0) return null;
+  // A single page has nothing to page through, and a Previous/Next pair for two rows is noise.
+  if (atFirstPage && !page.nextCursor) return null;
 
   return (
     <div className="pager">

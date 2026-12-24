@@ -63,8 +63,22 @@ test('every screen renders inside <main>', () => {
   });
 
   assert.ok(screens.length >= 10, `only found ${screens.length} screens`);
+
+  // The app shell owns the one <main> landmark, so a screen that renders inside the
+  // shell is still inside <main>; two nested landmarks would be a bug of its own.
+  const shell = readFileSync(join(WEB, 'components', 'app-shell.tsx'), 'utf8');
+  assert.equal(
+    (shell.match(/<main[\s>]/g) ?? []).length,
+    1,
+    'the app shell must render exactly one <main>',
+  );
+
   for (const screen of screens) {
     const page = readFileSync(join(appDir, screen, 'page.tsx'), 'utf8');
-    assert.match(page, /<main[\s>]/, `${screen} does not render inside <main>`);
+    assert.match(
+      page,
+      /<main[\s>]|<AppShell/,
+      `${screen} does not render inside <main>`,
+    );
   }
 });

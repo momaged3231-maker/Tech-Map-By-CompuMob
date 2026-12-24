@@ -1,0 +1,34 @@
+name: Apply TechMap patch 0026 app shell and customers
+
+on:
+  push:
+    branches:
+      - techmap-patch-0026-app-shell-and-customers
+    paths:
+      - .github/workflows/apply-techmap.yml
+
+env:
+  PATCH_FILE: 0026-app-shell-and-customers-d47c6fef.patch
+
+permissions:
+  contents: write
+
+jobs:
+  apply-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          persist-credentials: true
+      - name: Check patch applies to branch head
+        run: git apply --check "$PATCH_FILE"
+      - name: Apply patch to branch
+        run: git apply "$PATCH_FILE"
+      - name: Commit and push applied files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(web): an app shell, and customers screens on real data"
+          git push origin "HEAD:${{ github.ref_name }}"

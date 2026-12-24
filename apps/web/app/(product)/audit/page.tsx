@@ -66,7 +66,7 @@ export default function AuditPage() {
 
         {events.busy ? (
           <LoadingState label="Loading the audit trail" rows={3} />
-        ) : rows.length === 0 ? (
+        ) : events.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconAudit size={18} />}
             title={query ? `Nothing matches “${query}”` : 'No changes recorded yet'}

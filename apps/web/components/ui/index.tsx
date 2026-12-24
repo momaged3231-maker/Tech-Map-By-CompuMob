@@ -279,6 +279,7 @@ export interface ResourceState {
   canRetry: boolean;
   needsMfa: boolean;
   needsSignIn: boolean;
+  permissionDenied?: boolean;
   reload: () => void;
 }
 
@@ -307,6 +308,11 @@ export function ResourceAlerts({
       {resource.needsMfa ? (
         <Alert tone="warning" title="Two-factor authentication is required for your role.">
           <Link href="/mfa">Set up or verify your authenticator</Link> before changing anything.
+        </Alert>
+      ) : null}
+      {resource.permissionDenied ? (
+        <Alert tone="warning" title="Your role cannot see this.">
+          A tenant owner can change your role in <Link href="/members">Members</Link>.
         </Alert>
       ) : null}
       {resource.error ? (

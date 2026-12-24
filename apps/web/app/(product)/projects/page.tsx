@@ -272,7 +272,7 @@ export default function ProjectsPage() {
 
           {projects.busy ? (
             <LoadingState label="Loading projects" rows={2} />
-          ) : rows.length === 0 ? (
+          ) : projects.blocked ? null : rows.length === 0 ? (
             <EmptyState
               icon={<IconProjects size={18} />}
               title={query.trim() ? 'No projects match this search' : 'No projects yet'}

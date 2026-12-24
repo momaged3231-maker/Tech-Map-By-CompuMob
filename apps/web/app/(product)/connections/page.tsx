@@ -301,7 +301,7 @@ export default function ConnectionsPage() {
 
         {connections.busy ? (
           <LoadingState label="Loading connections" rows={3} />
-        ) : rows.length === 0 ? (
+        ) : connections.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconConnections size={18} />}
             title={query.trim() ? 'No connections match this search' : 'No connections documented yet'}

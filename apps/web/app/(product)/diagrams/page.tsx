@@ -410,7 +410,7 @@ export default function DiagramsPage() {
         <ResourceAlerts resource={diagrams} what="diagrams" />
         {diagrams.busy ? (
           <LoadingState label="Loading diagrams" rows={2} />
-        ) : (diagrams.data ?? []).length === 0 ? (
+        ) : diagrams.blocked ? null : (diagrams.data ?? []).length === 0 ? (
           <EmptyState
             icon={<IconDiagrams size={18} />}
             title="No diagrams on this site yet"

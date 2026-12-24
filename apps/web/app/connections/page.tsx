@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react';
 import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -45,6 +46,7 @@ interface Connection {
   notes: string | null;
   provenance: string;
   endpoints: Endpoint[];
+  archivedAt: string | null;
 }
 
 export default function ConnectionsPage() {
@@ -53,10 +55,11 @@ export default function ConnectionsPage() {
   const sites = useEntityPicker<Site>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
   const [siteId, setSiteId] = useState('');
   const [query, setQuery] = useState('');
+  const [includeArchived, setIncludeArchived] = useState(false);
   const connections = usePagedApi<Connection>(
-    siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+    siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null,
   );
-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
+  const assets = useEntityPicker<Asset>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
 
   const [endAssets, setEndAssets] = useState<[string, string]>(['', '']);
   const [endInterfaces, setEndInterfaces] = useState<[string, string]>(['', '']);
@@ -185,23 +188,19 @@ export default function ConnectionsPage() {
         {[0, 1].map((index) => (
           <span key={index}>
             <label htmlFor={`end-asset-${index}`}>End {index + 1}</label>{' '}
-            <select
+            <EntityPicker
               id={`end-asset-${index}`}
-              value={endAssets[index]}
-              onChange={(event) => {
-                const value = event.target.value;
+              label={`End ${index + 1} asset`}
+              source={assets}
+              value={endAssets[index] ?? ''}
+              onChange={(value) => {
                 setEndAssets((current) => (index === 0 ? [value, current[1]] : [current[0], value]));
                 setEndInterfaces((current) => (index === 0 ? ['', current[1]] : [current[0], '']));
                 void loadInterfaces(value);
               }}
-            >
-              <option value="">Asset…</option>
-              {(assets.data ?? []).map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.assetTag} {asset.name}
-                </option>
-              ))}
-            </select>{' '}
+              nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
+              emptyLabel="Asset…"
+            />{' '}
             <select
               aria-label={`End ${index + 1} interface`}
               value={endInterfaces[index]}
@@ -239,6 +238,13 @@ export default function ConnectionsPage() {
         <ul>
           {(connections.data ?? []).map((connection) => (
             <li key={connection.id}>
+              <ArchiveButton
+                resource="connection"
+                id={connection.id}
+                archivedAt={connection.archivedAt}
+                onDone={() => connections.reload()}
+                onError={setMessage}
+              />{' '}
               {connection.label ? <strong>{connection.label}</strong> : <strong>{connection.kind}</strong>}{' '}
               <small>
                 {connection.endpoints
@@ -257,6 +263,16 @@ export default function ConnectionsPage() {
         <a href="/networks">Networks</a> · <a href="/assets">Assets</a> · <a href="/diagrams">Diagrams</a>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
       <Pager page={connections.page} atFirstPage={connections.atFirstPage} onNext={connections.next} onPrevious={connections.previous} />
     </main>
   );

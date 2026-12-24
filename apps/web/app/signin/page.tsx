@@ -62,6 +62,9 @@ export default function SignInPage() {
           </p>
         ) : null}
       </form>
+      <p>
+        <a href="/forgot-password">Forgot your password?</a>
+      </p>
     </main>
   );
 }

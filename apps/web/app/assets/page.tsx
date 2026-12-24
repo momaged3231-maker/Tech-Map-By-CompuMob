@@ -72,7 +72,7 @@ export default function AssetsPage() {
       ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}&q=${encodeURIComponent(query)}`
       : null,
   );
-  const manufacturers = useApi<Manufacturer[]>('/api/v1/manufacturers?limit=100');
+  const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
   const [assetId, setAssetId] = useState('');
   const interfaces = useApi<NetInterface[]>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
@@ -285,14 +285,14 @@ export default function AssetsPage() {
           ))}
         </select>{' '}
         <label htmlFor="manufacturer">Manufacturer</label>{' '}
-        <select id="manufacturer" value={manufacturerId} onChange={(event) => setManufacturerId(event.target.value)}>
-          <option value="">None</option>
-          {(manufacturers.data ?? []).map((manufacturer) => (
-            <option key={manufacturer.id} value={manufacturer.id}>
-              {manufacturer.name}
-            </option>
-          ))}
-        </select>{' '}
+        <EntityPicker
+          id="manufacturer"
+          label="Manufacturer"
+          source={manufacturers}
+          value={manufacturerId}
+          onChange={setManufacturerId}
+          emptyLabel="None"
+        />{' '}
         <label htmlFor="model">Model</label>{' '}
         <select id="model" value={modelId} onChange={(event) => setModelId(event.target.value)} disabled={!manufacturerId}>
           <option value="">None</option>

@@ -5,6 +5,7 @@ import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -31,6 +32,7 @@ interface Network {
   siteId: string | null;
   name: string;
   kind: NetworkKind;
+  archivedAt: string | null;
 }
 
 interface Segment {
@@ -62,11 +64,12 @@ export default function NetworksPage() {
   const [siteId, setSiteId] = useState('');
 
   const [query, setQuery] = useState('');
-  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}&q=${encodeURIComponent(query)}` : null);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null);
   const networks = usePagedApi<Network>(
     siteId ? `/api/v1/networks?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
   );
-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
+  const assets = useEntityPicker<Asset>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
 
   const [networkId, setNetworkId] = useState('');
   const segments = usePagedApi<Segment>(
@@ -235,6 +238,13 @@ export default function NetworksPage() {
         <ul>
           {(networks.data ?? []).map((network) => (
             <li key={network.id}>
+              <ArchiveButton
+                resource="network"
+                id={network.id}
+                archivedAt={network.archivedAt}
+                onDone={() => networks.reload()}
+                onError={setMessage}
+              />{' '}
               {network.name} <small>({network.kind})</small>{' '}
               <button
                 type="button"
@@ -333,14 +343,15 @@ export default function NetworksPage() {
             }}
           >
             <label htmlFor="member-asset">Add an asset</label>{' '}
-            <select id="member-asset" value={memberAssetId} onChange={(event) => setMemberAssetId(event.target.value)}>
-              <option value="">Choose…</option>
-              {(assets.data ?? []).map((asset) => (
-                <option key={asset.id} value={asset.id}>
-                  {asset.assetTag} {asset.name}
-                </option>
-              ))}
-            </select>{' '}
+            <EntityPicker
+              id="member-asset"
+              label="Asset"
+              source={assets}
+              value={memberAssetId}
+              onChange={setMemberAssetId}
+              nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
+              emptyLabel="Choose…"
+            />{' '}
             <button type="submit">Add</button>
           </form>
 
@@ -360,6 +371,16 @@ export default function NetworksPage() {
         <a href="/assets">Assets</a> · <a href="/connections">Connections</a> · <a href="/diagrams">Diagrams</a>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
       <Pager page={vlans.page} atFirstPage={vlans.atFirstPage} onNext={vlans.next} onPrevious={vlans.previous} />
       <Pager page={networks.page} atFirstPage={networks.atFirstPage} onNext={networks.next} onPrevious={networks.previous} />
       <Pager page={segments.page} atFirstPage={segments.atFirstPage} onNext={segments.next} onPrevious={segments.previous} />

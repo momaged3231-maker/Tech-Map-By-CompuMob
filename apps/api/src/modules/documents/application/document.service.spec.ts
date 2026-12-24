@@ -6,6 +6,7 @@ import { UnitOfWork } from '../../../database/unit-of-work';
 import { DocumentRepository } from '../infrastructure/document.repository';
 import { DocumentService } from './document.service';
 import type { DocumentStoragePort } from './document-storage.port';
+import type { DocumentPolicy } from './upload-policy';
 
 const context: RequestContext = {
   userId: 'user-1',
@@ -28,7 +29,18 @@ const document = {
 
 const pdfBytes = Buffer.from('%PDF-1.7 test', 'utf8');
 
-function harness(options: { putThrows?: boolean } = {}) {
+/**
+ * The limits these tests are about. Passed in rather than inherited: the service
+ * reads DOCUMENT_MAX_BYTES and DOCUMENT_ALLOWED_MIME_TYPES from the environment by
+ * default, and a machine with a tighter limit would turn a passing test red for a
+ * reason that has nothing to do with the code under test.
+ */
+const policy: DocumentPolicy = {
+  maxBytes: 1024 * 1024,
+  allowedMimeTypes: ['application/pdf', 'image/png'],
+};
+
+function harness(options: { putThrows?: boolean; policy?: DocumentPolicy } = {}) {
   const client = {} as PoolClient;
   const statements: string[] = [];
   const auditCalls: { event: AuditEvent; client: PoolClient }[] = [];
@@ -71,7 +83,13 @@ function harness(options: { putThrows?: boolean } = {}) {
     })),
     listLinks: jest.fn(async () => []),
   };
-  const service = new DocumentService(unitOfWork, audit, storage, repository as unknown as DocumentRepository);
+  const service = new DocumentService(
+    unitOfWork,
+    audit,
+    storage,
+    repository as unknown as DocumentRepository,
+    options.policy ?? policy,
+  );
   return { service, statements, auditCalls, puts, client, repository };
 }
 
@@ -154,6 +172,39 @@ describe('DocumentService (unit)', () => {
       targetType: 'document',
       metadata: { mimeType: 'application/pdf', byteSize: pdfBytes.length },
     });
+  });
+
+  it('refuses an upload over the policy limit, whatever the machine says', async () => {
+    const { service, statements, puts, auditCalls } = harness({
+      policy: { maxBytes: 8, allowedMimeTypes: ['application/pdf'] },
+    });
+    const tooLarge = Buffer.concat([pdfBytes, Buffer.alloc(16)]);
+    await expect(
+      service.upload(context, {
+        title: 'Plan',
+        kind: 'drawing',
+        filename: 'plan.pdf',
+        mimeType: 'application/pdf',
+        bytes: tooLarge,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'DOCUMENT_TOO_LARGE' } });
+    expect(statements).toHaveLength(0);
+    expect(puts).toHaveLength(0);
+    expect(auditCalls).toHaveLength(0);
+  });
+
+  it('refuses a type the pinned policy does not allow', async () => {
+    const { service, puts } = harness({ policy: { maxBytes: 1024, allowedMimeTypes: ['image/png'] } });
+    await expect(
+      service.upload(context, {
+        title: 'Plan',
+        kind: 'drawing',
+        filename: 'plan.pdf',
+        mimeType: 'application/pdf',
+        bytes: pdfBytes,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'DOCUMENT_TYPE_NOT_ALLOWED' } });
+    expect(puts).toHaveLength(0);
   });
 
   it('signs a download only after the permission check', async () => {

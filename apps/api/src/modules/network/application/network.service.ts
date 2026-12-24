@@ -469,6 +469,7 @@ export class NetworkService {
         label: input.label,
         notes: input.notes,
         provenance: 'documented' as const,
+        archivedAt: null,
         endpoints,
       };
     });

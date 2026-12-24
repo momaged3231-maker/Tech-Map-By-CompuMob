@@ -11,8 +11,14 @@ import {
 } from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { AssetService, type AssetInput } from '../application/asset.service';
+import {
+  AssetImportService,
+  type AssetImportPreview,
+  type AssetImportResult,
+} from '../application/asset-import.service';
+import { assetImportTemplate } from '../csv/asset-csv';
 import { ASSET_SORTS } from '../infrastructure/asset.repository';
-import { CreateAssetDto, UpdateAssetDto } from './dto';
+import { CreateAssetDto, ImportAssetsDto, UpdateAssetDto } from './dto';
 
 @ApiTags('assets')
 @ApiBearerAuth()
@@ -21,11 +27,44 @@ import { CreateAssetDto, UpdateAssetDto } from './dto';
 export class AssetsController {
   constructor(
     private readonly assets: AssetService,
+    private readonly imports: AssetImportService,
     private readonly contextFactory: RequestContextFactory,
   ) {}
 
   private context(request: AuthenticatedRequest): Promise<RequestContext> {
     return this.contextFactory.fromRequest(request);
+  }
+
+  /**
+   * What an import file would do, without doing it. The screen shows this table and
+   * the per-row problems before anyone commits to the import.
+   */
+  @Post('import/preview')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Check an asset import file without writing anything' })
+  async previewImport(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: ImportAssetsDto,
+  ): Promise<{ data: AssetImportPreview }> {
+    const context = await this.context(request);
+    return { data: await this.imports.preview(context, body.csv) };
+  }
+
+  @Post('import')
+  @HttpCode(201)
+  @ApiOperation({ summary: 'Import assets from a checked file; all rows or none' })
+  async importAssets(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: ImportAssetsDto,
+  ): Promise<{ data: AssetImportResult }> {
+    const context = await this.context(request);
+    return { data: await this.imports.import(context, body.csv) };
+  }
+
+  @Get('import/template')
+  @ApiOperation({ summary: 'The CSV header and two example rows' })
+  importTemplate(): { data: { csv: string } } {
+    return { data: { csv: assetImportTemplate() } };
   }
 
   @Get()

@@ -10,6 +10,17 @@ import {
 } from 'class-validator';
 import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind } from '@techmap/contracts';
 
+export class ImportAssetsDto {
+  /**
+   * The file's text. A spreadsheet of a few hundred rows is well under this; the cap
+   * is here so a mistaken upload of something enormous is refused before parsing.
+   */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(512 * 1024)
+  csv!: string;
+}
+
 export class CreateAssetDto {
   @IsUUID()
   siteId!: string;

@@ -49,6 +49,22 @@ export const ASSET_SORTS: SortSpec = {
 
 @Injectable()
 export class AssetRepository {
+  /**
+   * Resolves site names to ids for an import. One query for the whole file, matched
+   * case-insensitively on the name as typed, and a name that matches nothing simply
+   * does not appear in the map: the caller decides what that means for the row.
+   */
+  async findSitesByNames(client: PoolClient, tenantId: string, names: string[]): Promise<Map<string, string>> {
+    const wanted = names.map((name) => name.trim().toLowerCase()).filter((name) => name !== '');
+    if (wanted.length === 0) return new Map();
+    const { rows } = await client.query<{ id: string; name: string }>(
+      `select id, lower(name) as name from sites
+        where tenant_id = $1 and lower(name) = any($2::text[])`,
+      [tenantId, wanted],
+    );
+    return new Map(rows.map((row) => [row.name, row.id]));
+  }
+
   async siteExists(client: PoolClient, tenantId: string, siteId: string): Promise<boolean> {
     const { rows } = await client.query('select 1 from sites where tenant_id = $1 and id = $2', [tenantId, siteId]);
     return rows.length > 0;

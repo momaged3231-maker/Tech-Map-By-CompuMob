@@ -3,6 +3,7 @@ import { AuthModule } from '../../auth/auth.module';
 import { RequestContextFactory } from '../../auth/request-context.factory';
 import { TenantContextService } from '../../auth/tenant-context.service';
 import { AddressService } from './application/address.service';
+import { AssetImportService } from './application/asset-import.service';
 import { AssetService } from './application/asset.service';
 import { CatalogService } from './application/catalog.service';
 import { InterfaceService } from './application/interface.service';
@@ -22,6 +23,7 @@ import { InterfacesController } from './presentation/interfaces.controller';
   controllers: [AssetsController, CatalogController, InterfacesController, AddressesController],
   providers: [
     AssetService,
+    AssetImportService,
     CatalogService,
     InterfaceService,
     AddressService,

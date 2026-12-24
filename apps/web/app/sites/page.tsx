@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -17,14 +18,16 @@ interface Site {
   customerId: string;
   name: string;
   createdAt: string;
+  archivedAt: string | null;
 }
 
 export default function SitesPage() {
   const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [customerId, setCustomerId] = useState('');
   const [query, setQuery] = useState('');
+  const [includeArchived, setIncludeArchived] = useState(false);
   const sites = usePagedApi<Site>(
-    customerId ? `/api/v1/sites?customerId=${customerId}&q=${encodeURIComponent(query)}` : null,
+    customerId ? `/api/v1/sites?customerId=${customerId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null,
   );
 
   const [name, setName] = useState('');
@@ -154,6 +157,13 @@ export default function SitesPage() {
         <ul>
           {(sites.data ?? []).map((site) => (
             <li key={site.id}>
+              <ArchiveButton
+                resource="site"
+                id={site.id}
+                archivedAt={site.archivedAt}
+                onDone={() => sites.reload()}
+                onError={setMessage}
+              />{' '}
               {renaming === site.id ? (
                 <form onSubmit={onRename}>
                   <input
@@ -197,9 +207,19 @@ export default function SitesPage() {
       )}
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
+        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/audit">Activity</a>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
       <Pager page={sites.page} atFirstPage={sites.atFirstPage} onNext={sites.next} onPrevious={sites.previous} />
     </main>
   );

@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
@@ -23,7 +24,7 @@ import { claimsFor, type RequestContext } from '../../../common/request-context'
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { DocumentRepository } from '../infrastructure/document.repository';
 import { DOCUMENT_STORAGE, type DocumentStoragePort } from './document-storage.port';
-import { documentPolicy, inspectUpload, safeFilename } from './upload-policy';
+import { DOCUMENT_POLICY, documentPolicy, inspectUpload, safeFilename, type DocumentPolicy } from './upload-policy';
 
 const DOWNLOAD_SECONDS = 60;
 
@@ -39,6 +40,10 @@ export class DocumentService {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(DOCUMENT_STORAGE) private readonly storage: DocumentStoragePort,
     private readonly repository: DocumentRepository,
+    // A policy is configuration, so it is a value the service takes rather than
+    // something it reads from process.env at the moment of an upload: a test can pin
+    // the limits it is exercising, and production gets the same defaults as before.
+    @Optional() @Inject(DOCUMENT_POLICY) private readonly policy: DocumentPolicy = documentPolicy(),
   ) {}
 
   private get db(): UnitOfWork {
@@ -62,8 +67,10 @@ export class DocumentService {
   ): Promise<DocumentSummary> {
     assertCan(context.role, 'document', 'create');
 
-    const policy = documentPolicy();
-    const problem = inspectUpload({ filename: input.filename, mimeType: input.mimeType, bytes: input.bytes }, policy);
+    const problem = inspectUpload(
+      { filename: input.filename, mimeType: input.mimeType, bytes: input.bytes },
+      this.policy,
+    );
     if (problem) throw new UnprocessableEntityException({ message: problem.message, code: problem.code });
 
     const documentId = randomUUID();
@@ -110,8 +117,11 @@ export class DocumentService {
 
   /** The effective limits, so an operator can compare them with the bucket's own. */
   storagePolicy(): DocumentStoragePolicy {
-    const policy = documentPolicy();
-    return { bucket: 'asset-documents', maxBytes: policy.maxBytes, allowedMimeTypes: [...policy.allowedMimeTypes] };
+    return {
+      bucket: 'asset-documents',
+      maxBytes: this.policy.maxBytes,
+      allowedMimeTypes: [...this.policy.allowedMimeTypes],
+    };
   }
 
   async download(context: RequestContext, documentId: string): Promise<DocumentDownload> {

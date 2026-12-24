@@ -9,9 +9,10 @@ interface ProjectRow {
   name: string;
   description: string | null;
   created_at: Date;
+  archived_at: Date | null;
 }
 
-const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at';
+const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at, archived_at';
 
 function toProject(row: ProjectRow): ProjectSummary {
   return {
@@ -20,6 +21,7 @@ function toProject(row: ProjectRow): ProjectSummary {
     name: row.name,
     description: row.description,
     createdAt: row.created_at.toISOString(),
+    archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
   };
 }
 
@@ -96,8 +98,14 @@ export class ProjectRepository {
   }
 
   async listProjectSites(client: PoolClient, tenantId: string, projectId: string): Promise<SiteSummary[]> {
-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
-      `select s.id, s.customer_id, s.name, s.created_at
+    const { rows } = await client.query<{
+      id: string;
+      customer_id: string;
+      name: string;
+      created_at: Date;
+      archived_at: Date | null;
+    }>(
+      `select s.id, s.customer_id, s.name, s.created_at, s.archived_at
          from project_sites ps
          join sites s on s.id = ps.site_id and s.tenant_id = ps.tenant_id
         where ps.tenant_id = $1 and ps.project_id = $2
@@ -109,6 +117,7 @@ export class ProjectRepository {
       customerId: row.customer_id,
       name: row.name,
       createdAt: row.created_at.toISOString(),
+      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
     }));
   }
 

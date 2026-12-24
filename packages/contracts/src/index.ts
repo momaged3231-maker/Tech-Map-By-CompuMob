@@ -78,6 +78,8 @@ export interface SiteSummary {
   customerId: string;
   name: string;
   createdAt: string;
+  /** Set when the record is archived: hidden from lists, never deleted. */
+  archivedAt: string | null;
 }
 
 export interface ProjectSummary {
@@ -86,6 +88,8 @@ export interface ProjectSummary {
   name: string;
   description: string | null;
   createdAt: string;
+  /** Set when the record is archived: hidden from lists, never deleted. */
+  archivedAt: string | null;
 }
 
 /**
@@ -276,6 +280,8 @@ export interface NetworkSummary {
   kind: NetworkKind;
   description: string | null;
   provenance: Provenance;
+  /** Set when the record is archived: hidden from lists, never deleted. */
+  archivedAt: string | null;
 }
 
 export interface SegmentSummary {
@@ -321,6 +327,8 @@ export interface ConnectionSummary {
   notes: string | null;
   provenance: Provenance;
   endpoints: ConnectionEndpointSummary[];
+  /** Set when the record is archived: hidden from lists, never deleted. */
+  archivedAt: string | null;
 }
 
 export type MembershipStatus = 'invited' | 'active' | 'suspended' | 'removed';
@@ -381,6 +389,26 @@ export interface DocumentStoragePolicy {
   bucket: string;
   maxBytes: number;
   allowedMimeTypes: string[];
+}
+
+/**
+ * One row of the audit trail: who changed what, and when.
+ *
+ * `action` is the dotted name the use case wrote (`site.renamed`), `targetType`
+ * and `targetId` point at the row it touched, and `actorEmail` is the address of
+ * the person who did it, joined for display because a uuid answers nothing a
+ * person asked.
+ */
+export interface AuditEventSummary {
+  id: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  outcome: 'success' | 'failure';
+  actorUserId: string | null;
+  actorEmail: string | null;
+  requestId: string | null;
+  createdAt: string;
 }
 
 /**

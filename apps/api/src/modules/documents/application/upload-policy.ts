@@ -10,6 +10,13 @@ export interface DocumentPolicy {
  * a bucket's own limits rather than assumed. A value that does not parse is ignored
  * in favour of the default, so a typo cannot open the door.
  */
+/**
+ * The policy as a value the service takes, so a unit test pins the limits it is
+ * testing instead of inheriting DOCUMENT_MAX_BYTES and DOCUMENT_ALLOWED_MIME_TYPES
+ * from whatever machine happens to run it. The default is still documentPolicy().
+ */
+export const DOCUMENT_POLICY = Symbol('DOCUMENT_POLICY');
+
 export function documentPolicy(env: NodeJS.ProcessEnv = process.env): DocumentPolicy {
   const configuredMax = Number(env.DOCUMENT_MAX_BYTES ?? '');
   const maxBytes = Number.isFinite(configuredMax) && configuredMax > 0 ? Math.floor(configuredMax) : DOCUMENT_MAX_BYTES;

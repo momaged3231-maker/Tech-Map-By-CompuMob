@@ -8,9 +8,10 @@ interface SiteRow {
   customer_id: string;
   name: string;
   created_at: Date;
+  archived_at: Date | null;
 }
 
-const SITE_COLUMNS = 'id, customer_id, name, created_at';
+const SITE_COLUMNS = 'id, customer_id, name, created_at, archived_at';
 
 function toSite(row: SiteRow): SiteSummary {
   return {
@@ -18,6 +19,7 @@ function toSite(row: SiteRow): SiteSummary {
     customerId: row.customer_id,
     name: row.name,
     createdAt: row.created_at.toISOString(),
+    archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
   };
 }
 

@@ -240,7 +240,7 @@ export default function MembersPage() {
       </p>
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a>
+        <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a> · <a href="/audit">Activity</a>
       </p>
     </main>
   );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+import { ArchiveButton } from '../../components/archive-button';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -18,6 +19,7 @@ interface Project {
   name: string;
   description: string | null;
   createdAt: string;
+  archivedAt: string | null;
 }
 
 interface Site {
@@ -29,7 +31,8 @@ interface Site {
 export default function ProjectsPage() {
   const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [query, setQuery] = useState('');
-  const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}`);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`);
 
   const [customerId, setCustomerId] = useState('');
   const [name, setName] = useState('');
@@ -74,6 +77,23 @@ export default function ProjectsPage() {
       setMessage('The API did not answer. Try again in a moment.');
     }
   }, []);
+
+  /** Narrow the "available sites" list; the endpoint already searches with ?q=. */
+  async function searchAvailableSites(term: string) {
+    if (!selected) return;
+    try {
+      const response = await apiFetch(
+        `/api/v1/sites?customerId=${selected.customerId}&q=${encodeURIComponent(term)}`,
+      );
+      if (!response.ok) {
+        setMessage((await readApiError(response)).message ?? 'Could not load the customer sites.');
+        return;
+      }
+      setCustomerSites(((await response.json()) as { data: Site[] }).data);
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -228,6 +248,13 @@ export default function ProjectsPage() {
         <ul>
           {(projects.data ?? []).map((project) => (
             <li key={project.id}>
+              <ArchiveButton
+                resource="project"
+                id={project.id}
+                archivedAt={project.archivedAt}
+                onDone={() => projects.reload()}
+                onError={setMessage}
+              />{' '}
               {project.name}
               {project.description ? <small> - {project.description}</small> : null}{' '}
               <button type="button" onClick={() => void loadProject(project)}>
@@ -261,6 +288,7 @@ export default function ProjectsPage() {
 
           <form onSubmit={onLink}>
             <label htmlFor="site">Link a site of this customer</label>{' '}
+            <SearchBox placeholder="Search sites" onSearch={(term) => void searchAvailableSites(term)} />
             <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
               <option value="">Choose…</option>
               {customerSites
@@ -280,6 +308,16 @@ export default function ProjectsPage() {
         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
       </p>
       <SearchBox placeholder="Search by name" onSearch={setQuery} />
+      <p>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeArchived}
+            onChange={(event) => setIncludeArchived(event.target.checked)}
+          />{' '}
+          Show archived
+        </label>
+      </p>
       <Pager page={projects.page} atFirstPage={projects.atFirstPage} onNext={projects.next} onPrevious={projects.previous} />
     </main>
   );

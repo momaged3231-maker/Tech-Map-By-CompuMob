@@ -64,17 +64,24 @@ export class CustomerRepository {
     customerId: string,
     includeArchived = false,
   ): Promise<SiteSummary[]> {
-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
-      `select id, customer_id, name, created_at from sites
+    const { rows } = await client.query<{
+      id: string;
+      customer_id: string;
+      name: string;
+      created_at: Date;
+      archived_at: Date | null;
+    }>(
+      `select id, customer_id, name, created_at, archived_at from sites
         where tenant_id = $1 and customer_id = $2 and ($3::boolean or archived_at is null)
         order by created_at desc`,
       [tenantId, customerId, includeArchived],
     );
-    return rows.map((row: { id: string; customer_id: string; name: string; created_at: Date }) => ({
+    return rows.map((row) => ({
       id: row.id,
       customerId: row.customer_id,
       name: row.name,
       createdAt: row.created_at.toISOString(),
+      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
     }));
   }
 
@@ -82,12 +89,24 @@ export class CustomerRepository {
     client: PoolClient,
     input: { tenantId: string; customerId: string; name: string; createdBy: string },
   ): Promise<SiteSummary> {
-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
-      'insert into sites (tenant_id, customer_id, name, created_by) values ($1, $2, $3, $4) returning id, customer_id, name, created_at',
+    const { rows } = await client.query<{
+      id: string;
+      customer_id: string;
+      name: string;
+      created_at: Date;
+      archived_at: Date | null;
+    }>(
+      'insert into sites (tenant_id, customer_id, name, created_by) values ($1, $2, $3, $4) returning id, customer_id, name, created_at, archived_at',
       [input.tenantId, input.customerId, input.name, input.createdBy],
     );
     const row = rows[0];
     if (!row) throw new Error('Insert returned no row');
-    return { id: row.id, customerId: row.customer_id, name: row.name, createdAt: row.created_at.toISOString() };
+    return {
+      id: row.id,
+      customerId: row.customer_id,
+      name: row.name,
+      createdAt: row.created_at.toISOString(),
+      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+    };
   }
 }

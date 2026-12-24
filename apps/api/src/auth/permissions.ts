@@ -13,7 +13,8 @@ export type Resource =
   | 'network'
   | 'vlan'
   | 'connection'
-  | 'membership';
+  | 'membership'
+  | 'audit';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -89,6 +90,14 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     read: ['tenant_owner', 'tenant_admin'],
     create: ['tenant_owner', 'tenant_admin'],
     update: ['tenant_owner', 'tenant_admin'],
+  },
+  // The audit trail is a read-only record of what everyone in the tenant did, so
+  // everyone in the tenant can read it. Nothing is written through this resource:
+  // the rows come from the audit port, inside the mutation's own transaction.
+  audit: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: [],
+    update: [],
   },
 };
 

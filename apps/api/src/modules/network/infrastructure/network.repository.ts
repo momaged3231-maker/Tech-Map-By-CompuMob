@@ -29,6 +29,7 @@ interface NetworkRow {
   kind: NetworkKind;
   description: string | null;
   provenance: Provenance;
+  archived_at: Date | null;
 }
 
 interface SegmentRow {
@@ -55,6 +56,7 @@ interface ConnectionRow {
   label: string | null;
   notes: string | null;
   provenance: Provenance;
+  archived_at: Date | null;
   /** Selected for the list cursor only; not part of the summary. */
   created_at: Date;
 }
@@ -68,10 +70,10 @@ interface EndpointRow {
 }
 
 const VLAN_COLUMNS = 'id, site_id, vlan_number, name, description, provenance';
-const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance';
+const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance, archived_at';
 const SEGMENT_COLUMNS = 'id, network_id, text(cidr) as cidr, name, host(gateway) as gateway, vlan_id, provenance';
 const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance';
-const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance';
+const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
 const ENDPOINT_COLUMNS = 'id, connection_id, position, interface_id, asset_id';
 
 const toVlan = (row: VlanRow): VlanSummary => ({
@@ -90,6 +92,7 @@ const toNetwork = (row: NetworkRow): NetworkSummary => ({
   kind: row.kind,
   description: row.description,
   provenance: row.provenance,
+  archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
 });
 
 const toSegment = (row: SegmentRow): SegmentSummary => ({
@@ -421,6 +424,7 @@ export class NetworkRepository {
       label: row.label,
       notes: row.notes,
       provenance: row.provenance,
+      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
       endpoints: [] as ConnectionEndpointSummary[],
     }));
     if (connections.length === 0) return { data: [], page: paged.page };
@@ -463,6 +467,7 @@ export class NetworkRepository {
       label: row.label,
       notes: row.notes,
       provenance: row.provenance,
+      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
       endpoints: endpoints.rows.map(toEndpoint),
     };
   }

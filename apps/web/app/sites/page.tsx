@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
+import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -19,7 +20,7 @@ interface Site {
 }
 
 export default function SitesPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
+  const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [customerId, setCustomerId] = useState('');
   const [query, setQuery] = useState('');
   const sites = usePagedApi<Site>(
@@ -130,13 +131,13 @@ export default function SitesPage() {
 
       <p>
         <label htmlFor="customer">Customer</label>{' '}
-        <select id="customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
-          {(customers.data ?? []).map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>
+        <EntityPicker
+          id="customer"
+          label="Customer"
+          source={customers}
+          value={customerId}
+          onChange={setCustomerId}
+        />
       </p>
 
       <form onSubmit={onCreate}>

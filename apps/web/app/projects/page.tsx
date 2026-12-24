@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
+import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -26,7 +27,7 @@ interface Site {
 }
 
 export default function ProjectsPage() {
-  const customers = useApi<Customer[]>('/api/v1/customers?limit=100');
+  const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [query, setQuery] = useState('');
   const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}`);
 
@@ -200,13 +201,13 @@ export default function ProjectsPage() {
 
       <form onSubmit={onCreate}>
         <label htmlFor="customer">Customer</label>{' '}
-        <select id="customer" value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
-          {(customers.data ?? []).map((customer) => (
-            <option key={customer.id} value={customer.id}>
-              {customer.name}
-            </option>
-          ))}
-        </select>{' '}
+        <EntityPicker
+          id="customer"
+          label="Customer"
+          source={customers}
+          value={customerId}
+          onChange={setCustomerId}
+        />{' '}
         <label htmlFor="name">New project</label>{' '}
         <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />{' '}
         <input

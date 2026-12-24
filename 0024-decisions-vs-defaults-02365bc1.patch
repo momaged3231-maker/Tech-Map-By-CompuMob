@@ -1,0 +1,90 @@
+From d85f4e6eb406d0a64477e84997acdfe9a8c568a9 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 16:39:31 +0200
+Subject: [PATCH] docs(connector): the nine defaults are defaults, not the
+ owner's decisions
+
+Section 14 claimed the product owner had settled all twelve questions. He settled three, and
+only because they were put to him in writing: the enrollment code rule, v2c off by default per
+tenant, and the one-year consent. The other nine were this document's recommendation, and a
+spec that records an owner's approval for things he was never shown is the kind that gets
+trusted later and should not be.
+
+- Section 14 is now "Decisions and defaults": three marked as decided by the owner, nine
+  marked default with a line each on when to revisit.
+- The header says the same, and says plainly that everything else is a default taken on
+  recommendation.
+- The body already named the owner only on those three, so nothing there changed.
+---
+ Documentation/16-DISCOVERY_CONNECTOR_SPEC.md | 45 +++++++++++---------
+ 1 file changed, 25 insertions(+), 20 deletions(-)
+
+diff --git a/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+index 1bbc448..588b601 100644
+--- a/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
++++ b/Documentation/16-DISCOVERY_CONNECTOR_SPEC.md
+@@ -8,9 +8,11 @@ Related: `01-PRODUCT_CHARTER.md` (Discovery is future roadmap, not Pilot), `02-P
+ `05-SECURITY_RBAC.md`, `06-API_CONTRACT.md`, `10-DELIVERY_ROADMAP.md` (Phase 3 items A–G),
+ `15-GLOSSARY.md` (Candidate).
+ 
+-Decisions that are mine to propose are written as decisions. Decisions that are the
+-product owner's are marked **OPEN** with a recommendation, and none of them is settled
+-by this document.
++Three decisions in §14 were put to the product owner in writing and he said to proceed on
++this plan; they are the only ones marked as his. Everything else in that table is a **default
++taken on this document's recommendation**, not a decision he made, and each one says to
++revisit if it bites. A document that records an owner's approval for things he was never shown
++is the kind that gets trusted later and should not be.
+ 
+ ---
+ 
+@@ -510,26 +512,29 @@ New permissions: `discovery:read`, `discovery:approve` (owner/admin by default),
+ - Community strings never leave the machine, so a breach of the API is not a breach of the
+   customer's device credentials.
+ 
+-## 14. Decisions
++## 14. Decisions and defaults
+ 
+-The product owner settled these in December 2026. Three he decided himself; the rest stand as
+-this document recommended them, which is his decision too — they are recorded as settled so
+-nobody re-opens them by accident, not because they were argued at length.
++**Decided by the product owner (three).** He was shown these three in writing and said to
++proceed on this plan. They are the only entries in this table he has actually seen.
+ 
+-| Id | Question | Decision |
++**Defaults taken on recommendation (nine).** Nobody decided these. They are what this document
++proposes so that building can start, and they are listed so they are visible rather than
++buried in the body — revisit any of them if it bites.
++
++| Id | Question | Status and answer |
+ | --- | --- | --- |
+-| D1 | Service account: LocalSystem or dedicated? | Dedicated `NT SERVICE\TechMapConnector`, no administrator rights. |
+-| D2 | Uninstall keeps the spool and token? | Keep unless `--purge` is passed. |
+-| **D3** | Who may issue an enrollment code? | **Owner or admin only**, and the code is single-use, valid **24 hours** (owner's decision). |
+-| D4 | Token lifetime | 90 days, auto-rotated with a 24-hour overlap. |
+-| D5 | Certificate pinning | No pinning in v1: TLS 1.2+ and certificate validation only. |
+-| D6 | Local retention when offline | 14 days, newest kept, gaps recorded. |
+-| **D7** | Allow SNMP v2c at all | **Allowed, off by default, enabled per tenant by an admin** (owner's decision). |
+-| D8 | Read CDP as well as LLDP | Not in v1; behind a flag if a site turns out to be CDP-only. |
+-| D9 | When is a candidate stale | 30 days unseen. |
+-| **D10** | Consent maximum duration | **One year**, renewed by confirmation, and the expiry is shown to the client (owner's decision). |
+-| D11 | Bulk acceptance of candidates | Not in v1; one candidate at a time. |
+-| D12 | Scan during business hours | Allowed by default, with an optional window per consent. |
++| D1 | Service account: LocalSystem or dedicated? | **Default:** dedicated `NT SERVICE\TechMapConnector`, no administrator rights. Revisit if the installer turns out to need more. |
++| D2 | Uninstall keeps the spool and token? | **Default:** keep unless `--purge` is passed. Revisit if a customer objects to data surviving an uninstall. |
++| **D3** | Who may issue an enrollment code? | **Decided by the owner:** owner or admin only, single-use code, valid **24 hours**. |
++| D4 | Token lifetime | **Default:** 90 days, auto-rotated with a 24-hour overlap. |
++| D5 | Certificate pinning | **Default:** no pinning in v1; TLS 1.2+ and certificate validation only. |
++| D6 | Local retention when offline | **Default:** 14 days, newest kept, gaps recorded. |
++| **D7** | Allow SNMP v2c at all | **Decided by the owner:** allowed, off by default, enabled per tenant by an admin. |
++| D8 | Read CDP as well as LLDP | **Default:** not in v1; behind a flag if a site turns out to be CDP-only. |
++| D9 | When is a candidate stale | **Default:** 30 days unseen. |
++| **D10** | Consent maximum duration | **Decided by the owner:** one year, renewed by confirmation, expiry shown to the client. |
++| D11 | Bulk acceptance of candidates | **Default:** not in v1; one candidate at a time. |
++| D12 | Scan during business hours | **Default:** allowed, with an optional window per consent. |
+ 
+ Recorded here so it is not raised again: the product owner **declined** any change to Vercel
+ two-factor authentication. That is not a connector decision and nothing in this document
+-- 
+2.34.1
+

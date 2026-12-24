@@ -100,7 +100,16 @@ export default function AssetDetailPage() {
                 { label: 'Serial number', value: <span className="mono">{record.serialNumber ?? '—'}</span> },
                 { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
                 { label: 'Added', value: day(record.createdAt) },
-                { label: 'Site', value: site.data ? <Link href={`/sites/${site.data.id}`}>{site.data.name}</Link> : '—' },
+                {
+                  label: 'Site',
+                  value: site.busy ? (
+                    <span className="muted">…</span>
+                  ) : site.data ? (
+                    <Link href={`/sites/${site.data.id}`}>{site.data.name}</Link>
+                  ) : (
+                    '—'
+                  ),
+                },
                 { label: 'Asset ID', value: <span className="mono muted">{record.id}</span> },
               ]}
             />

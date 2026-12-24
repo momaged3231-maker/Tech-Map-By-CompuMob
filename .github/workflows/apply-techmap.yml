@@ -7,6 +7,9 @@ on:
     paths:
       - .github/workflows/apply-techmap.yml
 
+env:
+  PATCH_FILE: 0012-child-list-paging-site-report-pdf-519a04d3.patch
+
 permissions:
   contents: write
 
@@ -20,9 +23,9 @@ jobs:
           ref: ${{ github.ref_name }}
           persist-credentials: true
       - name: Check patch applies to branch head
-        run: git apply --check techmap.patch
+        run: git apply --check "$PATCH_FILE"
       - name: Apply patch to branch
-        run: git apply techmap.patch
+        run: git apply "$PATCH_FILE"
       - name: Commit and push applied files
         run: |
           git config user.name "github-actions[bot]"

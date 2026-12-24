@@ -1,0 +1,66 @@
+using System.Text.Json;
+
+namespace TechMap.Connector.Service;
+
+/// <summary>
+/// The one file the tray reads.
+///
+/// The tray is a separate process, often a separate user, so it cannot ask the service
+/// anything over a shared object. A small JSON file written after every state change is
+/// enough for "what is it doing", and it cannot leak a token because the token is never put
+/// in it.
+/// </summary>
+public static class Status
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    public sealed record Snapshot(
+        string State,
+        string? Code,
+        int SpoolDepth,
+        DateTimeOffset? OldestSpooledAt,
+        DateTimeOffset? LastRunAt,
+        DateTimeOffset UpdatedAt);
+
+    public static void Write(string dataDirectory, string state, string? code, int spoolDepth, DateTimeOffset? oldest)
+    {
+        Directory.CreateDirectory(dataDirectory);
+        var snapshot = new Snapshot(state, code, spoolDepth, oldest, ReadLastRun(dataDirectory), DateTimeOffset.UtcNow);
+        File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
+    }
+
+    public static Snapshot? Read(string dataDirectory)
+    {
+        var path = Path.Combine(dataDirectory, "status.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(path), Json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static string? ReadState(string dataDirectory) => Read(dataDirectory)?.State;
+
+    public static DateTimeOffset? ReadLastRun(string dataDirectory) => Read(dataDirectory)?.LastRunAt;
+
+    public static void WriteLastRun(string dataDirectory, DateTimeOffset finishedAt)
+    {
+        var current = Read(dataDirectory);
+        var snapshot = new Snapshot(
+            current?.State ?? "idle",
+            current?.Code,
+            current?.SpoolDepth ?? 0,
+            current?.OldestSpooledAt,
+            finishedAt,
+            DateTimeOffset.UtcNow);
+        File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
+    }
+}

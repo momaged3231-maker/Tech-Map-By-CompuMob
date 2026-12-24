@@ -1,0 +1,172 @@
+using System.Globalization;
+using TechMap.Connector.Core.Model;
+
+namespace TechMap.Connector.Core.Discovery;
+
+/// <summary>
+/// Turns what a device answered into an identity, in a fixed order of trust.
+///
+/// The order is the whole point: a serial number survives a re-address and a rename, a MAC
+/// survives a re-address, a fingerprint only says what model it is, and an address says
+/// nothing at all. Every finding carries the confidence it earned, so the server can never
+/// mistake a fingerprint for a serial.
+/// </summary>
+public static class DeviceIdentifier
+{
+    /// <summary>OIDs read for identity, kept in one place so the adapter and the tests agree.</summary>
+    public static readonly IReadOnlyList<string> IdentityOids = new[]
+    {
+        "1.3.6.1.2.1.1.1.0",   // sysDescr
+        "1.3.6.1.2.1.1.2.0",   // sysObjectID
+        "1.3.6.1.2.1.1.5.0",   // sysName
+        "1.3.6.1.2.1.1.3.0",   // sysUpTime
+    };
+
+    public static DiscoveredDevice Identify(
+        string address,
+        IReadOnlyDictionary<string, string> scalars,
+        IReadOnlyList<ObservedInterface> interfaces,
+        IReadOnlyList<ObservedNeighbour> neighbours,
+        string? chassisSerial)
+    {
+        scalars.TryGetValue("1.3.6.1.2.1.1.5.0", out var sysName);
+        scalars.TryGetValue("1.3.6.1.2.1.1.1.0", out var sysDescr);
+        scalars.TryGetValue("1.3.6.1.2.1.1.2.0", out var sysObjectId);
+
+        var serial = Normalise(chassisSerial);
+        var mac = interfaces
+            .Select(iface => NormaliseMac(iface.Mac))
+            .Where(candidate => candidate is not null)
+            .Select(candidate => candidate!)
+            .OrderBy(candidate => candidate, StringComparer.Ordinal)
+            .FirstOrDefault();
+
+        var (deviceKey, confidence) = serial is not null
+            ? ($"serial:{serial}", IdentityConfidence.Serial)
+            : mac is not null
+                ? ($"mac:{mac}", IdentityConfidence.Mac)
+                : sysObjectId is not null || sysDescr is not null
+                    ? ($"addr:{address}", IdentityConfidence.Fingerprint)
+                    : ($"addr:{address}", IdentityConfidence.AddressOnly);
+
+        return new DiscoveredDevice
+        {
+            DeviceKey = deviceKey,
+            Confidence = confidence,
+            Address = address,
+            SysName = string.IsNullOrWhiteSpace(sysName) ? null : sysName.Trim(),
+            SysDescr = string.IsNullOrWhiteSpace(sysDescr) ? null : sysDescr.Trim(),
+            SysObjectId = string.IsNullOrWhiteSpace(sysObjectId) ? null : sysObjectId.Trim(),
+            ChassisSerial = serial,
+            Vendor = VendorFrom(sysObjectId),
+            Model = ModelFrom(sysDescr),
+            Interfaces = interfaces,
+            Neighbours = neighbours,
+        };
+    }
+
+    /// <summary>
+    /// The vendor table is short on purpose. An unknown enterprise number is reported as
+    /// null rather than guessed, because a wrong vendor in a candidate wastes a person's
+    /// attention.
+    /// </summary>
+    public static string? VendorFrom(string? sysObjectId)
+    {
+        if (string.IsNullOrWhiteSpace(sysObjectId))
+        {
+            return null;
+        }
+
+        return sysObjectId.Trim() switch
+        {
+            var oid when oid.StartsWith("1.3.6.1.4.1.9.", StringComparison.Ordinal) => "Cisco",
+            var oid when oid.StartsWith("1.3.6.1.4.1.311.", StringComparison.Ordinal) => "Microsoft",
+            var oid when oid.StartsWith("1.3.6.1.4.1.41112.", StringComparison.Ordinal) => "Ubiquiti",
+            var oid when oid.StartsWith("1.3.6.1.4.1.6889.", StringComparison.Ordinal) => "Aruba",
+            var oid when oid.StartsWith("1.3.6.1.4.1.4526.", StringComparison.Ordinal) => "Netgear",
+            var oid when oid.StartsWith("1.3.6.1.4.1.8072.", StringComparison.Ordinal) => "Linux host",
+            var oid when oid.StartsWith("1.3.6.1.4.1.11.", StringComparison.Ordinal) => "HPE",
+            var oid when oid.StartsWith("1.3.6.1.4.1.12356.", StringComparison.Ordinal) => "Fortinet",
+            var oid when oid.StartsWith("1.3.6.1.4.1.14988.", StringComparison.Ordinal) => "MikroTik",
+            var oid when oid.StartsWith("1.3.6.1.4.1.890.", StringComparison.Ordinal) => "Zyxel",
+            var oid when oid.StartsWith("1.3.6.1.4.1.6574.", StringComparison.Ordinal) => "Synology",
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// A model guess from the first line of sysDescr. It is a guess and is labelled one by
+    /// the candidate's confidence; nothing treats it as a fact.
+    /// </summary>
+    public static string? ModelFrom(string? sysDescr)
+    {
+        if (string.IsNullOrWhiteSpace(sysDescr))
+        {
+            return null;
+        }
+
+        var firstLine = sysDescr.Split('\n', '\r')[0].Trim();
+        return firstLine.Length == 0 ? null : (firstLine.Length > 120 ? firstLine[..120] : firstLine);
+    }
+
+    /// <summary>Trims a serial and drops the placeholders devices use for "I do not have one".</summary>
+    public static string? Normalise(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        var upper = trimmed.ToUpper(CultureInfo.InvariantCulture);
+        if (upper is "N/A" or "NA" or "NONE" or "UNKNOWN" or "0" or "NULL" or "NOT AVAILABLE")
+        {
+            return null;
+        }
+
+        return trimmed;
+    }
+
+    /// <summary>
+    /// Lower-case colon-separated, and null for the addresses that are not a device identity:
+    /// the all-zero MAC, broadcast, and the locally-administered virtual ones that change on
+    /// every boot.
+    /// </summary>
+    public static string? NormaliseMac(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var hex = new string(value.Where(Uri.IsHexDigit).ToArray()).ToLowerInvariant();
+        if (hex.Length != 12)
+        {
+            return null;
+        }
+
+        if (hex is "000000000000" or "ffffffffffff")
+        {
+            return null;
+        }
+
+        var bytes = new string[6];
+        for (var index = 0; index < 6; index++)
+        {
+            bytes[index] = hex.Substring(index * 2, 2);
+        }
+
+        var normalised = string.Join(':', bytes);
+
+        // The second-least-significant bit of the first octet marks a locally administered
+        // address: virtual adapters, hypervisor bridges, VPN interfaces. They are not an
+        // identity for a device.
+        var first = Convert.ToByte(bytes[0], 16);
+        if ((first & 0x02) != 0)
+        {
+            return null;
+        }
+
+        return normalised;
+    }
+}

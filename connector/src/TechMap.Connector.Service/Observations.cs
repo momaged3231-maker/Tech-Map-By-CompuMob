@@ -1,0 +1,94 @@
+using System.Security.Cryptography;
+using System.Text;
+using TechMap.Connector.Core.Api;
+using TechMap.Connector.Core.Discovery;
+
+namespace TechMap.Connector.Service;
+
+/// <summary>
+/// Turning a run into the observation batch the API takes.
+///
+/// One observation per fact, each with a key derived from the run, the device and the field,
+/// so a retried batch is a no-op on the server rather than a duplicate fact. Interface and
+/// neighbour observations carry the device key, which is how the server attaches them to the
+/// right candidate.
+/// </summary>
+public static class Observations
+{
+    public static ObservationBatch From(DiscoveryRunResult result, string? consentId)
+    {
+        var observations = new List<Observation>();
+
+        foreach (var device in result.Devices)
+        {
+            observations.Add(new Observation
+            {
+                ObservationKey = Key(result.RunId, device.DeviceKey, "device", "identity"),
+                Kind = "device",
+                DeviceKey = device.DeviceKey,
+                ObservedAt = result.FinishedAt,
+                Fields = new Dictionary<string, string?>
+                {
+                    ["sysName"] = device.SysName,
+                    ["sysDescr"] = device.SysDescr,
+                    ["sysObjectId"] = device.SysObjectId,
+                    ["chassisSerial"] = device.ChassisSerial,
+                    ["vendor"] = device.Vendor,
+                    ["model"] = device.Model,
+                    ["confidence"] = device.Confidence.ToString(),
+                },
+                Source = new ObservationSource(device.Address, "2c", device.SysObjectId),
+            });
+
+            foreach (var iface in device.Interfaces)
+            {
+                observations.Add(new Observation
+                {
+                    ObservationKey = Key(result.RunId, device.DeviceKey, "interface", iface.Index.ToString()),
+                    Kind = "interface",
+                    DeviceKey = device.DeviceKey,
+                    ObservedAt = result.FinishedAt,
+                    Fields = new Dictionary<string, string?>
+                    {
+                        ["index"] = iface.Index.ToString(),
+                        ["name"] = iface.Name,
+                        ["mac"] = iface.Mac,
+                        ["operStatus"] = iface.OperationalStatus,
+                        ["addresses"] = iface.Addresses.Count == 0 ? null : string.Join(",", iface.Addresses),
+                    },
+                });
+            }
+
+            foreach (var neighbour in device.Neighbours)
+            {
+                observations.Add(new Observation
+                {
+                    ObservationKey = Key(result.RunId, device.DeviceKey, "neighbour", neighbour.LocalPort),
+                    Kind = "neighbour",
+                    DeviceKey = device.DeviceKey,
+                    ObservedAt = result.FinishedAt,
+                    Fields = new Dictionary<string, string?>
+                    {
+                        ["localPort"] = neighbour.LocalPort,
+                        ["remoteChassisId"] = neighbour.RemoteChassisId,
+                        ["remotePortId"] = neighbour.RemotePortId,
+                        ["remoteSysName"] = neighbour.RemoteSysName,
+                        ["protocol"] = neighbour.Protocol,
+                    },
+                });
+            }
+        }
+
+        return new ObservationBatch
+        {
+            BatchId = $"{result.RunId}-{consentId ?? "no-consent"}",
+            Observations = observations,
+        };
+    }
+
+    private static string Key(string runId, string deviceKey, string kind, string field)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes($"{runId}|{deviceKey}|{kind}|{field}"));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+}

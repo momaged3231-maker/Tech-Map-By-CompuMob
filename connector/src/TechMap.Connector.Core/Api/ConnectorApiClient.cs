@@ -1,0 +1,191 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using TechMap.Connector.Core.Config;
+
+namespace TechMap.Connector.Core.Api;
+
+public sealed record HandshakeRequest(string AgentVersion, int SpoolDepth, DateTimeOffset? LastRunAt);
+
+/// <summary>The connector endpoints, as the agent needs them.</summary>
+public interface IConnectorApi
+{
+    Task<HandshakeResponse> HandshakeAsync(HandshakeRequest request, CancellationToken cancellationToken);
+
+    Task ReportRunAsync(RunReport report, CancellationToken cancellationToken);
+
+    Task<ObservationBatchResult> SendObservationsAsync(string runId, ObservationBatch batch, CancellationToken cancellationToken);
+
+    Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken);
+}
+
+/// <summary>A failure the caller must tell a person about, rather than retry.</summary>
+public sealed class ConnectorApiException : Exception
+{
+    public ConnectorApiException(HttpStatusCode statusCode, string? code, string message)
+        : base(message)
+    {
+        StatusCode = statusCode;
+        Code = code;
+    }
+
+    public HttpStatusCode StatusCode { get; }
+
+    /// <summary>The server's own code, e.g. TOKEN_REVOKED or CONSENT_EXPIRED.</summary>
+    public string? Code { get; }
+}
+
+/// <summary>
+/// Talking to the API, outbound only.
+///
+/// The retry loop lives here rather than in the worker, so every call behaves the same way:
+/// retry what is worth retrying, stop on what is not, and never retry something the server
+/// has refused with a reason a person needs to read.
+/// </summary>
+public sealed class ConnectorApiClient : IConnectorApi
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    private readonly HttpClient _http;
+    private readonly Func<CancellationToken, Task<string?>> _tokenProvider;
+    private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly int _maxAttempts;
+
+    public ConnectorApiClient(
+        HttpClient http,
+        ConnectorSettings settings,
+        Func<CancellationToken, Task<string?>> tokenProvider,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        int maxAttempts = 6)
+    {
+        _http = http;
+        _tokenProvider = tokenProvider;
+        _delay = delay ?? ((span, token) => Task.Delay(span, token));
+        _maxAttempts = maxAttempts;
+
+        if (_http.BaseAddress is null && Uri.TryCreate(settings.ApiBaseUrl, UriKind.Absolute, out var baseAddress))
+        {
+            _http.BaseAddress = baseAddress;
+        }
+    }
+
+    public Task<HandshakeResponse> HandshakeAsync(HandshakeRequest request, CancellationToken cancellationToken) =>
+        PostAsync<HandshakeRequest, HandshakeResponse>("api/v1/connector/handshake", request, null, cancellationToken);
+
+    public async Task ReportRunAsync(RunReport report, CancellationToken cancellationToken)
+    {
+        await PostAsync<RunReport, RunAccepted>("api/v1/connector/runs", report, report.RunId, cancellationToken);
+    }
+
+    public Task<ObservationBatchResult> SendObservationsAsync(
+        string runId,
+        ObservationBatch batch,
+        CancellationToken cancellationToken) =>
+        PostAsync<ObservationBatch, ObservationBatchResult>(
+            $"api/v1/connector/runs/{runId}/observations",
+            batch,
+            batch.BatchId,
+            cancellationToken);
+
+    public Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken) =>
+        PostAsync<HeartbeatRequest, HeartbeatResponse>("api/v1/connector/heartbeat", request, null, cancellationToken);
+
+    private async Task<TResponse> PostAsync<TRequest, TResponse>(
+        string path,
+        TRequest body,
+        string? idempotencyKey,
+        CancellationToken cancellationToken)
+    {
+        var token = await _tokenProvider(cancellationToken);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            throw new ConnectorApiException(HttpStatusCode.Unauthorized, "TOKEN_MISSING", "This agent has no site token.");
+        }
+
+        for (var attempt = 1; ; attempt++)
+        {
+            using var message = new HttpRequestMessage(HttpMethod.Post, path)
+            {
+                Content = JsonContent.Create(body, options: Json),
+            };
+            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            message.Headers.Add("X-Connector-Api-Version", "1");
+            if (idempotencyKey is not null)
+            {
+                message.Headers.Add("Idempotency-Key", idempotencyKey);
+            }
+
+            HttpResponseMessage response;
+            try
+            {
+                response = await _http.SendAsync(message, cancellationToken);
+            }
+            catch (HttpRequestException exception)
+            {
+                if (attempt >= _maxAttempts)
+                {
+                    throw new ConnectorApiException(HttpStatusCode.ServiceUnavailable, "UNREACHABLE", exception.Message);
+                }
+
+                await _delay(RetryPolicy.DelayFor(attempt), cancellationToken);
+                continue;
+            }
+
+            using (response)
+            {
+                if (response.IsSuccessStatusCode)
+                {
+                    var accepted = await response.Content.ReadFromJsonAsync<TResponse>(Json, cancellationToken);
+                    if (accepted is null)
+                    {
+                        throw new ConnectorApiException(response.StatusCode, "EMPTY_RESPONSE", "The API answered with nothing.");
+                    }
+
+                    return accepted;
+                }
+
+                var (code, message) = await ReadErrorAsync(response, cancellationToken);
+                var status = (int)response.StatusCode;
+
+                // A terminal status, an unretryable one, or the last attempt all end here; the
+                // caller decides whether to keep the item or tell the person.
+                if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= _maxAttempts)
+                {
+                    throw new ConnectorApiException(response.StatusCode, code, message);
+                }
+
+                // A 429 that names its own delay is obeyed; anything else backs off.
+                var wait = response.Headers.RetryAfter?.Delta ?? RetryPolicy.DelayFor(attempt);
+                await _delay(wait, cancellationToken);
+            }
+        }
+    }
+
+    private static async Task<(string? Code, string Message)> ReadErrorAsync(
+        HttpResponseMessage response,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("error", out var error))
+            {
+                var code = error.TryGetProperty("code", out var codeElement) ? codeElement.GetString() : null;
+                var message = error.TryGetProperty("message", out var messageElement)
+                    ? messageElement.GetString()
+                    : null;
+                return (code, message ?? response.ReasonPhrase ?? "The API refused the request.");
+            }
+        }
+        catch (JsonException)
+        {
+            // A proxy's HTML error page is not a JSON envelope; the status still says what to do.
+        }
+
+        return (null, response.ReasonPhrase ?? "The API refused the request.");
+    }
+
+    /// <summary>The run endpoint answers with the accepted run; only its id matters here.</summary>
+    public sealed record RunAccepted(string RunId);
+}

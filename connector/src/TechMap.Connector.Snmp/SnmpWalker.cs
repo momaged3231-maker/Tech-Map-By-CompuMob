@@ -129,28 +129,34 @@ public sealed class SnmpWalker : ISnmpWalker
                 $"SNMP version '{version}' is not supported: this connector reads v2c, which is the only version discovery is enabled for."),
         };
 
-    private Task<IList<Variable>> WalkCoreAsync(
+    private async Task<IList<Variable>> WalkCoreAsync(
         IPEndPoint endpoint,
         ObjectIdentifier root,
         CancellationToken cancellationToken)
     {
         // The walk appends into the list it is given, which is how this library reports the
-        // whole subtree in one call.
+        // whole subtree in one call, and it answers with how many variables it appended rather
+        // than with the list. Returning that count as the result was a type error the compiler
+        // caught the first time this was built; the list is the answer.
         var collected = new List<Variable>();
 
-        return _credentials.Version.ToLowerInvariant() switch
+        switch (_credentials.Version.ToLowerInvariant())
         {
-            "2c" => Messenger.WalkAsync(
-                VersionCode.V2,
-                endpoint,
-                new OctetString(_credentials.Community ?? string.Empty),
-                root,
-                collected,
-                WalkMode.WithinSubtree,
-                cancellationToken),
-            var version => throw new NotSupportedException(
-                $"SNMP version '{version}' is not supported: this connector reads v2c, which is the only version discovery is enabled for."),
-        };
+            case "2c":
+                await Messenger.WalkAsync(
+                    VersionCode.V2,
+                    endpoint,
+                    new OctetString(_credentials.Community ?? string.Empty),
+                    root,
+                    collected,
+                    WalkMode.WithinSubtree,
+                    cancellationToken);
+                return collected;
+
+            default:
+                throw new NotSupportedException(
+                    $"SNMP version '{_credentials.Version}' is not supported: this connector reads v2c, which is the only version discovery is enabled for.");
+        }
     }
 
     /// <summary>

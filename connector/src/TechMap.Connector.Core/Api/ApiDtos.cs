@@ -1,5 +1,24 @@
 namespace TechMap.Connector.Core.Api;
 
+/// <summary>What the installer sends once, with the code a person read off a screen.</summary>
+public sealed record EnrollRequest(
+    string Code,
+    string MachineName,
+    string AgentVersion,
+    string? OsVersion);
+
+public sealed record EnrollResponse
+{
+    public required string SiteId { get; init; }
+
+    public required string SiteName { get; init; }
+
+    /// <summary>The only time this value exists on the wire. It is written to token.dat and never logged.</summary>
+    public required string Token { get; init; }
+
+    public required DateTimeOffset TokenExpiresAt { get; init; }
+}
+
 /// <summary>What the server tells an agent at the start of a session.</summary>
 public sealed record HandshakeResponse
 {
@@ -27,9 +46,11 @@ public sealed record SiteInfo(string Id, string Name, string? TenantName);
 
 public sealed record ConsentInfo(
     string Id,
-    string GrantedBy,
+    string? GrantedBy,
     DateTimeOffset GrantedAt,
-    DateTimeOffset ExpiresAt,
+    // No term any more: the client either allowed the site or did not, and turning it off is
+    // the revocation. A null expiry means no expiry, not expired.
+    DateTimeOffset? ExpiresAt,
     IReadOnlyList<string> Subnets,
     string? ScanWindowFromLocal,
     string? ScanWindowToLocal,

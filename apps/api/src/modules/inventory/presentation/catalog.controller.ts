@@ -3,12 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListManufacturersQueryDto, ListDeviceModelsQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { CatalogService } from '../application/catalog.service';
 import { CATALOG_SORTS } from '../infrastructure/catalog.repository';
@@ -32,7 +28,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'List manufacturers in the active tenant' })
   async listManufacturers(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery,
+    @Query() query: ListManufacturersQueryDto,
   ): Promise<Paged<ManufacturerSummary>> {
     const context = await this.context(request);
     return this.catalog.listManufacturers(context, {
@@ -56,7 +52,7 @@ export class CatalogController {
   @ApiOperation({ summary: 'List device models, optionally by manufacturer' })
   async listDeviceModels(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { manufacturerId?: string },
+    @Query() query: ListDeviceModelsQueryDto,
   ): Promise<Paged<DeviceModelSummary>> {
     const context = await this.context(request);
     return this.catalog.listDeviceModels(context, {

@@ -62,6 +62,31 @@ export function LoadingNote({ what }: { what: string }) {
   );
 }
 
+/**
+ * A filter the screen chose for itself.
+ *
+ * Networks, diagrams and connections all open on the first site in the list, which is a
+ * reasonable default and a bad secret: an empty screen then reads as an empty product, and a
+ * full one reads as everything there is. This says which site was picked and that it can be
+ * changed, so the reader never has to work it out from the picker.
+ */
+export function DefaultFilterNote({
+  what,
+  filter,
+  value,
+}: {
+  what: string;
+  filter: string;
+  value: string;
+}) {
+  return (
+    <p className="default-filter-note">
+      Showing {what} for {value}, the first {filter} in the list. Choose another {filter} above to
+      change it.
+    </p>
+  );
+}
+
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty-state">

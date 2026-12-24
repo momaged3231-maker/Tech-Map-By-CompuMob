@@ -1,0 +1,86 @@
+# The connector installer
+
+One MSI: the Windows service, the tray, and the Start menu and startup entries. It asks for
+nothing. Enrolling the machine is a separate, deliberate act done from the tray.
+
+## Building it
+
+Needs the .NET 8 SDK and the WiX tool:
+
+```powershell
+dotnet tool install --global wix --version 5.0.2
+
+# Two single-file executables: one file each, so the installer has nothing to harvest.
+dotnet publish src/TechMap.Connector.Service/TechMap.Connector.Service.csproj -c Release -r win-x64 `
+  --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:DebugType=none -o ../artifacts/connector/service
+dotnet publish src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj -c Release -r win-x64 `
+  --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:DebugType=none -o ../artifacts/connector/tray
+
+New-Item -ItemType Directory -Force installer/payload | Out-Null
+Copy-Item ../artifacts/connector/service/TechMap.Connector.Service.exe installer/payload/
+Copy-Item ../artifacts/connector/tray/TechMap.Connector.Tray.exe installer/payload/
+Copy-Item ../artifacts/connector/service/appsettings.json installer/payload/
+
+wix build installer/TechMap.Connector.Installer.wxs -arch x64 -o ../artifacts/TechMap.Connector.msi
+```
+
+CI does exactly this on a Windows runner (`.github/workflows/connector.yml`) and uploads the
+MSI as an artifact. That build is the first thing that has ever compiled the `.wxs`.
+
+## Installing it
+
+Silent, from a script:
+
+```powershell
+msiexec /i TechMap.Connector.msi /qn
+```
+
+Two properties, both optional:
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `INSTALLFOLDER` | `C:\Program Files\TechMap Connector` | Where the binaries go |
+| `SERVICEACCOUNT` | `LocalSystem` | The account the service runs as |
+
+```powershell
+msiexec /i TechMap.Connector.msi /qn SERVICEACCOUNT="NT AUTHORITY\LocalService"
+```
+
+A named account with a password is not supported yet: the password would have to travel as a
+property, which means a command line, which means a credential in a log. That is a decision for
+a person, not a default.
+
+## After installing: enrol the machine
+
+The installer leaves the machine enrolled in nothing, on purpose. Someone with an enrollment
+code - issued from the site's Connector panel in the web app - right-clicks the tray icon and
+chooses **Enrol this machine...**. That opens a console, asks for the code with the echo off,
+writes the token with DPAPI at machine scope, and writes the site id into
+`%ProgramData%\TechMap\Connector\settings.json`. The tray tooltip then stops saying "not
+enrolled".
+
+If the code is wrong, already used, or the server cannot be reached, the console says which, in
+one sentence, and the tray tooltip repeats the reason.
+
+## Pointing a machine at a different API
+
+Say so when enrolling; nothing in Program Files has to be edited:
+
+```powershell
+& "C:\Program Files\TechMap Connector\TechMap.Connector.Service.exe" enroll --api https://api.example.com
+```
+
+That writes the address into `%ProgramData%\TechMap\Connector\settings.json` (which wins over
+the shipped `appsettings.json` and survives an upgrade), then enrols. The shipped file is only a
+default, so the MSI can be built once and used everywhere.
+
+## What is not proven
+
+- The `.wxs` has never been compiled where it was written. The first `wix build` is on CI.
+- Nothing here has been installed on Windows. The service registration, the shortcuts, the
+  startup entry and the silent install are all authored, not exercised.
+- Uninstall keeps `%ProgramData%\TechMap\Connector` (the token and any unsent spool) unless it is
+  removed by hand. That is deliberate for a reinstall, and it means a machine that is being
+  retired needs the folder deleted separately.

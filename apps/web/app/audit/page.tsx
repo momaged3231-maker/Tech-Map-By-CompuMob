@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import type { AuditEventSummary } from '@techmap/contracts';
 import { usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
@@ -94,7 +95,7 @@ export default function AuditPage() {
       <Pager page={events.page} atFirstPage={events.atFirstPage} onNext={events.next} onPrevious={events.previous} />
 
       <p>
-        <a href="/sites">Sites</a> · <a href="/members">Members</a> · <a href="/customers">Customers</a>
+        <Link href="/sites">Sites</Link> · <Link href="/members">Members</Link> · <Link href="/customers">Customers</Link>
       </p>
     </main>
   );

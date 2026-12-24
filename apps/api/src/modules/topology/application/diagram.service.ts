@@ -335,4 +335,46 @@ export class DiagramService {
       return updated;
     });
   }
+  /**
+   * One diagram, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findDiagram(context: RequestContext, diagramId: string): Promise<DiagramSummary> {
+    assertCan(context.role, 'diagram', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findDiagram(client, context.tenantId, diagramId),
+    );
+    if (!found) throw new NotFoundException('Diagram not found');
+    return found;
+  }
+
+  /**
+   * One node, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findNode(context: RequestContext, nodeId: string): Promise<DiagramNodeSummary> {
+    assertCan(context.role, 'diagram', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findNode(client, context.tenantId, nodeId),
+    );
+    if (!found) throw new NotFoundException('Node not found');
+    return found;
+  }
+
+  /**
+   * One edge, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async findEdge(context: RequestContext, edgeId: string): Promise<DiagramEdgeSummary> {
+    assertCan(context.role, 'diagram', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findEdge(client, context.tenantId, edgeId),
+    );
+    if (!found) throw new NotFoundException('Edge not found');
+    return found;
+  }
+
 }

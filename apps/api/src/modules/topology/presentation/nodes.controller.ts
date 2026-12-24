@@ -1,14 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramNodeSummary, DiagramShape } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListNodesQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
 import { NODE_SORTS } from '../infrastructure/diagram.repository';
@@ -32,7 +28,7 @@ export class NodesController {
   @ApiOperation({ summary: 'List the nodes of a diagram' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { diagramId?: string },
+    @Query() query: ListNodesQueryDto,
   ): Promise<Paged<DiagramNodeSummary>> {
     if (!query.diagramId) throw new BadRequestException('diagramId is required');
     const context = await this.context(request);
@@ -68,7 +64,7 @@ export class NodesController {
   @ApiOperation({ summary: 'Move, relabel or re-point a node' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('nodeId') nodeId: string,
+    @Param('nodeId', new ParseUUIDPipe()) nodeId: string,
     @Body() body: UpdateNodeDto,
   ): Promise<{ data: DiagramNodeSummary }> {
     const context = await this.context(request);
@@ -88,4 +84,15 @@ export class NodesController {
     if (body.y !== undefined) changes.y = body.y;
     return { data: await this.diagrams.updateNode(context, nodeId, changes) };
   }
+  @Get(':nodeId')
+  @ApiOperation({ summary: 'Read one node in the active tenant' })
+  @ApiOkResponse({ description: 'The node, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('nodeId', new ParseUUIDPipe()) nodeId: string,
+  ): Promise<{ data: DiagramNodeSummary }> {
+    const context = await this.context(request);
+    return { data: await this.diagrams.findNode(context, nodeId) };
+  }
+
 }

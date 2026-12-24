@@ -20,17 +20,21 @@ function fakePool() {
 }
 
 describe('UnitOfWork (unit)', () => {
-  it('opens a transaction, sets claims, downgrades the role, commits and releases', async () => {
+  it('opens a transaction, sets claims and the role in one round trip, commits and releases', async () => {
     const { pool, statements, wasReleased } = fakePool();
     const result = await new UnitOfWork(pool).withTenantContext(
       { sub: 'user-1', tenant_id: 'tenant-1' },
       async () => 'work-result',
     );
     expect(result).toBe('work-result');
+
+    // Three round trips around the work, not four: an authenticated request pays for each of
+    // these against a database that may be in another region.
     expect(statements[0]).toBe('begin');
     expect(statements[1]).toContain("set_config('request.jwt.claims'");
-    expect(statements[2]).toBe('set local role authenticated');
-    expect(statements[3]).toBe('commit');
+    expect(statements[1]).toContain("set_config('role', 'authenticated'");
+    expect(statements[2]).toBe('commit');
+    expect(statements).toHaveLength(3);
     expect(wasReleased()).toBe(true);
   });
 

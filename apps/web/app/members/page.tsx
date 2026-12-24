@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
 import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
@@ -293,7 +294,7 @@ export default function MembersPage() {
       </p>
 
       <p>
-        <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a> · <a href="/audit">Activity</a>
+        <Link href="/customers">Customers</Link> · <Link href="/assets">Assets</Link> · <Link href="/networks">Networks</Link> · <Link href="/audit">Activity</Link>
       </p>
     </main>
   );

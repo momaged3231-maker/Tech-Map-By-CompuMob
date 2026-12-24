@@ -1,14 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { DiagramSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListDiagramsQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DiagramService } from '../application/diagram.service';
 import { DIAGRAM_SORTS } from '../infrastructure/diagram.repository';
@@ -32,7 +28,7 @@ export class DiagramsController {
   @ApiOperation({ summary: 'List diagrams, optionally for one site' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { siteId?: string },
+    @Query() query: ListDiagramsQueryDto,
   ): Promise<Paged<DiagramSummary>> {
     const context = await this.context(request);
     return this.diagrams.listDiagrams(context, {
@@ -63,7 +59,7 @@ export class DiagramsController {
   @ApiOperation({ summary: 'Rename a diagram or change its description' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('diagramId') diagramId: string,
+    @Param('diagramId', new ParseUUIDPipe()) diagramId: string,
     @Body() body: UpdateDiagramDto,
   ): Promise<{ data: DiagramSummary }> {
     const context = await this.context(request);
@@ -72,4 +68,15 @@ export class DiagramsController {
     if (body.description !== undefined) changes.description = body.description?.trim() || null;
     return { data: await this.diagrams.updateDiagram(context, diagramId, changes) };
   }
+  @Get(':diagramId')
+  @ApiOperation({ summary: 'Read one diagram in the active tenant' })
+  @ApiOkResponse({ description: 'The diagram, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('diagramId', new ParseUUIDPipe()) diagramId: string,
+  ): Promise<{ data: DiagramSummary }> {
+    const context = await this.context(request);
+    return { data: await this.diagrams.findDiagram(context, diagramId) };
+  }
+
 }

@@ -120,9 +120,9 @@ public sealed class ConnectorWorker : BackgroundService
             return;
         }
 
-        if (handshake.Consent.ExpiresAt <= DateTimeOffset.UtcNow)
+        if (handshake.Consent.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
         {
-            _log.LogWarning("Consent {ConsentId} expired at {ExpiresAt}.", handshake.Consent.Id, handshake.Consent.ExpiresAt);
+            _log.LogWarning("Consent {ConsentId} expired at {ExpiresAt}.", handshake.Consent.Id, expiresAt);
             Status.Write(_settings.ResolvedDataDirectory, "no-consent", "CONSENT_EXPIRED", _spool.Count, _spool.OldestAt);
             return;
         }

@@ -1,14 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { SegmentMemberSummary, SegmentSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
-import {
-  parsePageQuery,
-  searchTerm,
-  type Paged,
-  type RawPageQuery,
-} from '../../../common/pagination';
+import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
+import { ListSegmentsQueryDto, ListSegmentMembersQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
 import { MEMBER_SORTS, SEGMENT_SORTS } from '../infrastructure/network.repository';
@@ -32,7 +28,7 @@ export class SegmentsController {
   @ApiOperation({ summary: 'List the segments of a network' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query() query: RawPageQuery & { networkId?: string },
+    @Query() query: ListSegmentsQueryDto,
   ): Promise<Paged<SegmentSummary>> {
     if (!query.networkId) throw new BadRequestException('networkId is required');
     const context = await this.context(request);
@@ -66,7 +62,7 @@ export class SegmentsController {
   @ApiOperation({ summary: 'Change a segment subnet, gateway or VLAN' })
   async update(
     @Req() request: AuthenticatedRequest,
-    @Param('segmentId') segmentId: string,
+    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
     @Body() body: UpdateSegmentDto,
   ): Promise<{ data: SegmentSummary }> {
     const context = await this.context(request);
@@ -82,8 +78,8 @@ export class SegmentsController {
   @ApiOperation({ summary: 'List the interfaces and assets in a segment' })
   async listMembers(
     @Req() request: AuthenticatedRequest,
-    @Param('segmentId') segmentId: string,
-    @Query() query: RawPageQuery,
+    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
+    @Query() query: ListSegmentMembersQueryDto,
   ): Promise<Paged<SegmentMemberSummary>> {
     const context = await this.context(request);
     return this.network.listMembers(context, segmentId, parsePageQuery(query, MEMBER_SORTS));
@@ -94,7 +90,7 @@ export class SegmentsController {
   @ApiOperation({ summary: 'Put an interface or an asset in a segment' })
   async addMember(
     @Req() request: AuthenticatedRequest,
-    @Param('segmentId') segmentId: string,
+    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
     @Body() body: AddSegmentMemberDto,
   ): Promise<{ data: SegmentMemberSummary }> {
     const context = await this.context(request);
@@ -106,4 +102,15 @@ export class SegmentsController {
       }),
     };
   }
+  @Get(':segmentId')
+  @ApiOperation({ summary: 'Read one segment in the active tenant' })
+  @ApiOkResponse({ description: 'The segment, or 404 when it is not in this tenant' })
+  async find(
+    @Req() request: AuthenticatedRequest,
+    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
+  ): Promise<{ data: SegmentSummary }> {
+    const context = await this.context(request);
+    return { data: await this.network.findSegment(context, segmentId) };
+  }
+
 }

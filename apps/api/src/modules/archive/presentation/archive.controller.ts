@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ArchiveResult } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
@@ -27,7 +27,7 @@ export class ArchiveController {
   async archiveRecord(
     @Req() request: AuthenticatedRequest,
     @Param('resource') resource: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<{ data: ArchiveResult }> {
     if (!isArchivable(resource)) throw new BadRequestException('Unknown resource');
     const context = await this.context(request);
@@ -40,7 +40,7 @@ export class ArchiveController {
   async restore(
     @Req() request: AuthenticatedRequest,
     @Param('resource') resource: string,
-    @Param('id') id: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
   ): Promise<{ data: ArchiveResult }> {
     if (!isArchivable(resource)) throw new BadRequestException('Unknown resource');
     const context = await this.context(request);

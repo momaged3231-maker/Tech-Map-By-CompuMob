@@ -9,3 +9,10 @@ coverage/
 *.log
 .DS_Store
 *.tsbuildinfo
+
+# .NET build output under connector/ (the projects are built on a Windows runner and locally
+# with EnableWindowsTargeting; neither output belongs in the repository).
+connector/**/bin/
+connector/**/obj/
+connector/installer/payload/
+*.msi

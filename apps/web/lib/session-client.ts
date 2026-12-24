@@ -17,6 +17,17 @@ const REQUEST_TIMEOUT_MS = 15_000;
 let accessToken: string | null = null;
 
 /**
+ * The refresh in flight, if there is one.
+ *
+ * Two screens' worth of fetches can start before the first token exists (the assets screen
+ * asks for customers and sites at the same time), and each refresh rotates the refresh
+ * cookie. Without this, the second caller would present a cookie the first had already
+ * rotated: one of them fails, or the pair rotates twice for one page load. Callers that
+ * arrive while a refresh is running wait on the same promise.
+ */
+let refreshInFlight: Promise<string | null> | null = null;
+
+/**
  * The API origin for browser calls. There is no silent fallback in a production
  * build: a missing NEXT_PUBLIC_API_BASE_URL raises a configuration error instead of
  * calling localhost from a deployed page.
@@ -66,18 +77,29 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 
 export async function refreshAccessToken(): Promise<string | null> {
-  const response = await bffFetch('/auth/token', { method: 'POST' });
-  if (!response.ok) {
-    accessToken = null;
-    return null;
-  }
-  const body = (await response.json().catch(() => ({}))) as { accessToken?: string };
-  accessToken = body.accessToken ?? null;
-  return accessToken;
+  if (refreshInFlight) return refreshInFlight;
+
+  refreshInFlight = (async () => {
+    try {
+      const response = await bffFetch('/auth/token', { method: 'POST' });
+      if (!response.ok) {
+        accessToken = null;
+        return null;
+      }
+      const body = (await response.json().catch(() => ({}))) as { accessToken?: string };
+      accessToken = body.accessToken ?? null;
+      return accessToken;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+
+  return refreshInFlight;
 }
 
 export async function signOut(): Promise<void> {
   accessToken = null;
+  refreshInFlight = null;
   await bffFetch('/auth/logout', { method: 'POST' }).catch(() => undefined);
 }
 

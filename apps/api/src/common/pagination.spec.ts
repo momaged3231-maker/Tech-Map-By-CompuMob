@@ -28,7 +28,14 @@ describe('parsePageQuery', () => {
       sort: { expr: 'created_at', cast: 'timestamptz' },
       direction: 'desc',
       cursor: null,
+      count: true,
     });
+  });
+
+  it('skips the count only when the caller asks it to', () => {
+    expect(parsePageQuery({}, SORTS).count).toBe(true);
+    expect(parsePageQuery({ count: 'true' }, SORTS).count).toBe(true);
+    expect(parsePageQuery({ count: 'false' }, SORTS).count).toBe(false);
   });
 
   it('accepts an allowlisted sort and direction', () => {
@@ -105,6 +112,27 @@ function fakeClient(rows: ThingRow[]) {
 }
 
 describe('pagedQuery', () => {
+  it('skips the count query when the caller says count=false, and says so with total: null', async () => {
+    const { client, calls } = fakeClient([
+      { id: 'row-a', name: 'HQ', created_at: '2026-12-23 19:00:00+00', __cursor_value: '2026-12-23 19:00:00+00' },
+    ]);
+
+    const result = await pagedQuery<ThingRow, { id: string }>({
+      client,
+      select: 'id, name, created_at',
+      from: 'things',
+      where: [],
+      values: [],
+      page: parsePageQuery({ count: 'false' }, SORTS),
+      map: (row) => ({ id: row.id }),
+    });
+
+    // One statement instead of two: the page, and no count over the same rows.
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.sql).not.toContain('count(*)');
+    expect(result.page.total).toBeNull();
+  });
+
   it('takes the page cursor from the sort column that is in use', async () => {
     const { client, calls } = fakeClient([
       { id: 'row-a', name: 'HQ', created_at: '2026-12-23 19:00:00+00', __cursor_value: '2026-12-23 19:00:00+00' },

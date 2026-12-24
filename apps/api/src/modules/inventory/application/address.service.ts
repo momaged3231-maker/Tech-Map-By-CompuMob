@@ -131,4 +131,18 @@ export class AddressService {
       return updated;
     });
   }
+  /**
+   * One address, scoped to the caller's tenant and role. A record outside this
+   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
+   * somewhere, which is the one thing a tenant boundary must not leak.
+   */
+  async find(context: RequestContext, addressId: string): Promise<AddressSummary> {
+    assertCan(context.role, 'address', 'read');
+    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
+      this.repository.findAddress(client, context.tenantId, addressId),
+    );
+    if (!found) throw new NotFoundException('Address not found');
+    return found;
+  }
+
 }

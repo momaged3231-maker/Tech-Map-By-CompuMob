@@ -93,6 +93,10 @@ changes a device, and never approves its own findings.**
 - Installer ships the service, the tray, and a config file with the API base URL and the
   enrollment code. The enrollment code is short-lived, single-use, and exchanged for a site
   token on first start (see §6).
+- Install: one MSI (`connector/installer/`), silent-capable, with two properties - the install
+  folder and the service account. It registers and starts the service, puts the tray in the
+  Start menu and in the all-users Startup folder, and asks nothing else. It does not enrol the
+  machine and does not know the enrollment code; that is the tray's "Enrol this machine...".
 - Update: replace binaries, restart the service. The spool and token live in
   `%ProgramData%\TechMap\Connector\` and survive.
 - Uninstall removes the service and the binaries; the spool and token are kept unless
@@ -101,8 +105,17 @@ changes a device, and never approves its own findings.**
 ### 5.4 Local state
 
 - `settings.json` — API base URL, site id, intervals; no secrets.
-- `token.dat` — the site token, DPAPI `LocalMachine` scope.
+- `token.dat` — the site token, DPAPI `LocalMachine` scope. Written only by
+  `TechMap.Connector.Service.exe enroll`, which asks for the code with the echo off, never
+  accepts it as an argument, and prints the site it enrolled rather than the token. It takes
+  `--api https://...` to name the server (written to `settings.json` in the data folder, so
+  nothing in Program Files has to be edited) and `--data-dir` for a debugging install. The tray
+  offers the same command as "Enrol this machine...", because the person holding the code is
+  standing at the machine. Nothing else in the agent writes this file.
 - `snmp.json` — SNMP credentials, DPAPI `LocalMachine` scope, per credential profile.
+  Written on the machine by `TechMap.Connector.Service.exe snmp-config`, which reads the
+  community string with the echo off, never accepts it as an argument, and never prints it.
+  No API route hands a credential over, because the API never receives one.
 - `spool/` — unsent runs and observations, plus `spool/state.json` with counters.
 - `logs/` — rolling text logs, 14 days, no credentials, no community strings, no payload
   bodies above debug level.
@@ -179,13 +192,25 @@ proxies, and a customer proxy is common enough that pinning by default would mak
 look broken).
 
 `Idempotency-Key` is required on every POST. The agent uses a stable key per unit of work
-(run id, batch id), so a retry after a timeout cannot double-count.
+(run id, batch id), so a retry after a timeout cannot double-count. Enroll is the one
+exception: it is the call that obtains the token, so it carries neither a bearer token nor an
+idempotency key, and it is never retried (§7.1).
+
+Every successful response is wrapped in a `data` property (`{ "data": { … } }`), and every
+error in `error` (`{ "error": { "code", "message" } }`); the shapes below are what sits inside
+`data`.
 
 ### 7.1 `POST /connector/enroll`
 
 Request: `{ code, machineName, agentVersion, osVersion }`
 Response `201`: `{ siteId, siteName, token, tokenExpiresAt }`
 Errors: `400 CODE_INVALID`, `409 CODE_USED`, `429` (rate-limited), `404` (unknown site).
+
+No bearer token, no idempotency key, and no retry: the server consumes the code in the same
+transaction that mints the token, so a second attempt after a lost reply would answer
+`CODE_USED` while a token exists. The agent fails fast instead and tells the person to ask for
+a new code. Each failure is reported in one sentence a technician can act on (wrong code, code
+already used, server unreachable), never as a stack trace.
 
 ### 7.2 `POST /connector/handshake`
 
@@ -435,6 +460,27 @@ Rules that keep this honest:
   produces the same proposal.
 
 ## 10. The consent record
+
+**Simplified on the owner's instruction, Dec 2026.** What follows in this section is the
+original design: a one-year record with renewal, a stored statement and a revocation flow. The
+product owner asked for the ceremony to go and the gate to stay, so what ships is one line on
+the site - `discovery_allowed_at`, set when the client agreed, with the ranges the agent may
+walk beside it. No renewal, no expiry countdown, no stored statement.
+
+The parts that survive, and why:
+
+- **The gate.** No `discovery_allowed_at` means no scan: the handshake returns no consent and
+  the run endpoint refuses with `409 CONSENT_EXPIRED`. Taking the tick away stops the next
+  scan, not the one after.
+- **The ranges.** `discovery_subnets` on the site. An agent that does not know what it may
+  walk cannot walk anything, and a scan that guesses is what the permission exists to prevent.
+- **Who may set it.** Owner or admin only; a technician cannot allow a scan on the client's
+  behalf.
+
+The section below is kept as the record of what was designed and what was dropped, not as a
+description of the code.
+
+---
 
 Scanning a customer's network needs permission that is visible, specific and expiring.
 

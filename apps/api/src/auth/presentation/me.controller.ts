@@ -39,7 +39,10 @@ export class MeController {
       (membership) => membership.status === 'active',
     );
 
-    const profile = await this.memberships.getProfile(auth.sub);
+    // A first visit creates the profile row; without it a fresh account has nothing to update.
+    const profile = auth.email
+      ? await this.memberships.ensureProfile(auth.sub, auth.email)
+      : await this.memberships.getProfile(auth.sub);
 
     return {
       data: {
@@ -64,7 +67,7 @@ export class MeController {
     if (!auth) throw new Error('AuthGuard did not attach a token');
     const trimmed = body.displayName?.trim();
     const displayName = trimmed ? trimmed : null;
-    await this.memberships.setDisplayName(auth.sub, displayName);
+    await this.memberships.setDisplayName(auth.sub, auth.email ?? null, displayName);
     return { data: { displayName } };
   }
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import Link from 'next/link';
 
 /**
  * What a person sees when a screen throws.
@@ -34,7 +35,7 @@ export default function ErrorBoundary({
         <button type="button" onClick={reset}>
           Try again
         </button>{' '}
-        <a href="/sites">Go to sites</a>
+        <Link href="/sites">Go to sites</Link>
       </p>
       {error.digest ? (
         <p>

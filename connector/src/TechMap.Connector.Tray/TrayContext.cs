@@ -107,9 +107,27 @@ public sealed class TrayContext : ApplicationContext
             return;
         }
 
+        // Which server, before which code: the installer ships the production address, so the
+        // field is right for a normal install, and a site on another server says so here instead
+        // of someone editing a JSON file in Program Files.
+        var address = EnrollDialog.Ask(null, EnrollDialog.Current());
+        if (address is null) return;
+
+        if (!Uri.TryCreate(address, UriKind.Absolute, out var api) ||
+            (api.Scheme != Uri.UriSchemeHttps && api.Scheme != Uri.UriSchemeHttp))
+        {
+            MessageBox.Show(
+                $"That is not a full http or https address: \"{address}\".",
+                "TechMap Connector",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
         try
         {
-            Process.Start(new ProcessStartInfo(exe, "enroll") { UseShellExecute = true });
+            var arguments = $"enroll --api \"{address.TrimEnd('/')}\"";
+            Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true });
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

@@ -77,6 +77,7 @@ public static class EnrollCommand
             return 2;
         }
 
+        Console.WriteLine("The code is not shown as you type it. Press Enter when you are done.");
         Console.Write("Enrollment code (8 characters): ");
         var code = ReadSecret();
         if (string.IsNullOrWhiteSpace(code))
@@ -242,11 +243,21 @@ public static class EnrollCommand
 
             if (key.Key == ConsoleKey.Backspace)
             {
-                if (buffer.Length > 0) buffer.Length--;
+                if (buffer.Length > 0)
+                {
+                    buffer.Length--;
+                    Console.Write("\b \b");
+                }
                 continue;
             }
 
-            if (!char.IsControl(key.KeyChar)) buffer.Append(key.KeyChar);
+            if (!char.IsControl(key.KeyChar))
+            {
+                buffer.Append(key.KeyChar);
+                // A mask with no echo at all reads as a prompt that is not listening: the
+                // technician cannot tell typing from a dead keyboard, and cannot see a slip.
+                Console.Write('*');
+            }
         }
     }
 }

@@ -103,7 +103,7 @@ export function EntityPicker<T extends { id: string }>({
       : [];
 
   return (
-    <>
+    <span className="entity-picker">
       <input
         type="search"
         aria-label={`Search ${label.toLowerCase()}s`}
@@ -125,6 +125,6 @@ export function EntityPicker<T extends { id: string }>({
           </option>
         ))}
       </select>
-    </>
+    </span>
   );
 }

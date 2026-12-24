@@ -1,10 +1,175 @@
-body {
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  margin: 2rem;
-  line-height: 1.5;
+/*
+ * One stylesheet for the whole app.
+ *
+ * The screens are plain semantic HTML - headings, lists, tables, forms - so the
+ * phone layout is settled here rather than page by page: a page that is added later
+ * inherits it instead of having to remember it.
+ *
+ * Two rules of thumb hold throughout:
+ *  - Nothing has a fixed width. Content that is wide (a table of assets, a diagram)
+ *    scrolls inside its own box, so the page itself never scrolls sideways.
+ *  - A control that is inline on a desktop becomes full width and stacked on a
+ *    phone, where a 12rem input next to a button does not fit.
+ *
+ * The desktop layout is deliberately left as it was: this file adds constraints and
+ * a narrow-screen layout, it does not restyle the app.
+ */
+
+:root {
+  color-scheme: light;
+  --ink: #111827;
+  --muted: #4b5563;
+  --line: #e5e7eb;
+  --brand: #1d4ed8;
+  --surface: #f8fafc;
 }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* A phone in landscape must not blow up the text it inherited from portrait. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0 auto;
+  /* Room to breathe on a desktop, a thumb's width of margin on a phone. */
+  padding: 2rem clamp(0.75rem, 3vw, 2rem) 4rem;
+  max-width: 76rem;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  line-height: 1.5;
+  color: var(--ink);
+  /* A CIDR, a MAC address or an email is one long word: without this, one of them
+     pushes the whole page sideways on a phone. */
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: clamp(1.4rem, 4vw, 2rem);
+  line-height: 1.2;
+  margin: 0 0 0.75rem;
+}
+
+h2 {
+  font-size: clamp(1.15rem, 3vw, 1.4rem);
+  line-height: 1.25;
+  margin: 1.5rem 0 0.5rem;
+}
+
+h3 {
+  font-size: 1.05rem;
+  margin: 1.25rem 0 0.5rem;
+}
+
+a {
+  color: var(--brand);
+}
+
+small {
+  color: var(--muted);
+}
+
+ul,
+ol {
+  padding-left: 1.25rem;
+}
+
+li {
+  margin: 0.25rem 0;
+}
+
+/* Controls: the same font as the page, and never wider than the page. */
+input,
+select,
+button,
+textarea {
+  font: inherit;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input,
+select,
+textarea {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+}
+
+button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Anything that can be wide scrolls inside its own box. */
+pre,
+code,
+table {
+  max-width: 100%;
+}
+
+pre,
+code {
+  overflow-x: auto;
+}
+
 code {
   background: #f1f5f9;
   padding: 0.1rem 0.35rem;
   border-radius: 0.25rem;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/*
+ * The phone layout.
+ *
+ * 40rem is where an inline form stops fitting: below it, every control in a form
+ * takes its own line and the full width, and a table scrolls rather than squeezing
+ * its columns into unreadable slivers. A control with an inline width keeps it,
+ * because an inline style outranks this sheet - the diagrams' X and Y boxes stay
+ * 4rem on a phone, which is what they are for.
+ */
+@media (max-width: 40rem) {
+  body {
+    padding: 0.75rem 0.75rem 3rem;
+  }
+
+  form label,
+  form input,
+  form select,
+  form textarea,
+  form button {
+    display: block;
+    width: 100%;
+    margin: 0.35rem 0;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  /* Text inside a cell can wrap again; only the columns keep their shape. */
+  td small {
+    display: block;
+  }
 }

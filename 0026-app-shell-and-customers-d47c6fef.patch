@@ -1,0 +1,1504 @@
+From 6cbb22f857692c0ecf66b0fbb238b161cd2cb446 Mon Sep 17 00:00:00 2001
+From: techmap <techmap@example.com>
+Date: Thu, 24 Dec 2026 18:52:21 +0200
+Subject: [PATCH] feat(web): an app shell, and customers screens on real data
+
+The product had pages but no frame: each screen carried its own footer of links,
+its own signed-out handling, and its own idea of an empty list. This adds the
+frame and rebuilds the customers screens inside it.
+
+- AppShell: a section rail (vertical on a desktop, a scrollable strip on a phone),
+  a topbar with the signed-in name, role and tenant from GET /v1/me, two-factor
+  and sign out. Logical properties throughout, so dir=rtl mirrors it.
+- Customers list: real rows from GET /v1/customers with the search term and the
+  archived flag the reader chose, the API's own page block behind the pager,
+  archive and restore on each row, and separate empty states for an empty tenant
+  and an empty search.
+- Customer detail: the customer from a new GET /v1/customers/:customerId, its
+  sites from GET /v1/customers/:customerId/sites, and the assets on the selected
+  site from GET /v1/assets?siteId=... There is no customer-level asset endpoint,
+  and the screen says so instead of inventing one.
+- CustomerSummary carries archivedAt, so a list can mark an archived customer and
+  offer restore rather than offering archive again.
+- Screen states (signed out, two-factor, load failure with retry, empty, loading)
+  live in one component, so every screen reports a failure the same way.
+---
+ .../application/customer.service.spec.ts      |  32 +-
+ .../customers/application/customer.service.ts |   9 +
+ .../infrastructure/customer.repository.ts     |  43 +-
+ .../presentation/customers.controller.ts      |  11 +
+ apps/web/app/customers/[customerId]/page.tsx  | 234 ++++++++++
+ apps/web/app/customers/page.tsx               | 305 ++++++------
+ apps/web/app/globals.css                      | 437 ++++++++++++++++++
+ apps/web/components/app-shell.tsx             | 117 +++++
+ apps/web/components/screen-state.tsx          |  72 +++
+ packages/contracts/src/index.ts               |   2 +
+ tests/web/responsive.test.mjs                 |  16 +-
+ 11 files changed, 1109 insertions(+), 169 deletions(-)
+ create mode 100644 apps/web/app/customers/[customerId]/page.tsx
+ create mode 100644 apps/web/components/app-shell.tsx
+ create mode 100644 apps/web/components/screen-state.tsx
+
+diff --git a/apps/api/src/modules/customers/application/customer.service.spec.ts b/apps/api/src/modules/customers/application/customer.service.spec.ts
+index 219fe10..9c0990a 100644
+--- a/apps/api/src/modules/customers/application/customer.service.spec.ts
++++ b/apps/api/src/modules/customers/application/customer.service.spec.ts
+@@ -16,7 +16,7 @@ const context: RequestContext = {
+   requestId: 'req-1',
+ };
+ 
+-function harness(options: { auditThrows?: boolean } = {}) {
++function harness(options: { auditThrows?: boolean; customerMissing?: boolean } = {}) {
+   const client = {} as PoolClient;
+   const statements: string[] = [];
+   const auditCalls: { event: AuditEvent; client: PoolClient }[] = [];
+@@ -40,9 +40,23 @@ function harness(options: { auditThrows?: boolean } = {}) {
+     },
+   };
+   const repository = {
+-    insertCustomer: async () => ({ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }),
++    insertCustomer: async () => ({
++      id: 'customer-1',
++      name: 'Acme',
++      createdAt: '2026-12-23T00:00:00.000Z',
++      archivedAt: null,
++    }),
++    findCustomer: async () =>
++      options.customerMissing
++        ? null
++        : {
++            id: 'customer-1',
++            name: 'Acme',
++            createdAt: '2026-12-23T00:00:00.000Z',
++            archivedAt: null,
++          },
+     listCustomers: async () => ({
+-      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z' }],
++      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z', archivedAt: null }],
+       page: { limit: 25, total: 1, nextCursor: null },
+     }),
+     renameCustomer: async () => null,
+@@ -97,4 +111,16 @@ describe('CustomerService (unit)', () => {
+     const { service } = harness();
+     await expect(service.rename(context, 'missing', 'New name')).rejects.toBeInstanceOf(NotFoundException);
+   });
++
++  it('reads one customer for a viewer without writing an audit event', async () => {
++    const { service, auditCalls } = harness();
++    const found = await service.find({ ...context, role: 'viewer' }, 'customer-1');
++    expect(found).toMatchObject({ id: 'customer-1', name: 'Acme', archivedAt: null });
++    expect(auditCalls).toHaveLength(0);
++  });
++
++  it('returns 404 when the customer is not in the tenant', async () => {
++    const { service } = harness({ customerMissing: true });
++    await expect(service.find(context, 'someone-elses')).rejects.toBeInstanceOf(NotFoundException);
++  });
+ });
+diff --git a/apps/api/src/modules/customers/application/customer.service.ts b/apps/api/src/modules/customers/application/customer.service.ts
+index fbb89b7..58a7f79 100644
+--- a/apps/api/src/modules/customers/application/customer.service.ts
++++ b/apps/api/src/modules/customers/application/customer.service.ts
+@@ -35,6 +35,15 @@ export class CustomerService {
+     );
+   }
+ 
++  async find(context: RequestContext, customerId: string): Promise<CustomerSummary> {
++    assertCan(context.role, 'customer', 'read');
++    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
++      this.repository.findCustomer(client, context.tenantId, customerId),
++    );
++    if (!found) throw new NotFoundException('Customer not found');
++    return found;
++  }
++
+   async create(context: RequestContext, name: string): Promise<CustomerSummary> {
+     assertCan(context.role, 'customer', 'create');
+     return this.db.withTenantContext(claimsFor(context), async (client) => {
+diff --git a/apps/api/src/modules/customers/infrastructure/customer.repository.ts b/apps/api/src/modules/customers/infrastructure/customer.repository.ts
+index 26b1a85..a3cd3b0 100644
+--- a/apps/api/src/modules/customers/infrastructure/customer.repository.ts
++++ b/apps/api/src/modules/customers/infrastructure/customer.repository.ts
+@@ -13,6 +13,17 @@ export const CUSTOMER_SORTS: SortSpec = {
+   defaultDirection: 'desc',
+ };
+ 
++type CustomerRow = { id: string; name: string; created_at: Date; archived_at: Date | null };
++
++function mapCustomer(row: CustomerRow): CustomerSummary {
++  return {
++    id: row.id,
++    name: row.name,
++    createdAt: row.created_at.toISOString(),
++    archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
++  };
++}
++
+ @Injectable()
+ export class CustomerRepository {
+   async listCustomers(
+@@ -20,15 +31,15 @@ export class CustomerRepository {
+     tenantId: string,
+     options: { includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+   ): Promise<Paged<CustomerSummary>> {
+-    return pagedQuery<{ id: string; name: string; created_at: Date }, CustomerSummary>({
++    return pagedQuery<CustomerRow, CustomerSummary>({
+       client,
+-      select: 'id, name, created_at',
++      select: 'id, name, created_at, archived_at',
+       from: 'customers',
+       where: ['tenant_id = $1', '($2::boolean or archived_at is null)'],
+       values: [tenantId, options.includeArchived ?? false],
+       page: options.page,
+       search: { expr: 'name', value: options.search ?? null },
+-      map: (row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }),
++      map: mapCustomer,
+     });
+   }
+ 
+@@ -36,25 +47,39 @@ export class CustomerRepository {
+     client: PoolClient,
+     input: { tenantId: string; name: string; createdBy: string },
+   ): Promise<CustomerSummary> {
+-    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
+-      'insert into customers (tenant_id, name, created_by) values ($1, $2, $3) returning id, name, created_at',
++    const { rows } = await client.query<CustomerRow>(
++      'insert into customers (tenant_id, name, created_by) values ($1, $2, $3) returning id, name, created_at, archived_at',
+       [input.tenantId, input.name, input.createdBy],
+     );
+     const row = rows[0];
+     if (!row) throw new Error('Insert returned no row');
+-    return { id: row.id, name: row.name, createdAt: row.created_at.toISOString() };
++    return mapCustomer(row);
+   }
+ 
+   async renameCustomer(
+     client: PoolClient,
+     input: { tenantId: string; customerId: string; name: string },
+   ): Promise<CustomerSummary | null> {
+-    const { rows } = await client.query<{ id: string; name: string; created_at: Date }>(
+-      'update customers set name = $3 where tenant_id = $1 and id = $2 returning id, name, created_at',
++    const { rows } = await client.query<CustomerRow>(
++      'update customers set name = $3 where tenant_id = $1 and id = $2 returning id, name, created_at, archived_at',
+       [input.tenantId, input.customerId, input.name],
+     );
+     const row = rows[0];
+-    return row ? { id: row.id, name: row.name, createdAt: row.created_at.toISOString() } : null;
++    return row ? mapCustomer(row) : null;
++  }
++
++  /** One customer, or null when it does not exist in this tenant. */
++  async findCustomer(
++    client: PoolClient,
++    tenantId: string,
++    customerId: string,
++  ): Promise<CustomerSummary | null> {
++    const { rows } = await client.query<CustomerRow>(
++      'select id, name, created_at, archived_at from customers where tenant_id = $1 and id = $2',
++      [tenantId, customerId],
++    );
++    const row = rows[0];
++    return row ? mapCustomer(row) : null;
+   }
+ 
+   async listSites(
+diff --git a/apps/api/src/modules/customers/presentation/customers.controller.ts b/apps/api/src/modules/customers/presentation/customers.controller.ts
+index ee72166..719a584 100644
+--- a/apps/api/src/modules/customers/presentation/customers.controller.ts
++++ b/apps/api/src/modules/customers/presentation/customers.controller.ts
+@@ -43,6 +43,17 @@ export class CustomersController {
+     });
+   }
+ 
++  @Get(':customerId')
++  @ApiOperation({ summary: 'Read one customer in the active tenant' })
++  @ApiOkResponse({ description: 'The customer, or 404 when it is not in this tenant' })
++  async find(
++    @Req() request: AuthenticatedRequest,
++    @Param('customerId') customerId: string,
++  ): Promise<{ data: CustomerSummary }> {
++    const context = await this.context(request);
++    return { data: await this.customers.find(context, customerId) };
++  }
++
+   @Post()
+   @HttpCode(201)
+   @ApiOperation({ summary: 'Create a customer' })
+diff --git a/apps/web/app/customers/[customerId]/page.tsx b/apps/web/app/customers/[customerId]/page.tsx
+new file mode 100644
+index 0000000..ba96053
+--- /dev/null
++++ b/apps/web/app/customers/[customerId]/page.tsx
+@@ -0,0 +1,234 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++import Link from 'next/link';
++import { useParams } from 'next/navigation';
++import type { AssetSummary, CustomerSummary, SiteSummary } from '@techmap/contracts';
++import { AppShell } from '../../../components/app-shell';
++import { EmptyState, LoadingNote, ScreenAlerts } from '../../../components/screen-state';
++import { Pager } from '../../../components/pager';
++import { useApi, usePagedApi } from '../../../lib/use-api';
++
++const day = (value: string) => new Date(value).toLocaleDateString();
++
++/**
++ * One customer: its own fields, the sites that belong to it, and the assets on each
++ * of those sites.
++ *
++ * What this screen reads, and why it reads it that way:
++ *  - the customer itself from GET /v1/customers/:customerId
++ *  - its sites from GET /v1/customers/:customerId/sites, which is the endpoint that
++ *    scopes sites to a customer
++ *  - its assets from GET /v1/assets?siteId=..., one site at a time, because assets are
++ *    stored against a site and there is no customer-level asset endpoint. The screen
++ *    says so rather than pretending to a total it cannot count.
++ */
++export default function CustomerDetailPage() {
++  const params = useParams<{ customerId: string }>();
++  const customerId = params?.customerId ?? '';
++
++  const customer = useApi<CustomerSummary>(customerId ? `/api/v1/customers/${customerId}` : null);
++  const sites = usePagedApi<SiteSummary>(
++    customerId ? `/api/v1/customers/${customerId}/sites` : null,
++  );
++
++  const [siteId, setSiteId] = useState('');
++
++  // Open on the first site so the assets panel has something to show; a reader who
++  // picks another site keeps that choice.
++  useEffect(() => {
++    const first = sites.data?.[0];
++    if (!siteId && first) setSiteId(first.id);
++  }, [sites.data, siteId]);
++
++  const assets = usePagedApi<AssetSummary>(
++    siteId ? `/api/v1/assets?siteId=${encodeURIComponent(siteId)}` : null,
++  );
++
++  const record = customer.data;
++  const siteRows = sites.data ?? [];
++  const assetRows = assets.data ?? [];
++  const chosenSite = siteRows.find((site) => site.id === siteId) ?? null;
++
++  return (
++    <AppShell>
++      <p className="breadcrumb">
++        <Link href="/customers">Customers</Link> / {record?.name ?? 'Customer'}
++      </p>
++
++      <div className="page-head">
++        <div>
++          <h1>{record?.name ?? 'Customer'}</h1>
++          {record ? <p className="page-sub">Added {day(record.createdAt)}</p> : null}
++        </div>
++      </div>
++
++      <ScreenAlerts resource={customer} what="this customer" />
++
++      {customer.busy ? <LoadingNote what="this customer" /> : null}
++
++      {record ? (
++        <section>
++          <h2>Details</h2>
++          <dl className="meta-grid">
++            <div>
++              <dt>Status</dt>
++              <dd>
++                <span className="badge" data-tone={record.archivedAt ? 'muted' : 'success'}>
++                  {record.archivedAt ? 'Archived' : 'Active'}
++                </span>
++              </dd>
++            </div>
++            <div>
++              <dt>Added</dt>
++              <dd>{day(record.createdAt)}</dd>
++            </div>
++            <div>
++              <dt>Customer ID</dt>
++              <dd>
++                <code>{record.id}</code>
++              </dd>
++            </div>
++          </dl>
++        </section>
++      ) : null}
++
++      <section>
++        <h2>Sites</h2>
++        <ScreenAlerts resource={sites} what="the sites" />
++
++        {sites.busy ? (
++          <LoadingNote what="sites" />
++        ) : siteRows.length === 0 ? (
++          <EmptyState title="No sites for this customer yet">
++            <p>
++              A site is one building or one plant room. Assets, diagrams and site reports all
++              belong to a site. <Link href="/sites">Add the first site</Link>.
++            </p>
++          </EmptyState>
++        ) : (
++          <>
++            <div className="table-scroll">
++              <table className="table-cards">
++                <thead>
++                  <tr>
++                    <th scope="col">Site</th>
++                    <th scope="col">Added</th>
++                    <th scope="col">Status</th>
++                    <th scope="col">Actions</th>
++                  </tr>
++                </thead>
++                <tbody>
++                  {siteRows.map((site) => (
++                    <tr key={site.id}>
++                      <th scope="row">{site.name}</th>
++                      <td data-label="Added">{day(site.createdAt)}</td>
++                      <td data-label="Status">
++                        <span className="badge" data-tone={site.archivedAt ? 'muted' : 'success'}>
++                          {site.archivedAt ? 'Archived' : 'Active'}
++                        </span>
++                      </td>
++                      <td data-label="Actions" className="row-actions">
++                        <button type="button" onClick={() => setSiteId(site.id)}>
++                          {site.id === siteId ? 'Showing assets' : 'Show assets'}
++                        </button>{' '}
++                        <Link href="/sites">Open site</Link>
++                      </td>
++                    </tr>
++                  ))}
++                </tbody>
++              </table>
++            </div>
++            <Pager
++              page={sites.page}
++              atFirstPage={sites.atFirstPage}
++              onNext={sites.next}
++              onPrevious={sites.previous}
++            />
++          </>
++        )}
++      </section>
++
++      <section>
++        <h2>Assets</h2>
++
++        {siteRows.length === 0 ? (
++          <p className="page-sub">
++            Assets are stored against a site, so this customer has none until it has a site.
++          </p>
++        ) : (
++          <>
++            <div className="field">
++              <label htmlFor="asset-site">Site</label>
++              <select
++                id="asset-site"
++                value={siteId}
++                onChange={(event) => setSiteId(event.target.value)}
++              >
++                {siteRows.map((site) => (
++                  <option key={site.id} value={site.id}>
++                    {site.name}
++                  </option>
++                ))}
++              </select>
++            </div>
++
++            <ScreenAlerts resource={assets} what="the assets" />
++
++            {assets.busy ? (
++              <LoadingNote what="assets" />
++            ) : assetRows.length === 0 ? (
++              <EmptyState title="No assets on this site yet">
++                <p>
++                  An asset is a switch, a router, a server or a patch panel. Import a list of
++                  them from a spreadsheet, or add one from the assets screen.
++                </p>
++              </EmptyState>
++            ) : (
++              <>
++                <div className="table-scroll">
++                  <table className="table-cards">
++                    <thead>
++                      <tr>
++                        <th scope="col">Tag</th>
++                        <th scope="col">Name</th>
++                        <th scope="col">Status</th>
++                        <th scope="col">Serial</th>
++                      </tr>
++                    </thead>
++                    <tbody>
++                      {assetRows.map((asset) => (
++                        <tr key={asset.id}>
++                          <th scope="row">{asset.assetTag}</th>
++                          <td data-label="Name">{asset.name}</td>
++                          <td data-label="Status">
++                            <span className="badge" data-tone="muted">
++                              {asset.status.replace(/_/g, ' ')}
++                            </span>
++                          </td>
++                          <td data-label="Serial">{asset.serialNumber ?? '—'}</td>
++                        </tr>
++                      ))}
++                    </tbody>
++                  </table>
++                </div>
++                <Pager
++                  page={assets.page}
++                  atFirstPage={assets.atFirstPage}
++                  onNext={assets.next}
++                  onPrevious={assets.previous}
++                />
++                {chosenSite ? (
++                  <p className="page-sub">
++                    {assetRows.length} shown for {chosenSite.name}. Other sites on this
++                    customer have their own assets.
++                  </p>
++                ) : null}
++              </>
++            )}
++          </>
++        )}
++      </section>
++    </AppShell>
++  );
++}
+diff --git a/apps/web/app/customers/page.tsx b/apps/web/app/customers/page.tsx
+index fe52ac4..cfa8165 100644
+--- a/apps/web/app/customers/page.tsx
++++ b/apps/web/app/customers/page.tsx
+@@ -1,92 +1,46 @@
+ 'use client';
+ 
+-import { useCallback, useEffect, useState } from 'react';
+-import { ApiConfigError, ApiNetworkError, apiFetch } from '../../lib/session-client';
+-
+-interface Customer {
+-  id: string;
+-  name: string;
+-  createdAt: string;
+-}
+-
+-interface ApiError {
+-  code?: string;
+-  message?: string;
+-}
+-
+-async function readError(response: Response): Promise<ApiError> {
+-  const body = (await response.json().catch(() => ({}))) as { error?: ApiError };
+-  return body.error ?? {};
+-}
+-
++import { useState } from 'react';
++import Link from 'next/link';
++import type { CustomerSummary } from '@techmap/contracts';
++import { AppShell } from '../../components/app-shell';
++import { EmptyState, LoadingNote, ScreenAlerts } from '../../components/screen-state';
++import { ArchiveButton } from '../../components/archive-button';
++import { Pager } from '../../components/pager';
++import { SearchBox } from '../../components/search-box';
++import { ApiConfigError, apiFetch } from '../../lib/session-client';
++import { readApiError, usePagedApi } from '../../lib/use-api';
++
++const added = (value: string) => new Date(value).toLocaleDateString();
++
++/**
++ * Customers: the front door of the product.
++ *
++ * Everything on this screen is real: the rows come from GET /v1/customers with the
++ * search term and the archived flag the reader chose, the row count and the next page
++ * come from the API's own page block, and archive/restore calls the archive endpoints
++ * that already exist. Nothing is sorted or filtered in the browser, so what the page
++ * says about the data is what the API said.
++ */
+ export default function CustomersPage() {
+-  const [customers, setCustomers] = useState<Customer[]>([]);
++  const [query, setQuery] = useState('');
++  const [includeArchived, setIncludeArchived] = useState(false);
+   const [name, setName] = useState('');
++  const [message, setMessage] = useState('');
+   const [error, setError] = useState('');
+-  const [canRetry, setCanRetry] = useState(false);
+-  const [needsMfa, setNeedsMfa] = useState(false);
+-  const [needsSignIn, setNeedsSignIn] = useState(false);
+-  const [busy, setBusy] = useState(true);
+-  const [includeArchived, setIncludeArchived] = useState(false);
+-
+-  const load = useCallback(async () => {
+-    setBusy(true);
+-    setError('');
+-    setCanRetry(false);
+-    setNeedsMfa(false);
+-    setNeedsSignIn(false);
+-
+-    let response: Response;
+-    try {
+-      response = await apiFetch(`/api/v1/customers${includeArchived ? '?includeArchived=true' : ''}`);
+-    } catch (caught) {
+-      // Never leave the page on "Loading…": a missing API origin and an unreachable
+-      // API are different problems with different fixes.
+-      if (caught instanceof ApiConfigError) {
+-        setError(caught.message);
+-      } else if (caught instanceof ApiNetworkError) {
+-        setError('The API did not answer. It may be down or the address may be wrong.');
+-        setCanRetry(true);
+-      } else {
+-        setError('Something went wrong while loading customers.');
+-        setCanRetry(true);
+-      }
+-      setBusy(false);
+-      return;
+-    }
+-
+-    if (!response.ok) {
+-      const problem = await readError(response);
+-      if (problem.code === 'MFA_REQUIRED') {
+-        setNeedsMfa(true);
+-      } else if (response.status === 401) {
+-        setNeedsSignIn(true);
+-      } else if (problem.code === 'TENANT_REQUIRED' || problem.code === 'TENANT_FORBIDDEN') {
+-        setError('Your account has no active tenant yet.');
+-      } else if (problem.code === 'SERVICE_UNAVAILABLE') {
+-        setError('The API has no database configured.');
+-      } else {
+-        setError(problem.message ?? 'Could not load customers.');
+-        setCanRetry(true);
+-      }
+-      setBusy(false);
+-      return;
+-    }
+ 
+-    const body = (await response.json()) as { data: Customer[] };
+-    setCustomers(body.data);
+-    setBusy(false);
+-  }, [includeArchived]);
+-
+-  useEffect(() => {
+-    void load();
+-  }, [load]);
++  const customers = usePagedApi<CustomerSummary>(
++    `/api/v1/customers?q=${encodeURIComponent(query)}${
++      includeArchived ? '&includeArchived=true' : ''
++    }`,
++  );
+ 
+   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+     const trimmed = name.trim();
+     if (!trimmed) return;
+     setError('');
++    setMessage('');
+ 
+     let response: Response;
+     try {
+@@ -100,21 +54,17 @@ export default function CustomersPage() {
+           ? caught.message
+           : 'The API did not answer. Try again in a moment.',
+       );
+-      setCanRetry(true);
+       return;
+     }
+ 
+     if (response.status === 201) {
+       setName('');
+-      await load();
++      setMessage(`Added ${trimmed}.`);
++      customers.reload();
+       return;
+     }
+ 
+-    const problem = await readError(response);
+-    if (problem.code === 'MFA_REQUIRED') {
+-      setNeedsMfa(true);
+-      return;
+-    }
++    const problem = await readApiError(response);
+     setError(
+       problem.code === 'PERMISSION_DENIED'
+         ? 'Your role cannot create customers.'
+@@ -122,79 +72,122 @@ export default function CustomersPage() {
+     );
+   }
+ 
+-  return (
+-    <main>
+-      <h1>Customers</h1>
+-
+-      {needsMfa ? (
+-        <p role="alert">
+-          Your role needs two-factor authentication before it can change anything.{' '}
+-          <a href="/mfa">Set up or verify your authenticator</a>.
+-        </p>
+-      ) : null}
+-
+-      {needsSignIn ? (
+-        <p role="alert">
+-          You are signed out. <a href="/signin">Sign in</a>.
+-        </p>
+-      ) : null}
+-
+-      {error ? (
+-        <p role="alert" style={{ color: '#b91c1c' }}>
+-          {error}{' '}
+-          {canRetry ? (
+-            <button type="button" onClick={() => void load()}>
+-              Try again
+-            </button>
+-          ) : null}
+-        </p>
+-      ) : null}
++  const rows = customers.data ?? [];
++  const searching = query.trim().length > 0 || includeArchived;
+ 
+-      <p>
+-        <label>
++  return (
++    <AppShell>
++      <div className="page-head">
++        <div>
++          <h1>Customers</h1>
++          <p className="page-sub">
++            Every customer in this tenant. Open one to see its sites and the assets on each
++            site.
++          </p>
++        </div>
++      </div>
++
++      <section>
++        <h2>Find a customer</h2>
++
++        <div className="screen-toolbar">
++          <SearchBox placeholder="Search customers by name" onSearch={setQuery} />
++          <label className="check-row">
++            <input
++              type="checkbox"
++              checked={includeArchived}
++              onChange={(event) => setIncludeArchived(event.target.checked)}
++            />{' '}
++            Show archived
++          </label>
++        </div>
++
++        <ScreenAlerts resource={customers} what="customers" />
++
++        {customers.busy ? (
++          <LoadingNote what="customers" />
++        ) : rows.length === 0 ? (
++          <EmptyState
++            title={searching ? 'No customers match this view' : 'No customers yet'}
++          >
++            <p>
++              {searching
++                ? 'Clear the search, or include archived customers, to see more.'
++                : 'Add the first customer below. Sites, projects and assets all hang off a customer.'}
++            </p>
++          </EmptyState>
++        ) : (
++          <>
++            <div className="table-scroll">
++              <table className="table-cards">
++                <thead>
++                  <tr>
++                    <th scope="col">Customer</th>
++                    <th scope="col">Added</th>
++                    <th scope="col">Status</th>
++                    <th scope="col">Actions</th>
++                  </tr>
++                </thead>
++                <tbody>
++                  {rows.map((customer) => (
++                    <tr key={customer.id}>
++                      <th scope="row">
++                        <Link href={`/customers/${customer.id}`}>{customer.name}</Link>
++                      </th>
++                      <td data-label="Added">{added(customer.createdAt)}</td>
++                      <td data-label="Status">
++                        <span className="badge" data-tone={customer.archivedAt ? 'muted' : 'success'}>
++                          {customer.archivedAt ? 'Archived' : 'Active'}
++                        </span>
++                      </td>
++                      <td data-label="Actions" className="row-actions">
++                        <Link href={`/customers/${customer.id}`}>Open</Link>{' '}
++                        <ArchiveButton
++                          resource="customer"
++                          id={customer.id}
++                          archivedAt={customer.archivedAt}
++                          onDone={() => {
++                            setMessage(
++                              customer.archivedAt
++                                ? `Restored ${customer.name}.`
++                                : `Archived ${customer.name}.`,
++                            );
++                            customers.reload();
++                          }}
++                          onError={setError}
++                        />
++                      </td>
++                    </tr>
++                  ))}
++                </tbody>
++              </table>
++            </div>
++            <Pager
++              page={customers.page}
++              atFirstPage={customers.atFirstPage}
++              onNext={customers.next}
++              onPrevious={customers.previous}
++            />
++          </>
++        )}
++      </section>
++
++      <section>
++        <h2>Add a customer</h2>
++        <form onSubmit={onCreate}>
++          <label htmlFor="customer-name">Customer name</label>
+           <input
+-            type="checkbox"
+-            checked={includeArchived}
+-            onChange={(event) => setIncludeArchived(event.target.checked)}
+-          />{' '}
+-          Show archived
+-        </label>
+-      </p>
+-
+-      <form onSubmit={onCreate}>
+-        <label htmlFor="name">New customer</label>{' '}
+-        <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />
+-        <button type="submit">Add</button>
+-      </form>
+-
+-      {busy ? (
+-        <p>Loading…</p>
+-      ) : customers.length === 0 ? (
+-        <p>No customers yet.</p>
+-      ) : (
+-        <ul>
+-          {customers.map((customer) => (
+-            <li key={customer.id}>
+-              {customer.name} <small>({new Date(customer.createdAt).toLocaleDateString()})</small>{' '}
+-              <button
+-                type="button"
+-                onClick={() =>
+-                  void apiFetch(`/api/v1/archive/customer/${customer.id}`, { method: 'POST' })
+-                    .then(() => load())
+-                    .catch(() => setError('The API did not answer. Try again in a moment.'))
+-                }
+-              >
+-                Archive
+-              </button>
+-            </li>
+-          ))}
+-        </ul>
+-      )}
+-
+-      <p>
+-        <a href="/projects">Projects</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/documents">Documents</a> · <a href="/diagrams">Diagrams</a> · <a href="/networks">Networks</a> · <a href="/connections">Connections</a> · <a href="/members">Members</a> ·{' '}
+-        <a href="/mfa">Two-factor</a> · <a href="/signin">Sign in</a>
+-      </p>
+-    </main>
++            id="customer-name"
++            value={name}
++            onChange={(event) => setName(event.target.value)}
++            maxLength={200}
++            required
++          />
++          <button type="submit">Add customer</button>
++        </form>
++        {message ? <p role="status">{message}</p> : null}
++        {error ? <p role="alert">{error}</p> : null}
++      </section>
++    </AppShell>
+   );
+ }
+diff --git a/apps/web/app/globals.css b/apps/web/app/globals.css
+index d1fc7b6..1ac9494 100644
+--- a/apps/web/app/globals.css
++++ b/apps/web/app/globals.css
+@@ -435,3 +435,440 @@ video {
+     animation-iteration-count: 1 !important;
+   }
+ }
++
++/*
++ * The app shell.
++ *
++ * The design-system result calls for the sidebar-and-data-table pattern for an internal
++ * tool, so the frame is a rail of sections on the left and the work on the right, with
++ * one topbar carrying the signed-in context. Below 60rem the rail becomes a horizontal
++ * strip under the topbar: same links, same order, one row that scrolls instead of a
++ * column that eats the screen.
++ *
++ * Everything here uses logical properties (inline-start, block-end, padding-inline) so
++ * the whole frame mirrors under dir="rtl" without a second set of rules.
++ */
++.app-shell {
++  display: grid;
++  grid-template-columns: 15rem minmax(0, 1fr);
++  grid-template-rows: auto minmax(0, 1fr);
++  grid-template-areas:
++    'side top'
++    'side main';
++  min-height: 80vh;
++  background: var(--color-surface);
++  border: 1px solid var(--color-border);
++  border-radius: var(--radius-lg);
++  box-shadow: var(--shadow-card);
++  overflow: hidden;
++}
++
++.app-topbar {
++  grid-area: top;
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  justify-content: space-between;
++  gap: var(--space-2) var(--space-4);
++  padding: var(--space-3) var(--space-5);
++  border-block-end: 1px solid var(--color-border);
++  background: var(--color-surface);
++}
++
++.app-brand {
++  margin: 0;
++  font-size: 1.0625rem;
++  font-weight: 700;
++  letter-spacing: -0.01em;
++  color: var(--color-primary);
++}
++
++.app-brand a {
++  color: inherit;
++  text-decoration: none;
++}
++
++.app-brand-sub {
++  font-size: 0.8125rem;
++  font-weight: 400;
++  color: var(--color-text-muted);
++}
++
++/* Who you are signed in as, and the way out. Muted, because it is context, not work. */
++.app-context {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: var(--space-2) var(--space-3);
++  font-size: 0.875rem;
++  color: var(--color-text-muted);
++}
++
++.app-user {
++  font-weight: 600;
++  color: var(--color-text);
++}
++
++.app-tenant {
++  font-variant-numeric: tabular-nums;
++}
++
++.app-context-link {
++  color: var(--color-primary);
++}
++
++.app-signout {
++  padding: var(--space-1) var(--space-3);
++  font-size: 0.875rem;
++}
++
++.app-nav {
++  grid-area: side;
++  display: flex;
++  flex-direction: column;
++  gap: 2px;
++  padding: var(--space-4) var(--space-2);
++  background: var(--color-surface-muted);
++  border-inline-end: 1px solid var(--color-border);
++  overflow-y: auto;
++}
++
++.app-nav a {
++  display: block;
++  padding: var(--space-2) var(--space-3);
++  border-radius: var(--radius-md);
++  border-inline-start: 3px solid transparent;
++  color: var(--color-text);
++  font-size: 0.9375rem;
++  text-decoration: none;
++  transition: background var(--transition), color var(--transition);
++}
++
++.app-nav a:hover {
++  background: var(--color-primary-soft);
++  color: var(--color-primary);
++}
++
++/* The current section is marked three ways: weight, colour and a bar. Colour alone
++   would leave it unmarked for a reader who cannot separate the two greys. */
++.app-nav a[aria-current='page'] {
++  background: var(--color-primary-soft);
++  color: var(--color-primary);
++  font-weight: 600;
++  border-inline-start-color: var(--color-primary);
++}
++
++.app-main {
++  grid-area: main;
++  min-width: 0;
++  padding: var(--space-5) var(--space-6) var(--space-6);
++}
++
++/* A screen's title block: the heading, one line of what the screen is for, and the
++   actions that belong to the whole screen rather than to one row. */
++.page-head {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: flex-start;
++  justify-content: space-between;
++  gap: var(--space-2) var(--space-4);
++  margin-block-end: var(--space-4);
++}
++
++.page-head h1 {
++  margin-block-end: var(--space-1);
++}
++
++.page-sub {
++  margin: 0;
++  max-width: 46rem;
++  color: var(--color-text-muted);
++  font-size: 0.9375rem;
++}
++
++.breadcrumb {
++  margin: 0 0 var(--space-2);
++  font-size: 0.875rem;
++  color: var(--color-text-muted);
++}
++
++/* Search, filters and the pager share one row on a desktop and stack on a phone. */
++.screen-toolbar {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  justify-content: space-between;
++  gap: var(--space-2) var(--space-4);
++  margin-block-end: var(--space-2);
++}
++
++.screen-toolbar form {
++  margin: 0;
++  flex: 1 1 22rem;
++}
++
++.screen-toolbar form input[type='search'] {
++  flex: 1 1 12rem;
++}
++
++/* A control outside a form still gets its label above it, like every other control. */
++.field {
++  margin: 0 0 var(--space-3);
++}
++
++.field > label {
++  display: block;
++  font-size: 0.8125rem;
++  font-weight: 500;
++  color: var(--color-text-muted);
++  margin-bottom: var(--space-1);
++}
++
++.field select {
++  min-width: 14rem;
++}
++
++.check-row {
++  display: inline-flex;
++  align-items: center;
++  gap: var(--space-2);
++  font-size: 0.875rem;
++  color: var(--color-text-muted);
++  margin: 0;
++}
++
++.check-row input {
++  width: auto;
++  margin: 0;
++}
++
++/* A table that is wider than the screen scrolls in its own box. */
++.table-scroll {
++  max-width: 100%;
++  overflow-x: auto;
++}
++
++/* Field lists: label above value, in a grid that reflows rather than a table that
++   cannot. */
++.meta-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
++  gap: var(--space-3) var(--space-5);
++  margin: 0;
++}
++
++.meta-grid dt {
++  font-size: 0.75rem;
++  font-weight: 600;
++  letter-spacing: 0.04em;
++  text-transform: uppercase;
++  color: var(--color-text-muted);
++  margin-block-end: var(--space-1);
++}
++
++.meta-grid dd {
++  margin: 0;
++  font-weight: 500;
++}
++
++/* Status pills. The tone is a token, so a new status never needs a new hex value. */
++.badge {
++  display: inline-block;
++  padding: 0.1rem var(--space-2);
++  border-radius: 999px;
++  border: 1px solid var(--color-border);
++  background: var(--color-primary-soft);
++  color: var(--color-primary);
++  font-size: 0.75rem;
++  font-weight: 600;
++  letter-spacing: 0.02em;
++  text-transform: uppercase;
++  white-space: nowrap;
++}
++
++.badge[data-tone='muted'] {
++  background: var(--color-surface-muted);
++  color: var(--color-text-muted);
++}
++
++.badge[data-tone='success'] {
++  background: #f0fdf4;
++  border-color: #bbf7d0;
++  color: #15803d;
++}
++
++.badge[data-tone='danger'] {
++  background: #fef2f2;
++  border-color: #fecaca;
++  color: var(--color-danger);
++}
++
++/* Nothing here yet, and what to do about it: dashed rather than solid, so it reads as
++   an empty slot and not as a card that failed to load. */
++.empty-state {
++  padding: var(--space-5);
++  border: 1px dashed var(--color-border-strong);
++  border-radius: var(--radius-md);
++  background: var(--color-surface-muted);
++  text-align: center;
++  margin-block: var(--space-3);
++}
++
++.empty-state-title {
++  margin: 0 0 var(--space-2);
++  font-weight: 600;
++  color: var(--color-text);
++}
++
++.empty-state-body p {
++  margin: 0 auto;
++  max-width: 40rem;
++  color: var(--color-text-muted);
++  font-size: 0.9375rem;
++}
++
++.loading-note {
++  color: var(--color-text-muted);
++  font-size: 0.9375rem;
++}
++
++@media (max-width: 60rem) {
++  .app-shell {
++    grid-template-columns: minmax(0, 1fr);
++    grid-template-rows: auto auto minmax(0, 1fr);
++    grid-template-areas:
++      'top'
++      'side'
++      'main';
++  }
++
++  .app-nav {
++    flex-direction: row;
++    gap: var(--space-1);
++    padding: var(--space-2);
++    border-inline-end: 0;
++    border-block-end: 1px solid var(--color-border);
++    overflow-x: auto;
++  }
++
++  .app-nav a {
++    white-space: nowrap;
++    border-inline-start: 0;
++    border-block-end: 3px solid transparent;
++    padding: var(--space-2) var(--space-3);
++  }
++
++  .app-nav a[aria-current='page'] {
++    border-block-end-color: var(--color-primary);
++  }
++
++  .app-main {
++    padding: var(--space-4) var(--space-4) var(--space-5);
++  }
++}
++
++@media (max-width: 40rem) {
++  .app-topbar {
++    padding: var(--space-3) var(--space-4);
++  }
++
++  .app-context {
++    font-size: 0.8125rem;
++  }
++
++  .page-head {
++    margin-block-end: var(--space-3);
++  }
++}
++
++/*
++ * Below 40rem a table of records becomes a stack of cards.
++ *
++ * A phone cannot show four columns of a record list without either clipping the last
++ * column or hiding the row's action behind a scroll nobody knows is there - and on a
++ * customer list the action is the whole point of the row. So the header row goes, each
++ * row becomes a card, and every cell carries its own label from data-label.
++ */
++@media (max-width: 40rem) {
++  table.table-cards {
++    display: block;
++    overflow: visible;
++    white-space: normal;
++  }
++
++  .table-cards thead {
++    display: none;
++  }
++
++  .table-cards tbody,
++  .table-cards tr {
++    display: block;
++  }
++
++  .table-cards tr {
++    border: 1px solid var(--color-border);
++    border-radius: var(--radius-md);
++    padding: var(--space-3);
++    margin-block-end: var(--space-3);
++    background: var(--color-surface);
++  }
++
++  .table-cards tr:hover {
++    background: var(--color-surface);
++  }
++
++  .table-cards th[scope='row'] {
++    display: block;
++    padding: 0 0 var(--space-2);
++    border: 0;
++    font-size: 1.0625rem;
++  }
++
++  .table-cards td {
++    display: flex;
++    align-items: baseline;
++    justify-content: space-between;
++    gap: var(--space-3);
++    padding: var(--space-1) 0;
++    border: 0;
++  }
++
++  .table-cards td::before {
++    content: attr(data-label);
++    color: var(--color-text-muted);
++    font-size: 0.75rem;
++    font-weight: 600;
++    letter-spacing: 0.04em;
++    text-transform: uppercase;
++  }
++
++  .table-cards td[data-label='Actions'] {
++    display: block;
++    padding-block-start: var(--space-2);
++    border-block-start: 1px solid var(--color-border);
++    margin-block-start: var(--space-2);
++  }
++
++  .table-cards td[data-label='Actions']::before {
++    display: block;
++    margin-block-end: var(--space-1);
++  }
++
++  /* The row's actions are the reason the card exists, so they get the full width and a
++     thumb-sized target instead of sitting in a corner. */
++  .table-cards .row-actions a,
++  .table-cards .row-actions button {
++    display: block;
++    width: 100%;
++    margin: 0 0 var(--space-2);
++    text-align: center;
++  }
++
++  .table-cards .row-actions a {
++    padding: var(--space-2) var(--space-3);
++    border: 1px solid var(--color-border-strong);
++    border-radius: var(--radius-md);
++    font-weight: 500;
++    text-decoration: none;
++  }
++}
+diff --git a/apps/web/components/app-shell.tsx b/apps/web/components/app-shell.tsx
+new file mode 100644
+index 0000000..b8800a5
+--- /dev/null
++++ b/apps/web/components/app-shell.tsx
+@@ -0,0 +1,117 @@
++'use client';
++
++import Link from 'next/link';
++import { usePathname } from 'next/navigation';
++import type { ReactNode } from 'react';
++import type { MeData } from '@techmap/contracts';
++import { useApi } from '../lib/use-api';
++import { signOut } from '../lib/session-client';
++
++/**
++ * The frame every product screen sits in.
++ *
++ * Three things a person needs before they can trust a screen: where they are (the
++ * section rail, with the current section marked by more than colour), who they are
++ * signed in as (name, role, tenant), and a way out (sign out, two-factor).
++ *
++ * The rail is a vertical list on a desktop and a horizontal, scrollable strip on a
++ * phone, which is the same information in the shape the screen has room for. Both are
++ * built with logical properties, so a right-to-left document mirrors them without a
++ * second stylesheet.
++ *
++ * The signed-in context comes from GET /v1/me, which is the only endpoint that reports
++ * the caller's own identity and membership. It does not return a tenant *name*, so the
++ * shell shows the role and the tenant id rather than inventing a label.
++ */
++const NAV = [
++  { href: '/customers', label: 'Customers' },
++  { href: '/sites', label: 'Sites' },
++  { href: '/locations', label: 'Locations' },
++  { href: '/projects', label: 'Projects' },
++  { href: '/assets', label: 'Assets' },
++  { href: '/diagrams', label: 'Diagrams' },
++  { href: '/documents', label: 'Documents' },
++  { href: '/networks', label: 'Networks' },
++  { href: '/connections', label: 'Connections' },
++  { href: '/audit', label: 'Audit trail' },
++  { href: '/members', label: 'Members' },
++] as const;
++
++export function AppShell({ children }: { children: ReactNode }) {
++  const pathname = usePathname() ?? '';
++  const me = useApi<MeData>('/api/v1/me');
++
++  const membership = me.data?.memberships?.[0] ?? null;
++  const who = me.data?.displayName ?? me.data?.email ?? 'Signed in';
++
++  return (
++    <div className="app-shell">
++      <header className="app-topbar">
++        <p className="app-brand">
++          <Link href="/customers">TechMap</Link> <span className="app-brand-sub">by Compu Mob</span>
++        </p>
++
++        <div className="app-context">
++          {me.busy ? (
++            <span aria-busy="true">Loading your account…</span>
++          ) : me.data ? (
++            <>
++              <span className="app-user">{who}</span>
++              {membership ? <span className="badge">{membership.role}</span> : null}
++              {membership ? (
++                <span className="app-tenant" title={membership.tenantId}>
++                  Tenant {membership.tenantId.slice(0, 8)}
++                </span>
++              ) : (
++                <span className="app-tenant">No tenant yet</span>
++              )}
++            </>
++          ) : (
++            <span>{me.error || 'Could not read your account.'}</span>
++          )}
++          <Link className="app-context-link" href="/mfa">
++            Two-factor
++          </Link>
++          <button
++            type="button"
++            className="app-signout"
++            onClick={() => {
++              void signOut().then(
++                () => window.location.assign('/signin'),
++                () => window.location.assign('/signin'),
++              );
++            }}
++          >
++            Sign out
++          </button>
++        </div>
++      </header>
++
++      <nav className="app-nav" aria-label="Sections">
++        {NAV.map((item) => {
++          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
++          return (
++            <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined}>
++              {item.label}
++            </Link>
++          );
++        })}
++      </nav>
++
++      <main className="app-main">
++        {me.needsSignIn ? (
++          <p role="alert">
++            You are signed out. <Link href="/signin">Sign in</Link>.
++          </p>
++        ) : null}
++        {me.needsMfa ? (
++          <p role="alert">
++            Your role needs two-factor authentication before it can change anything.{' '}
++            <Link href="/mfa">Set up or verify your authenticator</Link>.
++          </p>
++        ) : null}
++        {children}
++      </main>
++    </div>
++  );
++}
+diff --git a/apps/web/components/screen-state.tsx b/apps/web/components/screen-state.tsx
+new file mode 100644
+index 0000000..c08ae63
+--- /dev/null
++++ b/apps/web/components/screen-state.tsx
+@@ -0,0 +1,72 @@
++'use client';
++
++import type { ReactNode } from 'react';
++import Link from 'next/link';
++
++/**
++ * The three states every list screen needs, in one place so they look the same
++ * everywhere and so a screen cannot forget one of them:
++ *
++ *  - alerts: signed out, two-factor required, and a failed load with a retry
++ *  - empty:  nothing here yet, and what to do about it
++ *  - loading: a real note rather than a blank page
++ *
++ * The API failures are distinguished the same way the customers screen has always
++ * distinguished them: a refused request, a missing tenant and a missing database are
++ * different problems with different fixes, and a screen that reports one of them as
++ * "something went wrong" makes the reader hunt for the wrong cause.
++ */
++export interface ScreenResourceState {
++  error: string;
++  canRetry: boolean;
++  needsMfa: boolean;
++  needsSignIn: boolean;
++  reload: () => void;
++}
++
++export function ScreenAlerts({ resource, what }: { resource: ScreenResourceState; what: string }) {
++  return (
++    <>
++      {resource.needsSignIn ? (
++        <p role="alert">
++          You are signed out. <Link href="/signin">Sign in</Link>.
++        </p>
++      ) : null}
++
++      {resource.needsMfa ? (
++        <p role="alert">
++          Your role needs two-factor authentication before it can change anything.{' '}
++          <Link href="/mfa">Set up or verify your authenticator</Link>.
++        </p>
++      ) : null}
++
++      {resource.error ? (
++        <p role="alert">
++          Could not show {what}. {resource.error}{' '}
++          {resource.canRetry ? (
++            <button type="button" onClick={resource.reload}>
++              Try again
++            </button>
++          ) : null}
++        </p>
++      ) : null}
++    </>
++  );
++}
++
++export function LoadingNote({ what }: { what: string }) {
++  return (
++    <p aria-busy="true" className="loading-note">
++      Loading {what}…
++    </p>
++  );
++}
++
++export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
++  return (
++    <div className="empty-state">
++      <p className="empty-state-title">{title}</p>
++      {children ? <div className="empty-state-body">{children}</div> : null}
++    </div>
++  );
++}
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 69ef3ba..2164fe2 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -73,6 +73,8 @@ export interface CustomerSummary {
+   id: string;
+   name: string;
+   createdAt: string;
++  /** Set when the record is archived: hidden from lists, never deleted. */
++  archivedAt: string | null;
+ }
+ 
+ export interface SiteSummary {
+diff --git a/tests/web/responsive.test.mjs b/tests/web/responsive.test.mjs
+index ada164e..50b822f 100644
+--- a/tests/web/responsive.test.mjs
++++ b/tests/web/responsive.test.mjs
+@@ -63,8 +63,22 @@ test('every screen renders inside <main>', () => {
+   });
+ 
+   assert.ok(screens.length >= 10, `only found ${screens.length} screens`);
++
++  // The app shell owns the one <main> landmark, so a screen that renders inside the
++  // shell is still inside <main>; two nested landmarks would be a bug of its own.
++  const shell = readFileSync(join(WEB, 'components', 'app-shell.tsx'), 'utf8');
++  assert.equal(
++    (shell.match(/<main[\s>]/g) ?? []).length,
++    1,
++    'the app shell must render exactly one <main>',
++  );
++
+   for (const screen of screens) {
+     const page = readFileSync(join(appDir, screen, 'page.tsx'), 'utf8');
+-    assert.match(page, /<main[\s>]/, `${screen} does not render inside <main>`);
++    assert.match(
++      page,
++      /<main[\s>]|<AppShell/,
++      `${screen} does not render inside <main>`,
++    );
+   }
+ });
+-- 
+2.34.1
+

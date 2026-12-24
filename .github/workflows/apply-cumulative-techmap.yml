@@ -1,0 +1,26 @@
+name: Apply cumulative TechMap 0027-0045 patch
+on:
+  push:
+    branches:
+      - techmap-patches-0027-to-0045-c14902b4
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the supplied cumulative patch and remove temporary files
+        shell: bash
+        run: |
+          set -euo pipefail
+          patch_file='release-0027-to-0045-cumulative-c14902b4.patch'
+          test -f "$patch_file"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git apply --check "$patch_file"
+          git am --keep-cr "$patch_file"
+          git rm "$patch_file"
+          git rm .github/workflows/apply-cumulative-techmap.yml
+          git commit -m 'chore: remove temporary cumulative patch runner'
+          git push origin HEAD:refs/heads/techmap-patches-0027-to-0045-c14902b4

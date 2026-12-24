@@ -2113,6 +2113,12 @@ textarea {
   color: var(--text);
 }
 
+.auth__title--lg {
+  font-size: 26px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
 .auth__sub {
   margin: 0 0 var(--space-5);
   color: var(--text-2);

@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { IconGrid } from '@/components/ui/icons';
 import { REFRESH_COOKIE } from '../lib/bff';
 
 export const dynamic = 'force-dynamic';
@@ -12,8 +13,10 @@ export const dynamic = 'force-dynamic';
  * and their sites is a second front door to keep in step with the app, and the first thing
  * it does is make them click again.
  *
- * Someone who does not gets one line about what this is and a way in, because "Sign in"
- * alone tells a visitor nothing about what they are signing in to.
+ * Someone who does not gets the same card as sign-in - the brand, one sentence about what
+ * this is, and a way in - because "Sign in" alone tells a visitor nothing about what they are
+ * signing in to, and a bare paragraph at the front door reads as a product that is not
+ * finished.
  */
 export default async function HomePage() {
   const jar = await cookies();
@@ -25,15 +28,33 @@ export default async function HomePage() {
   }
 
   return (
-    <main>
-      <h1>TechMap</h1>
-      <p>
-        TechMap documents the networks Compu Mob installs and supports: customers, sites, assets,
-        documents, and a site report a client can read.
-      </p>
-      <p>
-        <Link href="/signin">Sign in</Link> · <Link href="/forgot-password">Forgot your password?</Link>
-      </p>
+    <main className="auth">
+      <div className="auth__card">
+        <div className="auth__brand">
+          <span className="auth__mark" aria-hidden="true">
+            <IconGrid size={16} />
+          </span>
+          <span className="auth__wordmark">
+            <strong>TechMap</strong>
+            <small>by Compu Mob</small>
+          </span>
+        </div>
+
+        <h1 className="auth__title auth__title--lg">Every site, documented.</h1>
+        <p className="auth__sub">
+          TechMap is the record of the networks Compu Mob installs and supports: customers and
+          their sites, the assets on each one, the networks and connections between them, the
+          documents that go with them, and a site report a client can read.
+        </p>
+
+        <Link className="btn btn--primary auth__submit" href="/signin">
+          Sign in
+        </Link>
+
+        <p className="auth__foot">
+          <Link href="/forgot-password">Forgot your password?</Link>
+        </p>
+      </div>
     </main>
   );
 }

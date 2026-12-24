@@ -14,6 +14,13 @@ public sealed record HandshakeResponse
     public ConsentInfo? Consent { get; init; }
 
     public LimitsInfo? Limits { get; init; }
+
+    /// <summary>
+    /// Whether this tenant has allowed SNMP v2c. Off unless an admin turned it on for the
+    /// tenant (decision D7), so an agent holding a v2c credential refuses the run instead of
+    /// quietly using a protocol the tenant does not permit.
+    /// </summary>
+    public bool SnmpV2cAllowed { get; init; }
 }
 
 public sealed record SiteInfo(string Id, string Name, string? TenantName);

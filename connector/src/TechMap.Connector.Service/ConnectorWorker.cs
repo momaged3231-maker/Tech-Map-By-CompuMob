@@ -127,8 +127,19 @@ public sealed class ConnectorWorker : BackgroundService
             return;
         }
 
+        var credentials = await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
+        if (string.Equals(credentials.Version, "2c", StringComparison.OrdinalIgnoreCase) && !handshake.SnmpV2cAllowed)
+        {
+            // v2c is off unless an admin turned it on for this tenant (D7). Refusing here means
+            // the customer's setting is respected by the agent that holds the credential, not
+            // only by the server that never sees it.
+            _log.LogWarning("SNMP v2c is not allowed for this tenant; not scanning.");
+            Status.Write(_settings.ResolvedDataDirectory, "v2c-not-allowed", "SNMP_V2C_NOT_ALLOWED", _spool.Count, _spool.OldestAt);
+            return;
+        }
+
         var scope = SubnetScope.Parse(handshake.Consent.Subnets);
-        var walker = _walkers.Create(await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory));
+        var walker = _walkers.Create(credentials);
         var run = new DiscoveryRun(scope, walker, new SystemClock());
         var runId = Guid.NewGuid().ToString("D");
 

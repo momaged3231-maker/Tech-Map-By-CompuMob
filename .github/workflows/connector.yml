@@ -1,0 +1,64 @@
+name: Connector CI
+
+# The connector is a Windows .NET product and the rest of the repo is Node, so it gets its own
+# workflow: it runs only when something under connector/ changes, and it runs on Windows
+# because the service uses DPAPI and the Windows Service host and the tray uses WinForms.
+#
+# This exists because the scaffold was written where no .NET SDK was installed: nothing here
+# had ever been compiled. A runner is the cheapest way to stop guessing.
+on:
+  pull_request:
+    paths:
+      - 'connector/**'
+      - '.github/workflows/connector.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'connector/**'
+      - '.github/workflows/connector.yml'
+
+concurrency:
+  group: connector-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Show the SDK
+        run: dotnet --info
+
+      # The solution is not checked in (a hand-written one is a trap), so each project is
+      # restored and built explicitly. Warnings are errors through Directory.Build.props.
+      - name: Restore
+        run: |
+          dotnet restore connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj
+          dotnet restore connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj
+          dotnet restore connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+          dotnet restore connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj
+          dotnet restore connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj
+
+      - name: Build
+        run: |
+          dotnet build connector/src/TechMap.Connector.Core/TechMap.Connector.Core.csproj --no-restore -warnaserror
+          dotnet build connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj --no-restore -warnaserror
+          dotnet build connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj --no-restore -warnaserror
+          dotnet build connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj --no-restore -warnaserror
+
+      # Discovery, matching, spooling, the retry policy and the adapter's mapping are tested
+      # here; nothing in the suite opens a socket or touches a real device.
+      - name: Test
+        run: dotnet test connector/tests/TechMap.Connector.Core.Tests/TechMap.Connector.Core.Tests.csproj --no-restore --logger "console;verbosity=normal"
+
+      # A publish proves the two executables can be produced, which a plain build does not
+      # (missing runtime identifiers and WinForms assets only show up here).
+      - name: Publish the service and the tray
+        run: |
+          dotnet publish connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj -c Release -o artifacts/connector/service
+          dotnet publish connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj -c Release -o artifacts/connector/tray

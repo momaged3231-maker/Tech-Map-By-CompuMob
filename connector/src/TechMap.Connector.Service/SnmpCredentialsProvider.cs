@@ -14,7 +14,9 @@ namespace TechMap.Connector.Service;
 /// </summary>
 public static class SnmpCredentialsProvider
 {
-    private sealed record StoredCredentials(
+    // Public within the assembly on purpose: System.Text.Json will not construct a private
+    // type, and this would have failed at the first run rather than at compile time.
+    public sealed record StoredCredentials(
         string Version,
         string? CommunityProtected,
         string? UserName,

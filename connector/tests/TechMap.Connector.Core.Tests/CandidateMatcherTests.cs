@@ -91,7 +91,7 @@ public sealed class CandidateMatcherTests
     public void ProposesInterfacesTheAssetDoesNotHave()
     {
         var result = CandidateMatcher.Match(
-            Device(serial: "FOC1234", macs: "00:1c:0e:aa:bb:01", "00:1c:0e:aa:bb:02"),
+            Device(serial: "FOC1234", macs: new[] { "00:1c:0e:aa:bb:01", "00:1c:0e:aa:bb:02" }),
             new[] { Asset("a1", serial: "FOC1234", macs: "00:1c:0e:aa:bb:01") });
 
         var interfaces = Assert.Single(result.Diff, change => change.Field == "interfaces");

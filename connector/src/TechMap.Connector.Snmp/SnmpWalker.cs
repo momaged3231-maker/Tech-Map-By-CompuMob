@@ -1,7 +1,6 @@
 using System.Net;
 using Lextm.SharpSnmpLib;
 using Lextm.SharpSnmpLib.Messaging;
-using Lextm.SharpSnmpLib.Security;
 using TechMap.Connector.Core.Discovery;
 
 namespace TechMap.Connector.Snmp;
@@ -14,10 +13,13 @@ namespace TechMap.Connector.Snmp;
 /// "read-only" promise checkable rather than aspirational.
 ///
 /// The calls are written against the signatures 12.5.7 actually publishes, checked from the
-/// package's own metadata rather than from memory:
+/// package's own source at that tag:
 ///   Messenger.GetAsync(VersionCode, IPEndPoint, OctetString, IList&lt;Variable&gt;, CancellationToken)
 ///   Messenger.WalkAsync(VersionCode, IPEndPoint, OctetString, ObjectIdentifier, IList&lt;Variable&gt;,
 ///                       WalkMode, CancellationToken)
+/// both of which live in the package's net6 partial class. There is no v3 overload of either,
+/// and v3 is not part of v1: the decision record allows SNMP v2c per tenant and never approved
+/// v3, so a v3 credential is refused by name rather than silently ignored.
 /// Neither takes a timeout, so the timeout is a cancellation: a token that cancels after
 /// <c>timeoutMilliseconds</c>, which is the same thing to the caller and does not depend on an
 /// overload that does not exist. The walk's fifth argument is the list the results are appended
@@ -123,18 +125,8 @@ public sealed class SnmpWalker : ISnmpWalker
                 new OctetString(_credentials.Community ?? string.Empty),
                 variables,
                 cancellationToken),
-            "3" => Messenger.GetAsync(
-                VersionCode.V3,
-                endpoint,
-                new OctetString(_credentials.UserName ?? string.Empty),
-                new OctetString(_credentials.AuthPassword ?? string.Empty),
-                new OctetString(_credentials.PrivacyPassword ?? string.Empty),
-                AuthenticationProvider(),
-                PrivacyProvider(),
-                new OctetString(string.Empty),
-                variables,
-                cancellationToken),
-            var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
+            var version => throw new NotSupportedException(
+                $"SNMP version '{version}' is not supported: this connector reads v2c, which is the only version discovery is enabled for."),
         };
 
     private Task<IList<Variable>> WalkCoreAsync(
@@ -156,34 +148,10 @@ public sealed class SnmpWalker : ISnmpWalker
                 collected,
                 WalkMode.WithinSubtree,
                 cancellationToken),
-            "3" => Messenger.WalkAsync(
-                VersionCode.V3,
-                endpoint,
-                new OctetString(_credentials.UserName ?? string.Empty),
-                new OctetString(_credentials.AuthPassword ?? string.Empty),
-                new OctetString(_credentials.PrivacyPassword ?? string.Empty),
-                AuthenticationProvider(),
-                PrivacyProvider(),
-                new OctetString(string.Empty),
-                root,
-                collected,
-                WalkMode.WithinSubtree,
-                cancellationToken),
-            var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
+            var version => throw new NotSupportedException(
+                $"SNMP version '{version}' is not supported: this connector reads v2c, which is the only version discovery is enabled for."),
         };
     }
-
-    private IAuthenticationProvider AuthenticationProvider() =>
-        _credentials.AuthPassword is null
-            ? DefaultAuthenticationProvider.Instance
-            : new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword));
-
-    private IPrivacyProvider PrivacyProvider() =>
-        _credentials.PrivacyPassword is null
-            ? DefaultPrivacyProvider.DefaultPair
-            : new AESPrivacyProvider(
-                new OctetString(_credentials.PrivacyPassword),
-                new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword ?? string.Empty)));
 
     /// <summary>
     /// Retries a read a fixed number of times, and turns the library's failures into the two
@@ -209,27 +177,37 @@ public sealed class SnmpWalker : ISnmpWalker
                     throw new SnmpTimeoutException($"{host}: {exception.Message}");
                 }
             }
-            catch (SharpSnmpException exception) when (IsTimeout(exception))
+            // The library's own timeout type, caught by type rather than by reading the
+            // message: Lextm.SharpSnmpLib.Messaging.TimeoutException derives from
+            // OperationException, which derives from SnmpException.
+            catch (Lextm.SharpSnmpLib.Messaging.TimeoutException)
             {
                 if (attempt == _retries)
                 {
                     throw new SnmpTimeoutException($"{host} did not answer SNMP within {_timeoutMilliseconds} ms");
                 }
             }
-            catch (SharpSnmpException exception) when (IsAuthentication(exception))
+            catch (SnmpException exception) when (IsAuthentication(exception))
             {
                 throw new SnmpAuthenticationException($"{host} refused the SNMP credentials: {exception.Message}");
+            }
+            catch (SnmpException exception) when (IsTimeout(exception))
+            {
+                if (attempt == _retries)
+                {
+                    throw new SnmpTimeoutException($"{host} did not answer SNMP within {_timeoutMilliseconds} ms");
+                }
             }
         }
 
         throw new SnmpTimeoutException($"{host} did not answer SNMP within {_timeoutMilliseconds} ms");
     }
 
-    private static bool IsTimeout(SharpSnmpException exception) =>
+    private static bool IsTimeout(SnmpException exception) =>
         exception.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
         exception.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsAuthentication(SharpSnmpException exception) =>
+    private static bool IsAuthentication(SnmpException exception) =>
         exception.Message.Contains("authentication", StringComparison.OrdinalIgnoreCase) ||
         exception.Message.Contains("authorization", StringComparison.OrdinalIgnoreCase) ||
         exception.Message.Contains("unknown user", StringComparison.OrdinalIgnoreCase);

@@ -1,0 +1,2212 @@
+diff --git a/apps/web/app/auth/recover/route.ts b/apps/web/app/auth/recover/route.ts
+new file mode 100755
+index 0000000..cf97871
+--- /dev/null
++++ b/apps/web/app/auth/recover/route.ts
+@@ -0,0 +1,41 @@
++import { NextResponse, type NextRequest } from 'next/server';
++import { checkOrigin, jsonError, readJson } from '../../../lib/bff';
++import { supabaseServer } from '../../../lib/supabase-server';
++
++interface RecoverBody {
++  email?: string;
++}
++
++/**
++ * Starts a password reset.
++ *
++ * The answer is the same whether or not the address has an account: a reset screen
++ * that says "no such user" is a free way to find out who works here, so this one
++ * always claims the mail is on its way. A rate limit is the single exception, because
++ * it says nothing about the address.
++ *
++ * Supabase sends the mail. Its link comes back to /reset-password with the recovery
++ * session in the URL fragment, which the page reads and posts to /auth/update-password.
++ */
++export async function POST(request: NextRequest): Promise<NextResponse> {
++  const csrf = checkOrigin(request);
++  if (csrf) return csrf;
++
++  const body = await readJson<RecoverBody>(request);
++  const email = body?.email?.trim();
++  if (!email) return jsonError(400, 'VALIDATION_ERROR', 'email is required');
++
++  const supabase = supabaseServer();
++  if (!supabase) return jsonError(503, 'AUTH_NOT_CONFIGURED', 'Authentication is not configured');
++
++  const origin = request.headers.get('origin') ?? new URL(request.url).origin;
++  const { error } = await supabase.auth.resetPasswordForEmail(email, {
++    redirectTo: `${origin}/reset-password`,
++  });
++
++  if (error && error.status === 429) {
++    return jsonError(429, 'RATE_LIMITED', 'Too many reset requests. Try again in a few minutes.');
++  }
++
++  return NextResponse.json({ status: 'sent' });
++}
+diff --git a/apps/web/app/auth/update-password/route.ts b/apps/web/app/auth/update-password/route.ts
+new file mode 100755
+index 0000000..c0a4dad
+--- /dev/null
++++ b/apps/web/app/auth/update-password/route.ts
+@@ -0,0 +1,59 @@
++import { NextResponse, type NextRequest } from 'next/server';
++import { checkOrigin, jsonError, readJson } from '../../../lib/bff';
++import { passwordProblem } from '../../../lib/recovery';
++import { supabaseServer } from '../../../lib/supabase-server';
++
++interface UpdateBody {
++  accessToken?: string;
++  refreshToken?: string;
++  password?: string;
++}
++
++/**
++ * Sets a new password for the session a reset link produced.
++ *
++ * The tokens arrive from the page, which read them out of the link's fragment and
++ * then cleared the address bar. Nothing is stored: the session is used for this one
++ * call, the password is changed, and the session is revoked, so a link that was
++ * already used cannot be used again even if it is still in a browser's history.
++ */
++export async function POST(request: NextRequest): Promise<NextResponse> {
++  const csrf = checkOrigin(request);
++  if (csrf) return csrf;
++
++  const body = await readJson<UpdateBody>(request);
++  const { accessToken, refreshToken } = body ?? {};
++  if (!accessToken || !refreshToken) {
++    return jsonError(400, 'VALIDATION_ERROR', 'the recovery session is missing');
++  }
++
++  const password = body?.password ?? '';
++  const problem = passwordProblem(password);
++  if (problem) return jsonError(400, 'VALIDATION_ERROR', problem);
++
++  const supabase = supabaseServer();
++  if (!supabase) return jsonError(503, 'AUTH_NOT_CONFIGURED', 'Authentication is not configured');
++
++  const session = await supabase.auth.setSession({
++    access_token: accessToken,
++    refresh_token: refreshToken,
++  });
++  if (session.error || !session.data.session) {
++    return jsonError(
++      401,
++      'RECOVERY_SESSION_INVALID',
++      'That reset link has expired or was already used. Request a new one.',
++    );
++  }
++
++  const updated = await supabase.auth.updateUser({ password });
++  if (updated.error) {
++    return jsonError(400, 'PASSWORD_REJECTED', updated.error.message);
++  }
++
++  // The link did its job. Revoke the session it created so the tokens in it stop
++  // working, and the person signs in with the password they just chose.
++  await supabase.auth.signOut({ scope: 'global' }).catch(() => undefined);
++
++  return NextResponse.json({ status: 'updated' });
++}
+diff --git a/apps/web/app/forgot-password/page.tsx b/apps/web/app/forgot-password/page.tsx
+new file mode 100755
+index 0000000..71f7111
+--- /dev/null
++++ b/apps/web/app/forgot-password/page.tsx
+@@ -0,0 +1,80 @@
++'use client';
++
++import { useState } from 'react';
++import { bffFetch } from '../../lib/session-client';
++
++/**
++ * Asks for a reset link. The answer never says whether the address has an account:
++ * that is the difference between a reset form and a way to enumerate who works here.
++ */
++export default function ForgotPasswordPage() {
++  const [email, setEmail] = useState('');
++  const [sent, setSent] = useState(false);
++  const [error, setError] = useState('');
++  const [busy, setBusy] = useState(false);
++
++  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    setBusy(true);
++    setError('');
++    try {
++      const response = await bffFetch('/auth/recover', {
++        method: 'POST',
++        body: JSON.stringify({ email: email.trim() }),
++      });
++      if (response.ok) {
++        setSent(true);
++        return;
++      }
++      const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
++      setError(body.error?.message ?? 'Could not start the reset. Try again in a moment.');
++    } catch {
++      setError('The API did not answer. Try again in a moment.');
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  return (
++    <main>
++      <h1>Reset your password</h1>
++      {sent ? (
++        <>
++          <p>
++            If that address has an account, a reset link is on its way. It is good for one
++            use, so open it in this browser and choose a new password.
++          </p>
++          <p>
++            Nothing arrived? Check the spam folder, or <a href="/forgot-password">try again</a>.
++          </p>
++        </>
++      ) : (
++        <form onSubmit={onSubmit}>
++          <p>
++            <label htmlFor="email">Email</label>
++            <br />
++            <input
++              id="email"
++              type="email"
++              autoComplete="username"
++              value={email}
++              onChange={(event) => setEmail(event.target.value)}
++              required
++            />
++          </p>
++          <button type="submit" disabled={busy}>
++            {busy ? 'Sending…' : 'Send the reset link'}
++          </button>
++          {error ? (
++            <p role="alert" style={{ color: '#b91c1c' }}>
++              {error}
++            </p>
++          ) : null}
++        </form>
++      )}
++      <p>
++        <a href="/signin">Back to sign in</a>
++      </p>
++    </main>
++  );
++}
+diff --git a/apps/web/app/reset-password/page.tsx b/apps/web/app/reset-password/page.tsx
+new file mode 100755
+index 0000000..44fd610
+--- /dev/null
++++ b/apps/web/app/reset-password/page.tsx
+@@ -0,0 +1,137 @@
++'use client';
++
++import { useEffect, useState } from 'react';
++import { bffFetch } from '../../lib/session-client';
++import { passwordProblem, readRecoveryFragment, type RecoverySession } from '../../lib/recovery';
++
++/**
++ * Where a reset link lands.
++ *
++ * Supabase puts the recovery session in the URL fragment, which no server ever sees,
++ * so the page reads it here, wipes it out of the address bar and hands it to the BFF
++ * once. The tokens are kept in component state only: they are never written to
++ * storage, and a reload asks for a new link rather than reusing an old one.
++ */
++export default function ResetPasswordPage() {
++  const [session, setSession] = useState<RecoverySession | null>(null);
++  const [problem, setProblem] = useState('');
++  const [password, setPassword] = useState('');
++  const [confirmation, setConfirmation] = useState('');
++  const [message, setMessage] = useState('');
++  const [updated, setUpdated] = useState(false);
++  const [busy, setBusy] = useState(false);
++
++  useEffect(() => {
++    const link = readRecoveryFragment(window.location.hash);
++    if (window.location.hash) {
++      // The link carried a session; it does not belong in the address bar or history.
++      window.history.replaceState(null, '', window.location.pathname);
++    }
++    if (link.ok) setSession(link.session);
++    else setProblem(link.message);
++  }, []);
++
++  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
++    event.preventDefault();
++    if (!session) return;
++    const complaint = passwordProblem(password);
++    if (complaint) {
++      setMessage(complaint);
++      return;
++    }
++    if (password !== confirmation) {
++      setMessage('The two passwords are not the same.');
++      return;
++    }
++
++    setBusy(true);
++    setMessage('');
++    try {
++      const response = await bffFetch('/auth/update-password', {
++        method: 'POST',
++        body: JSON.stringify({
++          accessToken: session.accessToken,
++          refreshToken: session.refreshToken,
++          password,
++        }),
++      });
++      if (response.ok) {
++        setUpdated(true);
++        setSession(null);
++        setPassword('');
++        setConfirmation('');
++        return;
++      }
++      const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
++      setMessage(body.error?.message ?? 'Could not set the password. Try again in a moment.');
++    } catch {
++      setMessage('The API did not answer. Try again in a moment.');
++    } finally {
++      setBusy(false);
++    }
++  }
++
++  if (updated) {
++    return (
++      <main>
++        <h1>Password changed</h1>
++        <p>Your new password is set, and the reset link no longer works.</p>
++        <p>
++          <a href="/signin">Sign in with the new password</a>
++        </p>
++      </main>
++    );
++  }
++
++  if (problem) {
++    return (
++      <main>
++        <h1>Choose a new password</h1>
++        <p role="alert">{problem}</p>
++        <p>
++          <a href="/forgot-password">Send a new reset link</a>
++        </p>
++      </main>
++    );
++  }
++
++  return (
++    <main>
++      <h1>Choose a new password</h1>
++      <form onSubmit={onSubmit}>
++        <p>
++          <label htmlFor="password">New password</label>
++          <br />
++          <input
++            id="password"
++            type="password"
++            autoComplete="new-password"
++            value={password}
++            onChange={(event) => setPassword(event.target.value)}
++            required
++          />
++        </p>
++        <p>
++          <label htmlFor="confirmation">Repeat it</label>
++          <br />
++          <input
++            id="confirmation"
++            type="password"
++            autoComplete="new-password"
++            value={confirmation}
++            onChange={(event) => setConfirmation(event.target.value)}
++            required
++          />
++        </p>
++        <button type="submit" disabled={busy || !session}>
++          {busy ? 'Saving…' : 'Set the new password'}
++        </button>
++        {message ? (
++          <p role="alert" style={{ color: '#b91c1c' }}>
++            {message}
++          </p>
++        ) : null}
++      </form>
++    </main>
++  );
++}
+diff --git a/apps/web/app/signin/page.tsx b/apps/web/app/signin/page.tsx
+index 9d4d37f..1bdc306 100644
+--- a/apps/web/app/signin/page.tsx
++++ b/apps/web/app/signin/page.tsx
+@@ -62,6 +62,9 @@ export default function SignInPage() {
+           </p>
+         ) : null}
+       </form>
++      <p>
++        <a href="/forgot-password">Forgot your password?</a>
++      </p>
+     </main>
+   );
+ }
+diff --git a/apps/web/lib/recovery.ts b/apps/web/lib/recovery.ts
+new file mode 100755
+index 0000000..40e633e
+--- /dev/null
++++ b/apps/web/lib/recovery.ts
+@@ -0,0 +1,57 @@
++/**
++ * The recovery link Supabase emails carries its session in the URL fragment.
++ *
++ * A fragment never reaches a server, so the page reads it in the browser and hands
++ * the tokens to the BFF exactly once. This module is free of framework imports, the
++ * way lib/csrf.ts is, so the parsing can be unit-tested without booting Next:
++ * `tests/web/recovery.test.mjs`.
++ *
++ * The link is also the only place a person can arrive with an expired or already-used
++ * token, so "what does this link say" is a real answer and not an afterthought.
++ */
++
++export interface RecoverySession {
++  accessToken: string;
++  refreshToken: string;
++}
++
++export type RecoveryLink =
++  | { ok: true; session: RecoverySession }
++  | { ok: false; message: string };
++
++/** The shortest password we accept when someone is setting a new one. */
++export const MIN_PASSWORD_LENGTH = 8;
++
++/**
++ * Read `#access_token=…&refresh_token=…&type=recovery`, or the error Supabase puts
++ * there when the link is spent.
++ */
++export function readRecoveryFragment(hash: string): RecoveryLink {
++  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
++
++  const error = params.get('error_description') ?? params.get('error');
++  if (error) {
++    return { ok: false, message: 'That reset link has expired or was already used. Request a new one.' };
++  }
++
++  const type = params.get('type');
++  if (type && type !== 'recovery') {
++    return { ok: false, message: 'That link is not a password reset link.' };
++  }
++
++  const accessToken = params.get('access_token');
++  const refreshToken = params.get('refresh_token');
++  if (!accessToken || !refreshToken) {
++    return { ok: false, message: 'Open the link from the reset email to choose a new password.' };
++  }
++
++  return { ok: true, session: { accessToken, refreshToken } };
++}
++
++/** Null when the password is acceptable, otherwise what to tell the person. */
++export function passwordProblem(password: string): string | null {
++  if (password.length < MIN_PASSWORD_LENGTH) {
++    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
++  }
++  return null;
++}
+diff --git a/tests/web/recovery.test.mjs b/tests/web/recovery.test.mjs
+new file mode 100755
+index 0000000..28e7eb9
+--- /dev/null
++++ b/tests/web/recovery.test.mjs
+@@ -0,0 +1,57 @@
++/**
++ * Reading the reset link, and the password rule the page and the route share.
++ *
++ * The fragment is the whole contract with Supabase's mail: get it wrong and a real
++ * link looks broken, or a spent one looks fine until the API refuses it.
++ */
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { MIN_PASSWORD_LENGTH, passwordProblem, readRecoveryFragment } from '../../apps/web/lib/recovery.ts';
++
++test('a recovery fragment yields its two tokens', () => {
++  const link = readRecoveryFragment(
++    '#access_token=at-123&expires_in=3600&refresh_token=rt-456&token_type=bearer&type=recovery',
++  );
++  assert.equal(link.ok, true);
++  assert.deepEqual(link.session, { accessToken: 'at-123', refreshToken: 'rt-456' });
++});
++
++test('a fragment without the leading hash reads the same', () => {
++  const link = readRecoveryFragment('access_token=at-123&refresh_token=rt-456&type=recovery');
++  assert.equal(link.ok, true);
++});
++
++test('a spent link says so, using the error Supabase put in the fragment', () => {
++  const link = readRecoveryFragment(
++    '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired',
++  );
++  assert.equal(link.ok, false);
++  assert.match(link.message, /expired|already used/i);
++});
++
++test('a link with only one token is refused rather than half-used', () => {
++  const link = readRecoveryFragment('#access_token=at-123&type=recovery');
++  assert.equal(link.ok, false);
++});
++
++test('an empty fragment asks for the email link instead of pretending', () => {
++  const link = readRecoveryFragment('');
++  assert.equal(link.ok, false);
++  assert.match(link.message, /reset email/i);
++});
++
++test('a signup confirmation link is not a reset link', () => {
++  const link = readRecoveryFragment('#access_token=at-123&refresh_token=rt-456&type=signup');
++  assert.equal(link.ok, false);
++});
++
++test('a short password is refused with the minimum in the message', () => {
++  const complaint = passwordProblem('short');
++  assert.equal(typeof complaint, 'string');
++  assert.match(String(complaint), new RegExp(String(MIN_PASSWORD_LENGTH)));
++});
++
++test('a long enough password is accepted', () => {
++  assert.equal(passwordProblem('correct horse battery'), null);
++  assert.equal(passwordProblem('x'.repeat(MIN_PASSWORD_LENGTH)), null);
++});
+-- 
+2.34.1
+
+diff --git a/apps/api/src/audit/audit-query.repository.ts b/apps/api/src/audit/audit-query.repository.ts
+new file mode 100644
+index 0000000..e3f055e
+--- /dev/null
++++ b/apps/api/src/audit/audit-query.repository.ts
+@@ -0,0 +1,78 @@
++import { Injectable } from '@nestjs/common';
++import type { PoolClient } from 'pg';
++import type { AuditEventSummary } from '@techmap/contracts';
++import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../common/pagination';
++
++/**
++ * Sort allowlist for the audit trail. Newest first is the only default that makes
++ * sense: the question is almost always "what happened", not "what happened first".
++ */
++export const AUDIT_SORTS: SortSpec = {
++  columns: {
++    createdAt: { expr: 'a.created_at', cast: 'timestamptz' },
++    action: { expr: 'a.action', cast: 'text' },
++  },
++  default: 'createdAt',
++  defaultDirection: 'desc',
++};
++
++interface AuditRow {
++  id: string;
++  action: string;
++  target_type: string;
++  target_id: string | null;
++  outcome: 'success' | 'failure';
++  actor_user_id: string | null;
++  actor_email: string | null;
++  request_id: string | null;
++  created_at: Date;
++}
++
++/**
++ * Read side of the audit trail.
++ *
++ * The write side is the audit port, used inside the mutation's transaction. This
++ * only reads, and it reads the same rows the app already writes: no second log, no
++ * derived copy that can drift from what actually happened.
++ *
++ * The actor is joined to `users` because "who" is the whole question, and a uuid is
++ * not an answer. The users policy lets anyone who shares the tenant read the row, so
++ * the join works for every role that can read the trail.
++ */
++@Injectable()
++export class AuditQueryRepository {
++  async list(
++    client: PoolClient,
++    tenantId: string,
++    options: { search?: string | null | undefined; page: PageQuery },
++  ): Promise<Paged<AuditEventSummary>> {
++    return pagedQuery<AuditRow, AuditEventSummary>({
++      client,
++      select:
++        'a.id, a.action, a.target_type, a.target_id, a.outcome, a.actor_user_id, u.email as actor_email, a.request_id, a.created_at',
++      from: 'audit_events a left join users u on u.id = a.actor_user_id',
++      where: ['a.tenant_id = $1'],
++      values: [tenantId],
++      page: options.page,
++      // One search box over the three things a person actually types: what happened,
++      // what kind of thing it happened to, and who did it.
++      search: {
++        expr: "concat_ws(' ', a.action, a.target_type, u.email)",
++        value: options.search ?? null,
++      },
++      idExpr: 'a.id',
++      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
++      map: (row) => ({
++        id: row.id,
++        action: row.action,
++        targetType: row.target_type,
++        targetId: row.target_id,
++        outcome: row.outcome,
++        actorUserId: row.actor_user_id,
++        actorEmail: row.actor_email,
++        requestId: row.request_id,
++        createdAt: row.created_at.toISOString(),
++      }),
++    });
++  }
++}
+diff --git a/apps/api/src/audit/audit-read.service.spec.ts b/apps/api/src/audit/audit-read.service.spec.ts
+new file mode 100644
+index 0000000..6b0a9c1
+--- /dev/null
++++ b/apps/api/src/audit/audit-read.service.spec.ts
+@@ -0,0 +1,81 @@
++import { ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
++import type { PoolClient } from 'pg';
++import { parsePageQuery } from '../common/pagination';
++import type { RequestContext } from '../common/request-context';
++import { UnitOfWork } from '../database/unit-of-work';
++import { AUDIT_SORTS, AuditQueryRepository } from './audit-query.repository';
++import { AuditReadService } from './audit-read.service';
++
++const context: RequestContext = {
++  userId: 'user-1',
++  aal: 'aal2',
++  tenantId: 'tenant-1',
++  role: 'viewer',
++  requestId: 'req-1',
++};
++
++const event = {
++  id: 'audit-1',
++  action: 'site.renamed',
++  targetType: 'site',
++  targetId: 'site-1',
++  outcome: 'success' as const,
++  actorUserId: 'user-1',
++  actorEmail: 'mo@example.com',
++  requestId: 'req-1',
++  createdAt: '2026-12-23T00:00:00.000Z',
++};
++
++function harness(options: { withDatabase?: boolean } = {}) {
++  const client = {} as PoolClient;
++  const calls: { claims: unknown; tenantId?: string; search?: string | null }[] = [];
++  const unitOfWork = {
++    withTenantContext: async (claims: unknown, work: (c: PoolClient) => Promise<unknown>) => {
++      calls.push({ claims });
++      return work(client);
++    },
++  } as unknown as UnitOfWork;
++  const repository = {
++    list: async (_client: PoolClient, tenantId: string, received: { search?: string | null }) => {
++      calls.push({ claims: null, tenantId, search: received.search ?? null });
++      return { data: [event], page: { limit: 25, total: 1, nextCursor: null } };
++    },
++  } as unknown as AuditQueryRepository;
++  const service = new AuditReadService(options.withDatabase === false ? null : unitOfWork, repository);
++  return { service, calls };
++}
++
++const page = parsePageQuery({}, AUDIT_SORTS);
++
++describe('AuditReadService (unit)', () => {
++  it('answers a viewer, because the trail is readable by everyone in the tenant', async () => {
++    const { service } = harness();
++    const result = await service.list(context, { page, search: null });
++    expect(result.data).toHaveLength(1);
++    expect(result.data[0]?.action).toBe('site.renamed');
++    expect(result.data[0]?.actorEmail).toBe('mo@example.com');
++  });
++
++  it('reads inside the tenant context, never from the pool', async () => {
++    const { service, calls } = harness();
++    await service.list(context, { page, search: 'site.renamed' });
++    expect(calls[0]?.claims).toMatchObject({ sub: 'user-1', tenant_id: 'tenant-1' });
++    expect(calls[1]?.tenantId).toBe('tenant-1');
++    expect(calls[1]?.search).toBe('site.renamed');
++  });
++
++  it('refuses a role the matrix does not list, before any query runs', async () => {
++    const { service, calls } = harness();
++    await expect(
++      service.list({ ...context, role: 'contractor' }, { page, search: null }),
++    ).rejects.toBeInstanceOf(ForbiddenException);
++    expect(calls).toHaveLength(0);
++  });
++
++  it('says the database is not configured instead of failing obscurely', async () => {
++    const { service } = harness({ withDatabase: false });
++    await expect(service.list(context, { page, search: null })).rejects.toBeInstanceOf(
++      ServiceUnavailableException,
++    );
++  });
++});
+diff --git a/apps/api/src/audit/audit-read.service.ts b/apps/api/src/audit/audit-read.service.ts
+new file mode 100644
+index 0000000..d413ce6
+--- /dev/null
++++ b/apps/api/src/audit/audit-read.service.ts
+@@ -0,0 +1,37 @@
++import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
++import type { AuditEventSummary } from '@techmap/contracts';
++import type { Paged, PageQuery } from '../common/pagination';
++import { assertCan } from '../auth/permissions';
++import { UnitOfWork } from '../database/unit-of-work';
++import { claimsFor, type RequestContext } from '../common/request-context';
++import { AuditQueryRepository } from './audit-query.repository';
++
++/**
++ * The read half of the audit module.
++ *
++ * Every change already writes a row through the audit port; until now nothing showed
++ * them, so "who renamed this site, and when" was answerable only with a SQL client.
++ * This answers it in the product, inside the same tenant context as every other read.
++ */
++@Injectable()
++export class AuditReadService {
++  constructor(
++    @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
++    private readonly repository: AuditQueryRepository,
++  ) {}
++
++  private get db(): UnitOfWork {
++    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
++    return this.unitOfWork;
++  }
++
++  async list(
++    context: RequestContext,
++    options: { search?: string | null | undefined; page: PageQuery },
++  ): Promise<Paged<AuditEventSummary>> {
++    assertCan(context.role, 'audit', 'read');
++    return this.db.withTenantContext(claimsFor(context), (client) =>
++      this.repository.list(client, context.tenantId, options),
++    );
++  }
++}
+diff --git a/apps/api/src/audit/audit.module.ts b/apps/api/src/audit/audit.module.ts
+index 89b6e62..c15dccc 100644
+--- a/apps/api/src/audit/audit.module.ts
++++ b/apps/api/src/audit/audit.module.ts
+@@ -1,10 +1,22 @@
+ import { Global, Module } from '@nestjs/common';
+ import { AUDIT_PORT } from './audit.port';
+ import { PostgresAuditAdapter } from './postgres-audit.adapter';
++import { AuditQueryRepository } from './audit-query.repository';
++import { AuditReadService } from './audit-read.service';
++import { AuditController } from './presentation/audit.controller';
+ 
++/**
++ * Audit has two halves that must not be confused: the port every use case writes
++ * through inside its own transaction, and the read side behind GET /v1/audit.
++ */
+ @Global()
+ @Module({
+-  providers: [{ provide: AUDIT_PORT, useClass: PostgresAuditAdapter }],
++  controllers: [AuditController],
++  providers: [
++    { provide: AUDIT_PORT, useClass: PostgresAuditAdapter },
++    AuditQueryRepository,
++    AuditReadService,
++  ],
+   exports: [AUDIT_PORT],
+ })
+ export class AuditModule {}
+diff --git a/apps/api/src/audit/presentation/audit.controller.ts b/apps/api/src/audit/presentation/audit.controller.ts
+new file mode 100644
+index 0000000..26edc69
+--- /dev/null
++++ b/apps/api/src/audit/presentation/audit.controller.ts
+@@ -0,0 +1,41 @@
++import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
++import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
++import type { AuditEventSummary } from '@techmap/contracts';
++import { AuthGuard, type AuthenticatedRequest } from '../../auth/auth.guard';
++import { RequestContextFactory } from '../../auth/request-context.factory';
++import {
++  parsePageQuery,
++  searchTerm,
++  type Paged,
++  type RawPageQuery,
++} from '../../common/pagination';
++import { type RequestContext } from '../../common/request-context';
++import { AuditReadService } from '../audit-read.service';
++import { AUDIT_SORTS } from '../audit-query.repository';
++
++@ApiTags('audit')
++@ApiBearerAuth()
++@Controller({ path: 'audit', version: '1' })
++@UseGuards(AuthGuard)
++export class AuditController {
++  constructor(
++    private readonly audit: AuditReadService,
++    private readonly contextFactory: RequestContextFactory,
++  ) {}
++
++  private context(request: AuthenticatedRequest): Promise<RequestContext> {
++    return this.contextFactory.fromRequest(request);
++  }
++
++  @Get()
++  @ApiOperation({ summary: 'The tenant audit trail: who changed what, newest first' })
++  async list(
++    @Req() request: AuthenticatedRequest,
++    @Query() query: RawPageQuery,
++  ): Promise<Paged<AuditEventSummary>> {
++    return this.audit.list(await this.context(request), {
++      search: searchTerm(query.q),
++      page: parsePageQuery(query, AUDIT_SORTS),
++    });
++  }
++}
+diff --git a/apps/api/src/auth/permissions.ts b/apps/api/src/auth/permissions.ts
+index 8fd95d6..006a1ba 100644
+--- a/apps/api/src/auth/permissions.ts
++++ b/apps/api/src/auth/permissions.ts
+@@ -13,7 +13,8 @@ export type Resource =
+   | 'network'
+   | 'vlan'
+   | 'connection'
+-  | 'membership';
++  | 'membership'
++  | 'audit';
+ export type Action = 'read' | 'create' | 'update';
+ 
+ /**
+@@ -90,6 +91,14 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
+     create: ['tenant_owner', 'tenant_admin'],
+     update: ['tenant_owner', 'tenant_admin'],
+   },
++  // The audit trail is a read-only record of what everyone in the tenant did, so
++  // everyone in the tenant can read it. Nothing is written through this resource:
++  // the rows come from the audit port, inside the mutation's own transaction.
++  audit: {
++    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
++    create: [],
++    update: [],
++  },
+ };
+ 
+ export function can(role: string, resource: Resource, action: Action): boolean {
+diff --git a/apps/web/app/audit/page.tsx b/apps/web/app/audit/page.tsx
+new file mode 100644
+index 0000000..a08a571
+--- /dev/null
++++ b/apps/web/app/audit/page.tsx
+@@ -0,0 +1,101 @@
++'use client';
++
++import { useState } from 'react';
++import type { AuditEventSummary } from '@techmap/contracts';
++import { usePagedApi } from '../../lib/use-api';
++import { Pager } from '../../components/pager';
++import { SearchBox } from '../../components/search-box';
++
++/**
++ * What happened, who did it and when.
++ *
++ * Every change already writes an audit row inside its own transaction; this is the
++ * screen that reads them, so "who renamed this site, and when" is a question the
++ * product answers instead of a question for a SQL client.
++ *
++ * The time is rendered from the ISO string rather than through a locale formatter:
++ * the page is server-rendered too, and a locale that differs between the server and
++ * the browser is a hydration mismatch for a timestamp nobody asked to localise.
++ */
++function when(iso: string): string {
++  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
++}
++
++export default function AuditPage() {
++  const [query, setQuery] = useState('');
++  const events = usePagedApi<AuditEventSummary>(`/api/v1/audit?q=${encodeURIComponent(query)}`);
++
++  return (
++    <main>
++      <h1>Activity</h1>
++      <p>
++        <small>
++          Every change in this tenant is recorded with the person who made it. Search by
++          what happened (<code>site.renamed</code>), the kind of thing it happened to
++          (<code>site</code>) or the person&apos;s email.
++        </small>
++      </p>
++
++      {events.error ? (
++        <p role="alert" style={{ color: '#b91c1c' }}>
++          {events.error}{' '}
++          {events.canRetry ? (
++            <button type="button" onClick={() => events.reload()}>
++              Try again
++            </button>
++          ) : null}
++        </p>
++      ) : null}
++
++      <SearchBox placeholder="Search by action, target or person" onSearch={setQuery} />
++
++      {events.busy ? (
++        <p>Loading…</p>
++      ) : (events.data ?? []).length === 0 ? (
++        <p>{query ? `Nothing matches "${query}".` : 'No changes recorded yet.'}</p>
++      ) : (
++        <table>
++          <thead>
++            <tr>
++              <th scope="col">When (UTC)</th>
++              <th scope="col">Who</th>
++              <th scope="col">What</th>
++              <th scope="col">Target</th>
++              <th scope="col">Result</th>
++            </tr>
++          </thead>
++          <tbody>
++            {(events.data ?? []).map((event) => (
++              <tr key={event.id}>
++                <td title={event.createdAt}>
++                  <small>{when(event.createdAt)}</small>
++                </td>
++                <td>{event.actorEmail ?? <small>unknown</small>}</td>
++                <td>
++                  <code>{event.action}</code>
++                </td>
++                <td>
++                  {event.targetType}
++                  {event.targetId ? <small> {event.targetId.slice(0, 8)}</small> : null}
++                </td>
++                <td>
++                  {event.outcome === 'failure' ? (
++                    <small style={{ color: '#b91c1c' }}>failed</small>
++                  ) : (
++                    <small style={{ color: '#166534' }}>done</small>
++                  )}
++                </td>
++              </tr>
++            ))}
++          </tbody>
++        </table>
++      )}
++
++      <Pager page={events.page} atFirstPage={events.atFirstPage} onNext={events.next} onPrevious={events.previous} />
++
++      <p>
++        <a href="/sites">Sites</a> · <a href="/members">Members</a> · <a href="/customers">Customers</a>
++      </p>
++    </main>
++  );
++}
+diff --git a/apps/web/app/members/page.tsx b/apps/web/app/members/page.tsx
+index ad9ee1f..0b64e45 100644
+--- a/apps/web/app/members/page.tsx
++++ b/apps/web/app/members/page.tsx
+@@ -240,7 +240,7 @@ export default function MembersPage() {
+       </p>
+ 
+       <p>
+-        <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a>
++        <a href="/customers">Customers</a> · <a href="/assets">Assets</a> · <a href="/networks">Networks</a> · <a href="/audit">Activity</a>
+       </p>
+     </main>
+   );
+diff --git a/apps/web/app/sites/page.tsx b/apps/web/app/sites/page.tsx
+index e016e21..238aa97 100644
+--- a/apps/web/app/sites/page.tsx
++++ b/apps/web/app/sites/page.tsx
+@@ -197,7 +197,7 @@ export default function SitesPage() {
+       )}
+ 
+       <p>
+-        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
++        <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/audit">Activity</a>
+       </p>
+       <SearchBox placeholder="Search by name" onSearch={setQuery} />
+       <Pager page={sites.page} atFirstPage={sites.atFirstPage} onNext={sites.next} onPrevious={sites.previous} />
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 5d69886..76cfbee 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -383,6 +383,26 @@ export interface DocumentStoragePolicy {
+   allowedMimeTypes: string[];
+ }
+ 
++/**
++ * One row of the audit trail: who changed what, and when.
++ *
++ * `action` is the dotted name the use case wrote (`site.renamed`), `targetType`
++ * and `targetId` point at the row it touched, and `actorEmail` is the address of
++ * the person who did it, joined for display because a uuid answers nothing a
++ * person asked.
++ */
++export interface AuditEventSummary {
++  id: string;
++  action: string;
++  targetType: string;
++  targetId: string | null;
++  outcome: 'success' | 'failure';
++  actorUserId: string | null;
++  actorEmail: string | null;
++  requestId: string | null;
++  createdAt: string;
++}
++
+ /**
+  * Pagination contract shared by every list endpoint.
+  *
+-- 
+2.34.1
+
+diff --git a/apps/web/app/diagrams/page.tsx b/apps/web/app/diagrams/page.tsx
+index efc85ac..e764854 100644
+--- a/apps/web/app/diagrams/page.tsx
++++ b/apps/web/app/diagrams/page.tsx
+@@ -1,6 +1,6 @@
+ 'use client';
+ 
+-import { useEffect, useState } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
+ import { apiFetch } from '../../lib/session-client';
+ import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+@@ -55,6 +55,37 @@ interface Edge {
+ 
+ const NODE_WIDTH = 120;
+ const NODE_HEIGHT = 40;
++const CANVAS_WIDTH = 640;
++const CANVAS_HEIGHT = 320;
++/** Arrow-key step, and the pause before a nudge is saved. */
++const NUDGE_STEP = 10;
++const NUDGE_SAVE_MS = 500;
++
++/**
++ * Where a node sits, in the SVG's own coordinates.
++ *
++ * The viewBox is fixed and the element is fluid, so a pointer's client position has
++ * to go through the screen CTM to mean anything: without that, a node jumps by the
++ * ratio between the rendered width and 640 the moment the window is not exactly the
++ * size the diagram was drawn at.
++ */
++function toUserUnits(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
++  const point = svg.createSVGPoint();
++  point.x = clientX;
++  point.y = clientY;
++  const matrix = svg.getScreenCTM();
++  if (!matrix) return { x: clientX, y: clientY };
++  const local = point.matrixTransform(matrix.inverse());
++  return { x: local.x, y: local.y };
++}
++
++/** Keep a node on the page and on whole units, so stored positions stay readable. */
++function clampPosition(x: number, y: number): { x: number; y: number } {
++  return {
++    x: Math.max(0, Math.min(CANVAS_WIDTH - NODE_WIDTH, Math.round(x))),
++    y: Math.max(0, Math.min(CANVAS_HEIGHT - NODE_HEIGHT, Math.round(y))),
++  };
++}
+ 
+ export default function DiagramsPage() {
+   const customers = useEntityPicker<Customer>('/api/v1/customers');
+@@ -82,6 +113,35 @@ export default function DiagramsPage() {
+   const [edgeKind, setEdgeKind] = useState<EdgeKind>('physical');
+   const [message, setMessage] = useState('');
+ 
++  // Positions the person has moved on screen but the API has not confirmed yet.
++  const [moved, setMoved] = useState<Record<string, { x: number; y: number }>>({});
++  const [dragging, setDragging] = useState<{ id: string; offsetX: number; offsetY: number } | null>(null);
++  const [savingPosition, setSavingPosition] = useState('');
++  const svgRef = useRef<SVGSVGElement | null>(null);
++  const nudgeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
++
++  useEffect(() => () => {
++    if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
++  }, []);
++
++  // An override is only there until the server agrees: once the reloaded node sits
++  // where it was dropped, the stored value is the truth again.
++  useEffect(() => {
++    if (!nodes.data) return;
++    setMoved((current) => {
++      let changed = false;
++      const next = { ...current };
++      for (const node of nodes.data ?? []) {
++        const pending = next[node.id];
++        if (pending && pending.x === node.x && pending.y === node.y) {
++          delete next[node.id];
++          changed = true;
++        }
++      }
++      return changed ? next : current;
++    });
++  }, [nodes.data]);
++
+   useEffect(() => {
+     const first = customers.data?.[0];
+     if (!customerId && first) setCustomerId(first.id);
+@@ -92,11 +152,11 @@ export default function DiagramsPage() {
+     if (!siteId && first) setSiteId(first.id);
+   }, [sites.data, siteId]);
+ 
+-  async function send(path: string, body: unknown, onDone: () => void) {
++  async function send(path: string, body: unknown, onDone: () => void, method: 'POST' | 'PUT' = 'POST') {
+     setMessage('');
+     try {
+-      const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
+-      if (response.status === 201) {
++      const response = await apiFetch(path, { method, body: JSON.stringify(body) });
++      if (response.ok) {
+         onDone();
+         return;
+       }
+@@ -109,6 +169,96 @@ export default function DiagramsPage() {
+     }
+   }
+ 
++  /** Where a node is on screen: the pending position if it has one, otherwise the stored one. */
++  function positionOf(node: Node): { x: number; y: number } {
++    return moved[node.id] ?? { x: node.x, y: node.y };
++  }
++
++  async function savePosition(nodeId: string, x: number, y: number): Promise<void> {
++    setSavingPosition(nodeId);
++    setMessage('');
++    try {
++      const response = await apiFetch(`/api/v1/diagram-nodes/${nodeId}`, {
++        method: 'PUT',
++        body: JSON.stringify({ x, y }),
++      });
++      if (!response.ok) {
++        const problem = await readApiError(response);
++        setMessage(
++          problem.code === 'PERMISSION_DENIED'
++            ? 'Your role cannot move nodes.'
++            : (problem.message ?? 'Could not save the new position.'),
++        );
++        // The node goes back to where the server still has it.
++        setMoved((current) => {
++          const next = { ...current };
++          delete next[nodeId];
++          return next;
++        });
++        return;
++      }
++      nodes.reload();
++    } catch {
++      setMessage('The API did not answer, so the new position was not saved.');
++    } finally {
++      setSavingPosition('');
++    }
++  }
++
++  function onNodePointerDown(event: React.PointerEvent<SVGGElement>, node: Node) {
++    if (event.pointerType === 'mouse' && event.button !== 0) return;
++    const svg = svgRef.current;
++    if (!svg) return;
++    const point = toUserUnits(svg, event.clientX, event.clientY);
++    const current = positionOf(node);
++    setDragging({ id: node.id, offsetX: point.x - current.x, offsetY: point.y - current.y });
++    event.currentTarget.setPointerCapture(event.pointerId);
++    event.preventDefault();
++  }
++
++  function onNodePointerMove(event: React.PointerEvent<SVGGElement>, node: Node) {
++    if (!dragging || dragging.id !== node.id) return;
++    const svg = svgRef.current;
++    if (!svg) return;
++    const point = toUserUnits(svg, event.clientX, event.clientY);
++    const next = clampPosition(point.x - dragging.offsetX, point.y - dragging.offsetY);
++    setMoved((current) => ({ ...current, [node.id]: next }));
++  }
++
++  function onNodePointerUp(event: React.PointerEvent<SVGGElement>, node: Node) {
++    if (!dragging || dragging.id !== node.id) return;
++    setDragging(null);
++    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
++      event.currentTarget.releasePointerCapture(event.pointerId);
++    }
++    const next = moved[node.id];
++    if (!next || (next.x === node.x && next.y === node.y)) return;
++    void savePosition(node.id, next.x, next.y);
++  }
++
++  /** Arrow keys move the node too: a diagram only a mouse can arrange is one half the team cannot arrange. */
++  function onNodeKeyDown(event: React.KeyboardEvent<SVGGElement>, node: Node) {
++    const step = event.shiftKey ? NUDGE_STEP * 5 : NUDGE_STEP;
++    const delta =
++      event.key === 'ArrowLeft'
++        ? { x: -step, y: 0 }
++        : event.key === 'ArrowRight'
++          ? { x: step, y: 0 }
++          : event.key === 'ArrowUp'
++            ? { x: 0, y: -step }
++            : event.key === 'ArrowDown'
++              ? { x: 0, y: step }
++              : null;
++    if (!delta) return;
++    event.preventDefault();
++    const current = positionOf(node);
++    const next = clampPosition(current.x + delta.x, current.y + delta.y);
++    setMoved((state) => ({ ...state, [node.id]: next }));
++    // Holding an arrow key should not fire a request per key press.
++    if (nudgeTimer.current) clearTimeout(nudgeTimer.current);
++    nudgeTimer.current = setTimeout(() => void savePosition(node.id, next.x, next.y), NUDGE_SAVE_MS);
++  }
++
+   const nodeList = nodes.data ?? [];
+   const edgeList = edges.data ?? [];
+   const failure = customers.error || sites.error || diagrams.error || nodes.error || edges.error;
+@@ -195,6 +345,7 @@ export default function DiagramsPage() {
+       {diagramId ? (
+         <>
+           <svg
++            ref={svgRef}
+             role="img"
+             aria-label="Diagram preview"
+             width="100%"
+@@ -206,36 +357,59 @@ export default function DiagramsPage() {
+               const from = nodeList.find((node) => node.id === edge.fromNodeId);
+               const to = nodeList.find((node) => node.id === edge.toNodeId);
+               if (!from || !to) return null;
++              const fromAt = positionOf(from);
++              const toAt = positionOf(to);
+               return (
+                 <line
+                   key={edge.id}
+-                  x1={from.x + NODE_WIDTH / 2}
+-                  y1={from.y + NODE_HEIGHT / 2}
+-                  x2={to.x + NODE_WIDTH / 2}
+-                  y2={to.y + NODE_HEIGHT / 2}
++                  x1={fromAt.x + NODE_WIDTH / 2}
++                  y1={fromAt.y + NODE_HEIGHT / 2}
++                  x2={toAt.x + NODE_WIDTH / 2}
++                  y2={toAt.y + NODE_HEIGHT / 2}
+                   stroke="#3f3f46"
+                   strokeWidth={1.5}
+                   strokeDasharray={edge.kind === 'logical' ? '6 4' : undefined}
+                 />
+               );
+             })}
+-            {nodeList.map((node) => (
+-              <g key={node.id}>
+-                <rect
+-                  x={node.x}
+-                  y={node.y}
+-                  width={NODE_WIDTH}
+-                  height={NODE_HEIGHT}
+-                  rx={4}
+-                  fill={node.assetId ? '#e0f2fe' : '#ffffff'}
+-                  stroke="#3f3f46"
+-                />
+-                <text x={node.x + 8} y={node.y + 24} fontSize="11" fill="#18181b">
+-                  {node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label}
+-                </text>
+-              </g>
+-            ))}
++            {nodeList.map((node) => {
++              const at = positionOf(node);
++              const active = dragging?.id === node.id;
++              return (
++                <g
++                  key={node.id}
++                  tabIndex={0}
++                  role="button"
++                  aria-label={`Node ${node.label}. Drag it, or use the arrow keys, to move it.`}
++                  style={{ cursor: active ? 'grabbing' : 'grab', touchAction: 'none' }}
++                  onPointerDown={(event) => onNodePointerDown(event, node)}
++                  onPointerMove={(event) => onNodePointerMove(event, node)}
++                  onPointerUp={(event) => onNodePointerUp(event, node)}
++                  onPointerCancel={(event) => onNodePointerUp(event, node)}
++                  onKeyDown={(event) => onNodeKeyDown(event, node)}
++                >
++                  <rect
++                    x={at.x}
++                    y={at.y}
++                    width={NODE_WIDTH}
++                    height={NODE_HEIGHT}
++                    rx={4}
++                    fill={node.assetId ? '#e0f2fe' : '#ffffff'}
++                    stroke={active ? '#2563eb' : '#3f3f46'}
++                  />
++                  <text x={at.x + 8} y={at.y + 24} fontSize="11" fill="#18181b">
++                    {node.label.length > 16 ? `${node.label.slice(0, 16)}…` : node.label}
++                  </text>
++                </g>
++              );
++            })}
+           </svg>
++          <p>
++            <small>
++              Drag a node to move it, or focus one and use the arrow keys (shift for bigger steps). The position is
++              saved as you drop it. {savingPosition ? 'Saving the new position…' : ''}
++            </small>
++          </p>
+           <p>
+             <small>
+               Blue nodes reference a canonical asset; white nodes are annotations. Documented only: nothing here is an
+@@ -327,11 +501,14 @@ export default function DiagramsPage() {
+             <p>No nodes yet.</p>
+           ) : (
+             <ul>
+-              {nodeList.map((node) => (
+-                <li key={node.id}>
+-                  {node.label} <small>({node.shape}, {node.x}, {node.y})</small>
+-                </li>
+-              ))}
++              {nodeList.map((node) => {
++                const at = positionOf(node);
++                return (
++                  <li key={node.id}>
++                    {node.label} <small>({node.shape}, {at.x}, {at.y})</small>
++                  </li>
++                );
++              })}
+             </ul>
+           )}
+ 
+-- 
+2.34.1
+
+diff --git a/apps/api/src/modules/customers/infrastructure/customer.repository.ts b/apps/api/src/modules/customers/infrastructure/customer.repository.ts
+index ba825da..32378e4 100644
+--- a/apps/api/src/modules/customers/infrastructure/customer.repository.ts
++++ b/apps/api/src/modules/customers/infrastructure/customer.repository.ts
+@@ -64,17 +64,24 @@ export class CustomerRepository {
+     customerId: string,
+     includeArchived = false,
+   ): Promise<SiteSummary[]> {
+-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
+-      `select id, customer_id, name, created_at from sites
++    const { rows } = await client.query<{
++      id: string;
++      customer_id: string;
++      name: string;
++      created_at: Date;
++      archived_at: Date | null;
++    }>(
++      `select id, customer_id, name, created_at, archived_at from sites
+         where tenant_id = $1 and customer_id = $2 and ($3::boolean or archived_at is null)
+         order by created_at desc`,
+       [tenantId, customerId, includeArchived],
+     );
+-    return rows.map((row: { id: string; customer_id: string; name: string; created_at: Date }) => ({
++    return rows.map((row) => ({
+       id: row.id,
+       customerId: row.customer_id,
+       name: row.name,
+       createdAt: row.created_at.toISOString(),
++      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+     }));
+   }
+ 
+@@ -82,12 +89,24 @@ export class CustomerRepository {
+     client: PoolClient,
+     input: { tenantId: string; customerId: string; name: string; createdBy: string },
+   ): Promise<SiteSummary> {
+-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
+-      'insert into sites (tenant_id, customer_id, name, created_by) values ($1, $2, $3, $4) returning id, customer_id, name, created_at',
++    const { rows } = await client.query<{
++      id: string;
++      customer_id: string;
++      name: string;
++      created_at: Date;
++      archived_at: Date | null;
++    }>(
++      'insert into sites (tenant_id, customer_id, name, created_by) values ($1, $2, $3, $4) returning id, customer_id, name, created_at, archived_at',
+       [input.tenantId, input.customerId, input.name, input.createdBy],
+     );
+     const row = rows[0];
+     if (!row) throw new Error('Insert returned no row');
+-    return { id: row.id, customerId: row.customer_id, name: row.name, createdAt: row.created_at.toISOString() };
++    return {
++      id: row.id,
++      customerId: row.customer_id,
++      name: row.name,
++      createdAt: row.created_at.toISOString(),
++      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
++    };
+   }
+ }
+diff --git a/apps/api/src/modules/network/application/network.service.ts b/apps/api/src/modules/network/application/network.service.ts
+index 158d77c..e0d747c 100644
+--- a/apps/api/src/modules/network/application/network.service.ts
++++ b/apps/api/src/modules/network/application/network.service.ts
+@@ -469,6 +469,7 @@ export class NetworkService {
+         label: input.label,
+         notes: input.notes,
+         provenance: 'documented' as const,
++        archivedAt: null,
+         endpoints,
+       };
+     });
+diff --git a/apps/api/src/modules/network/infrastructure/network.repository.ts b/apps/api/src/modules/network/infrastructure/network.repository.ts
+index 6d6f837..224055a 100644
+--- a/apps/api/src/modules/network/infrastructure/network.repository.ts
++++ b/apps/api/src/modules/network/infrastructure/network.repository.ts
+@@ -29,6 +29,7 @@ interface NetworkRow {
+   kind: NetworkKind;
+   description: string | null;
+   provenance: Provenance;
++  archived_at: Date | null;
+ }
+ 
+ interface SegmentRow {
+@@ -55,6 +56,7 @@ interface ConnectionRow {
+   label: string | null;
+   notes: string | null;
+   provenance: Provenance;
++  archived_at: Date | null;
+   /** Selected for the list cursor only; not part of the summary. */
+   created_at: Date;
+ }
+@@ -68,10 +70,10 @@ interface EndpointRow {
+ }
+ 
+ const VLAN_COLUMNS = 'id, site_id, vlan_number, name, description, provenance';
+-const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance';
++const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance, archived_at';
+ const SEGMENT_COLUMNS = 'id, network_id, text(cidr) as cidr, name, host(gateway) as gateway, vlan_id, provenance';
+ const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance';
+-const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance';
++const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
+ const ENDPOINT_COLUMNS = 'id, connection_id, position, interface_id, asset_id';
+ 
+ const toVlan = (row: VlanRow): VlanSummary => ({
+@@ -90,6 +92,7 @@ const toNetwork = (row: NetworkRow): NetworkSummary => ({
+   kind: row.kind,
+   description: row.description,
+   provenance: row.provenance,
++  archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+ });
+ 
+ const toSegment = (row: SegmentRow): SegmentSummary => ({
+@@ -421,6 +424,7 @@ export class NetworkRepository {
+       label: row.label,
+       notes: row.notes,
+       provenance: row.provenance,
++      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+       endpoints: [] as ConnectionEndpointSummary[],
+     }));
+     if (connections.length === 0) return { data: [], page: paged.page };
+@@ -463,6 +467,7 @@ export class NetworkRepository {
+       label: row.label,
+       notes: row.notes,
+       provenance: row.provenance,
++      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+       endpoints: endpoints.rows.map(toEndpoint),
+     };
+   }
+diff --git a/apps/api/src/modules/structure/infrastructure/project.repository.ts b/apps/api/src/modules/structure/infrastructure/project.repository.ts
+index b34fe59..4922b8b 100644
+--- a/apps/api/src/modules/structure/infrastructure/project.repository.ts
++++ b/apps/api/src/modules/structure/infrastructure/project.repository.ts
+@@ -9,9 +9,10 @@ interface ProjectRow {
+   name: string;
+   description: string | null;
+   created_at: Date;
++  archived_at: Date | null;
+ }
+ 
+-const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at';
++const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at, archived_at';
+ 
+ function toProject(row: ProjectRow): ProjectSummary {
+   return {
+@@ -20,6 +21,7 @@ function toProject(row: ProjectRow): ProjectSummary {
+     name: row.name,
+     description: row.description,
+     createdAt: row.created_at.toISOString(),
++    archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+   };
+ }
+ 
+@@ -96,8 +98,14 @@ export class ProjectRepository {
+   }
+ 
+   async listProjectSites(client: PoolClient, tenantId: string, projectId: string): Promise<SiteSummary[]> {
+-    const { rows } = await client.query<{ id: string; customer_id: string; name: string; created_at: Date }>(
+-      `select s.id, s.customer_id, s.name, s.created_at
++    const { rows } = await client.query<{
++      id: string;
++      customer_id: string;
++      name: string;
++      created_at: Date;
++      archived_at: Date | null;
++    }>(
++      `select s.id, s.customer_id, s.name, s.created_at, s.archived_at
+          from project_sites ps
+          join sites s on s.id = ps.site_id and s.tenant_id = ps.tenant_id
+         where ps.tenant_id = $1 and ps.project_id = $2
+@@ -109,6 +117,7 @@ export class ProjectRepository {
+       customerId: row.customer_id,
+       name: row.name,
+       createdAt: row.created_at.toISOString(),
++      archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+     }));
+   }
+ 
+diff --git a/apps/api/src/modules/structure/infrastructure/site.repository.ts b/apps/api/src/modules/structure/infrastructure/site.repository.ts
+index c83b5b2..24ae1b2 100644
+--- a/apps/api/src/modules/structure/infrastructure/site.repository.ts
++++ b/apps/api/src/modules/structure/infrastructure/site.repository.ts
+@@ -8,9 +8,10 @@ interface SiteRow {
+   customer_id: string;
+   name: string;
+   created_at: Date;
++  archived_at: Date | null;
+ }
+ 
+-const SITE_COLUMNS = 'id, customer_id, name, created_at';
++const SITE_COLUMNS = 'id, customer_id, name, created_at, archived_at';
+ 
+ function toSite(row: SiteRow): SiteSummary {
+   return {
+@@ -18,6 +19,7 @@ function toSite(row: SiteRow): SiteSummary {
+     customerId: row.customer_id,
+     name: row.name,
+     createdAt: row.created_at.toISOString(),
++    archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
+   };
+ }
+ 
+diff --git a/apps/web/app/connections/page.tsx b/apps/web/app/connections/page.tsx
+index bafc9be..092429b 100644
+--- a/apps/web/app/connections/page.tsx
++++ b/apps/web/app/connections/page.tsx
+@@ -5,6 +5,7 @@ import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
+ import { apiFetch } from '../../lib/session-client';
+ import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
++import { ArchiveButton } from '../../components/archive-button';
+ import { Pager } from '../../components/pager';
+ import { SearchBox } from '../../components/search-box';
+ 
+@@ -45,6 +46,7 @@ interface Connection {
+   notes: string | null;
+   provenance: string;
+   endpoints: Endpoint[];
++  archivedAt: string | null;
+ }
+ 
+ export default function ConnectionsPage() {
+@@ -53,8 +55,9 @@ export default function ConnectionsPage() {
+   const sites = useEntityPicker<Site>(customerId ? `/api/v1/sites?customerId=${customerId}` : null);
+   const [siteId, setSiteId] = useState('');
+   const [query, setQuery] = useState('');
++  const [includeArchived, setIncludeArchived] = useState(false);
+   const connections = usePagedApi<Connection>(
+-    siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
++    siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null,
+   );
+   const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
+ 
+@@ -239,6 +242,13 @@ export default function ConnectionsPage() {
+         <ul>
+           {(connections.data ?? []).map((connection) => (
+             <li key={connection.id}>
++              <ArchiveButton
++                resource="connection"
++                id={connection.id}
++                archivedAt={connection.archivedAt}
++                onDone={() => connections.reload()}
++                onError={setMessage}
++              />{' '}
+               {connection.label ? <strong>{connection.label}</strong> : <strong>{connection.kind}</strong>}{' '}
+               <small>
+                 {connection.endpoints
+@@ -257,6 +267,16 @@ export default function ConnectionsPage() {
+         <a href="/networks">Networks</a> · <a href="/assets">Assets</a> · <a href="/diagrams">Diagrams</a>
+       </p>
+       <SearchBox placeholder="Search by name" onSearch={setQuery} />
++      <p>
++        <label>
++          <input
++            type="checkbox"
++            checked={includeArchived}
++            onChange={(event) => setIncludeArchived(event.target.checked)}
++          />{' '}
++          Show archived
++        </label>
++      </p>
+       <Pager page={connections.page} atFirstPage={connections.atFirstPage} onNext={connections.next} onPrevious={connections.previous} />
+     </main>
+   );
+diff --git a/apps/web/app/networks/page.tsx b/apps/web/app/networks/page.tsx
+index e33108f..93b7f4d 100644
+--- a/apps/web/app/networks/page.tsx
++++ b/apps/web/app/networks/page.tsx
+@@ -5,6 +5,7 @@ import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
+ import { apiFetch } from '../../lib/session-client';
+ import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
++import { ArchiveButton } from '../../components/archive-button';
+ import { Pager } from '../../components/pager';
+ import { SearchBox } from '../../components/search-box';
+ 
+@@ -31,6 +32,7 @@ interface Network {
+   siteId: string | null;
+   name: string;
+   kind: NetworkKind;
++  archivedAt: string | null;
+ }
+ 
+ interface Segment {
+@@ -62,7 +64,8 @@ export default function NetworksPage() {
+   const [siteId, setSiteId] = useState('');
+ 
+   const [query, setQuery] = useState('');
+-  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}&q=${encodeURIComponent(query)}` : null);
++  const [includeArchived, setIncludeArchived] = useState(false);
++  const vlans = usePagedApi<Vlan>(siteId ? `/api/v1/vlans?siteId=${siteId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null);
+   const networks = usePagedApi<Network>(
+     siteId ? `/api/v1/networks?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+   );
+@@ -235,6 +238,13 @@ export default function NetworksPage() {
+         <ul>
+           {(networks.data ?? []).map((network) => (
+             <li key={network.id}>
++              <ArchiveButton
++                resource="network"
++                id={network.id}
++                archivedAt={network.archivedAt}
++                onDone={() => networks.reload()}
++                onError={setMessage}
++              />{' '}
+               {network.name} <small>({network.kind})</small>{' '}
+               <button
+                 type="button"
+@@ -360,6 +370,16 @@ export default function NetworksPage() {
+         <a href="/assets">Assets</a> · <a href="/connections">Connections</a> · <a href="/diagrams">Diagrams</a>
+       </p>
+       <SearchBox placeholder="Search by name" onSearch={setQuery} />
++      <p>
++        <label>
++          <input
++            type="checkbox"
++            checked={includeArchived}
++            onChange={(event) => setIncludeArchived(event.target.checked)}
++          />{' '}
++          Show archived
++        </label>
++      </p>
+       <Pager page={vlans.page} atFirstPage={vlans.atFirstPage} onNext={vlans.next} onPrevious={vlans.previous} />
+       <Pager page={networks.page} atFirstPage={networks.atFirstPage} onNext={networks.next} onPrevious={networks.previous} />
+       <Pager page={segments.page} atFirstPage={segments.atFirstPage} onNext={segments.next} onPrevious={segments.previous} />
+diff --git a/apps/web/app/projects/page.tsx b/apps/web/app/projects/page.tsx
+index a3f318a..19e7223 100644
+--- a/apps/web/app/projects/page.tsx
++++ b/apps/web/app/projects/page.tsx
+@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
+ import { apiFetch } from '../../lib/session-client';
+ import { readApiError, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
++import { ArchiveButton } from '../../components/archive-button';
+ import { Pager } from '../../components/pager';
+ import { SearchBox } from '../../components/search-box';
+ 
+@@ -18,6 +19,7 @@ interface Project {
+   name: string;
+   description: string | null;
+   createdAt: string;
++  archivedAt: string | null;
+ }
+ 
+ interface Site {
+@@ -29,7 +31,8 @@ interface Site {
+ export default function ProjectsPage() {
+   const customers = useEntityPicker<Customer>('/api/v1/customers');
+   const [query, setQuery] = useState('');
+-  const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}`);
++  const [includeArchived, setIncludeArchived] = useState(false);
++  const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`);
+ 
+   const [customerId, setCustomerId] = useState('');
+   const [name, setName] = useState('');
+@@ -228,6 +231,13 @@ export default function ProjectsPage() {
+         <ul>
+           {(projects.data ?? []).map((project) => (
+             <li key={project.id}>
++              <ArchiveButton
++                resource="project"
++                id={project.id}
++                archivedAt={project.archivedAt}
++                onDone={() => projects.reload()}
++                onError={setMessage}
++              />{' '}
+               {project.name}
+               {project.description ? <small> - {project.description}</small> : null}{' '}
+               <button type="button" onClick={() => void loadProject(project)}>
+@@ -280,6 +290,16 @@ export default function ProjectsPage() {
+         <a href="/customers">Customers</a> · <a href="/sites">Sites</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a>
+       </p>
+       <SearchBox placeholder="Search by name" onSearch={setQuery} />
++      <p>
++        <label>
++          <input
++            type="checkbox"
++            checked={includeArchived}
++            onChange={(event) => setIncludeArchived(event.target.checked)}
++          />{' '}
++          Show archived
++        </label>
++      </p>
+       <Pager page={projects.page} atFirstPage={projects.atFirstPage} onNext={projects.next} onPrevious={projects.previous} />
+     </main>
+   );
+diff --git a/apps/web/app/sites/page.tsx b/apps/web/app/sites/page.tsx
+index 238aa97..688ddc5 100644
+--- a/apps/web/app/sites/page.tsx
++++ b/apps/web/app/sites/page.tsx
+@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
+ import { apiFetch } from '../../lib/session-client';
+ import { readApiError, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
++import { ArchiveButton } from '../../components/archive-button';
+ import { Pager } from '../../components/pager';
+ import { SearchBox } from '../../components/search-box';
+ 
+@@ -17,14 +18,16 @@ interface Site {
+   customerId: string;
+   name: string;
+   createdAt: string;
++  archivedAt: string | null;
+ }
+ 
+ export default function SitesPage() {
+   const customers = useEntityPicker<Customer>('/api/v1/customers');
+   const [customerId, setCustomerId] = useState('');
+   const [query, setQuery] = useState('');
++  const [includeArchived, setIncludeArchived] = useState(false);
+   const sites = usePagedApi<Site>(
+-    customerId ? `/api/v1/sites?customerId=${customerId}&q=${encodeURIComponent(query)}` : null,
++    customerId ? `/api/v1/sites?customerId=${customerId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null,
+   );
+ 
+   const [name, setName] = useState('');
+@@ -154,6 +157,13 @@ export default function SitesPage() {
+         <ul>
+           {(sites.data ?? []).map((site) => (
+             <li key={site.id}>
++              <ArchiveButton
++                resource="site"
++                id={site.id}
++                archivedAt={site.archivedAt}
++                onDone={() => sites.reload()}
++                onError={setMessage}
++              />{' '}
+               {renaming === site.id ? (
+                 <form onSubmit={onRename}>
+                   <input
+@@ -200,6 +210,16 @@ export default function SitesPage() {
+         <a href="/customers">Customers</a> · <a href="/projects">Projects</a> · <a href="/locations">Locations</a> · <a href="/assets">Assets</a> · <a href="/audit">Activity</a>
+       </p>
+       <SearchBox placeholder="Search by name" onSearch={setQuery} />
++      <p>
++        <label>
++          <input
++            type="checkbox"
++            checked={includeArchived}
++            onChange={(event) => setIncludeArchived(event.target.checked)}
++          />{' '}
++          Show archived
++        </label>
++      </p>
+       <Pager page={sites.page} atFirstPage={sites.atFirstPage} onNext={sites.next} onPrevious={sites.previous} />
+     </main>
+   );
+diff --git a/apps/web/components/archive-button.tsx b/apps/web/components/archive-button.tsx
+new file mode 100644
+index 0000000..7aa7e2f
+--- /dev/null
++++ b/apps/web/components/archive-button.tsx
+@@ -0,0 +1,59 @@
++'use client';
++
++import { useState } from 'react';
++import type { ArchivableResource } from '@techmap/contracts';
++import { apiFetch } from '../lib/session-client';
++
++/**
++ * Archive or restore one record, from the list that shows it.
++ *
++ * Archive never deletes: the row leaves the list, stays auditable, and can be brought
++ * back. The button says which of the two it will do, which is the whole reason the
++ * summaries carry archivedAt: a list that shows archived records too must not offer
++ * "Archive" on a row that is already archived.
++ */
++export function ArchiveButton({
++  resource,
++  id,
++  archivedAt,
++  onDone,
++  onError,
++}: {
++  resource: ArchivableResource;
++  id: string;
++  archivedAt: string | null;
++  onDone: () => void;
++  onError: (message: string) => void;
++}) {
++  const [busy, setBusy] = useState(false);
++  const archived = archivedAt !== null;
++
++  return (
++    <button
++      type="button"
++      disabled={busy}
++      onClick={() => {
++        setBusy(true);
++        const path = archived
++          ? `/api/v1/archive/${resource}/${id}/restore`
++          : `/api/v1/archive/${resource}/${id}`;
++        void apiFetch(path, { method: 'POST' })
++          .then(async (response) => {
++            if (response.ok) {
++              onDone();
++              return;
++            }
++            onError(
++              response.status === 403
++                ? 'Your role cannot change this record.'
++                : 'That did not work. Try again in a moment.',
++            );
++          })
++          .catch(() => onError('The API did not answer. Try again in a moment.'))
++          .finally(() => setBusy(false));
++      }}
++    >
++      {busy ? 'Working…' : archived ? 'Restore' : 'Archive'}
++    </button>
++  );
++}
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 76cfbee..444f3e3 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -78,6 +78,8 @@ export interface SiteSummary {
+   customerId: string;
+   name: string;
+   createdAt: string;
++  /** Set when the record is archived: hidden from lists, never deleted. */
++  archivedAt: string | null;
+ }
+ 
+ export interface ProjectSummary {
+@@ -86,6 +88,8 @@ export interface ProjectSummary {
+   name: string;
+   description: string | null;
+   createdAt: string;
++  /** Set when the record is archived: hidden from lists, never deleted. */
++  archivedAt: string | null;
+ }
+ 
+ /**
+@@ -276,6 +280,8 @@ export interface NetworkSummary {
+   kind: NetworkKind;
+   description: string | null;
+   provenance: Provenance;
++  /** Set when the record is archived: hidden from lists, never deleted. */
++  archivedAt: string | null;
+ }
+ 
+ export interface SegmentSummary {
+@@ -321,6 +327,8 @@ export interface ConnectionSummary {
+   notes: string | null;
+   provenance: Provenance;
+   endpoints: ConnectionEndpointSummary[];
++  /** Set when the record is archived: hidden from lists, never deleted. */
++  archivedAt: string | null;
+ }
+ 
+ export type MembershipStatus = 'invited' | 'active' | 'suspended' | 'removed';
+-- 
+2.34.1
+
+diff --git a/apps/api/src/modules/documents/application/document.service.spec.ts b/apps/api/src/modules/documents/application/document.service.spec.ts
+index fffbb52..79ca5b8 100644
+--- a/apps/api/src/modules/documents/application/document.service.spec.ts
++++ b/apps/api/src/modules/documents/application/document.service.spec.ts
+@@ -6,6 +6,7 @@ import { UnitOfWork } from '../../../database/unit-of-work';
+ import { DocumentRepository } from '../infrastructure/document.repository';
+ import { DocumentService } from './document.service';
+ import type { DocumentStoragePort } from './document-storage.port';
++import type { DocumentPolicy } from './upload-policy';
+ 
+ const context: RequestContext = {
+   userId: 'user-1',
+@@ -28,7 +29,18 @@ const document = {
+ 
+ const pdfBytes = Buffer.from('%PDF-1.7 test', 'utf8');
+ 
+-function harness(options: { putThrows?: boolean } = {}) {
++/**
++ * The limits these tests are about. Passed in rather than inherited: the service
++ * reads DOCUMENT_MAX_BYTES and DOCUMENT_ALLOWED_MIME_TYPES from the environment by
++ * default, and a machine with a tighter limit would turn a passing test red for a
++ * reason that has nothing to do with the code under test.
++ */
++const policy: DocumentPolicy = {
++  maxBytes: 1024 * 1024,
++  allowedMimeTypes: ['application/pdf', 'image/png'],
++};
++
++function harness(options: { putThrows?: boolean; policy?: DocumentPolicy } = {}) {
+   const client = {} as PoolClient;
+   const statements: string[] = [];
+   const auditCalls: { event: AuditEvent; client: PoolClient }[] = [];
+@@ -71,7 +83,13 @@ function harness(options: { putThrows?: boolean } = {}) {
+     })),
+     listLinks: jest.fn(async () => []),
+   };
+-  const service = new DocumentService(unitOfWork, audit, storage, repository as unknown as DocumentRepository);
++  const service = new DocumentService(
++    unitOfWork,
++    audit,
++    storage,
++    repository as unknown as DocumentRepository,
++    options.policy ?? policy,
++  );
+   return { service, statements, auditCalls, puts, client, repository };
+ }
+ 
+@@ -156,6 +174,39 @@ describe('DocumentService (unit)', () => {
+     });
+   });
+ 
++  it('refuses an upload over the policy limit, whatever the machine says', async () => {
++    const { service, statements, puts, auditCalls } = harness({
++      policy: { maxBytes: 8, allowedMimeTypes: ['application/pdf'] },
++    });
++    const tooLarge = Buffer.concat([pdfBytes, Buffer.alloc(16)]);
++    await expect(
++      service.upload(context, {
++        title: 'Plan',
++        kind: 'drawing',
++        filename: 'plan.pdf',
++        mimeType: 'application/pdf',
++        bytes: tooLarge,
++      }),
++    ).rejects.toMatchObject({ response: { code: 'DOCUMENT_TOO_LARGE' } });
++    expect(statements).toHaveLength(0);
++    expect(puts).toHaveLength(0);
++    expect(auditCalls).toHaveLength(0);
++  });
++
++  it('refuses a type the pinned policy does not allow', async () => {
++    const { service, puts } = harness({ policy: { maxBytes: 1024, allowedMimeTypes: ['image/png'] } });
++    await expect(
++      service.upload(context, {
++        title: 'Plan',
++        kind: 'drawing',
++        filename: 'plan.pdf',
++        mimeType: 'application/pdf',
++        bytes: pdfBytes,
++      }),
++    ).rejects.toMatchObject({ response: { code: 'DOCUMENT_TYPE_NOT_ALLOWED' } });
++    expect(puts).toHaveLength(0);
++  });
++
+   it('signs a download only after the permission check', async () => {
+     const { service } = harness();
+     const download = await service.download(context, 'document-1');
+diff --git a/apps/api/src/modules/documents/application/document.service.ts b/apps/api/src/modules/documents/application/document.service.ts
+index 68d2d46..e80a3b9 100644
+--- a/apps/api/src/modules/documents/application/document.service.ts
++++ b/apps/api/src/modules/documents/application/document.service.ts
+@@ -4,6 +4,7 @@ import {
+   Inject,
+   Injectable,
+   NotFoundException,
++  Optional,
+   ServiceUnavailableException,
+   UnprocessableEntityException,
+ } from '@nestjs/common';
+@@ -23,7 +24,7 @@ import { claimsFor, type RequestContext } from '../../../common/request-context'
+ import { UnitOfWork } from '../../../database/unit-of-work';
+ import { DocumentRepository } from '../infrastructure/document.repository';
+ import { DOCUMENT_STORAGE, type DocumentStoragePort } from './document-storage.port';
+-import { documentPolicy, inspectUpload, safeFilename } from './upload-policy';
++import { DOCUMENT_POLICY, documentPolicy, inspectUpload, safeFilename, type DocumentPolicy } from './upload-policy';
+ 
+ const DOWNLOAD_SECONDS = 60;
+ 
+@@ -39,6 +40,10 @@ export class DocumentService {
+     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+     @Inject(DOCUMENT_STORAGE) private readonly storage: DocumentStoragePort,
+     private readonly repository: DocumentRepository,
++    // A policy is configuration, so it is a value the service takes rather than
++    // something it reads from process.env at the moment of an upload: a test can pin
++    // the limits it is exercising, and production gets the same defaults as before.
++    @Optional() @Inject(DOCUMENT_POLICY) private readonly policy: DocumentPolicy = documentPolicy(),
+   ) {}
+ 
+   private get db(): UnitOfWork {
+@@ -62,8 +67,10 @@ export class DocumentService {
+   ): Promise<DocumentSummary> {
+     assertCan(context.role, 'document', 'create');
+ 
+-    const policy = documentPolicy();
+-    const problem = inspectUpload({ filename: input.filename, mimeType: input.mimeType, bytes: input.bytes }, policy);
++    const problem = inspectUpload(
++      { filename: input.filename, mimeType: input.mimeType, bytes: input.bytes },
++      this.policy,
++    );
+     if (problem) throw new UnprocessableEntityException({ message: problem.message, code: problem.code });
+ 
+     const documentId = randomUUID();
+@@ -110,8 +117,11 @@ export class DocumentService {
+ 
+   /** The effective limits, so an operator can compare them with the bucket's own. */
+   storagePolicy(): DocumentStoragePolicy {
+-    const policy = documentPolicy();
+-    return { bucket: 'asset-documents', maxBytes: policy.maxBytes, allowedMimeTypes: [...policy.allowedMimeTypes] };
++    return {
++      bucket: 'asset-documents',
++      maxBytes: this.policy.maxBytes,
++      allowedMimeTypes: [...this.policy.allowedMimeTypes],
++    };
+   }
+ 
+   async download(context: RequestContext, documentId: string): Promise<DocumentDownload> {
+diff --git a/apps/api/src/modules/documents/application/upload-policy.ts b/apps/api/src/modules/documents/application/upload-policy.ts
+index f9f4e85..4a9e4cc 100644
+--- a/apps/api/src/modules/documents/application/upload-policy.ts
++++ b/apps/api/src/modules/documents/application/upload-policy.ts
+@@ -10,6 +10,13 @@ export interface DocumentPolicy {
+  * a bucket's own limits rather than assumed. A value that does not parse is ignored
+  * in favour of the default, so a typo cannot open the door.
+  */
++/**
++ * The policy as a value the service takes, so a unit test pins the limits it is
++ * testing instead of inheriting DOCUMENT_MAX_BYTES and DOCUMENT_ALLOWED_MIME_TYPES
++ * from whatever machine happens to run it. The default is still documentPolicy().
++ */
++export const DOCUMENT_POLICY = Symbol('DOCUMENT_POLICY');
++
+ export function documentPolicy(env: NodeJS.ProcessEnv = process.env): DocumentPolicy {
+   const configuredMax = Number(env.DOCUMENT_MAX_BYTES ?? '');
+   const maxBytes = Number.isFinite(configuredMax) && configuredMax > 0 ? Math.floor(configuredMax) : DOCUMENT_MAX_BYTES;
+-- 
+2.34.1
+
+diff --git a/apps/web/app/assets/page.tsx b/apps/web/app/assets/page.tsx
+index 4d87ff9..878abf2 100644
+--- a/apps/web/app/assets/page.tsx
++++ b/apps/web/app/assets/page.tsx
+@@ -72,7 +72,7 @@ export default function AssetsPage() {
+       ? `/api/v1/assets?siteId=${siteId}${includeArchived ? '&includeArchived=true' : ''}&q=${encodeURIComponent(query)}`
+       : null,
+   );
+-  const manufacturers = useApi<Manufacturer[]>('/api/v1/manufacturers?limit=100');
++  const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
+ 
+   const [assetId, setAssetId] = useState('');
+   const interfaces = useApi<NetInterface[]>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
+@@ -285,14 +285,14 @@ export default function AssetsPage() {
+           ))}
+         </select>{' '}
+         <label htmlFor="manufacturer">Manufacturer</label>{' '}
+-        <select id="manufacturer" value={manufacturerId} onChange={(event) => setManufacturerId(event.target.value)}>
+-          <option value="">None</option>
+-          {(manufacturers.data ?? []).map((manufacturer) => (
+-            <option key={manufacturer.id} value={manufacturer.id}>
+-              {manufacturer.name}
+-            </option>
+-          ))}
+-        </select>{' '}
++        <EntityPicker
++          id="manufacturer"
++          label="Manufacturer"
++          source={manufacturers}
++          value={manufacturerId}
++          onChange={setManufacturerId}
++          emptyLabel="None"
++        />{' '}
+         <label htmlFor="model">Model</label>{' '}
+         <select id="model" value={modelId} onChange={(event) => setModelId(event.target.value)} disabled={!manufacturerId}>
+           <option value="">None</option>
+diff --git a/apps/web/app/connections/page.tsx b/apps/web/app/connections/page.tsx
+index 092429b..2520fb9 100644
+--- a/apps/web/app/connections/page.tsx
++++ b/apps/web/app/connections/page.tsx
+@@ -3,7 +3,7 @@
+ import { useEffect, useState } from 'react';
+ import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
+ import { apiFetch } from '../../lib/session-client';
+-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
++import { readApiError, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+ import { ArchiveButton } from '../../components/archive-button';
+ import { Pager } from '../../components/pager';
+@@ -59,7 +59,7 @@ export default function ConnectionsPage() {
+   const connections = usePagedApi<Connection>(
+     siteId ? `/api/v1/connections?siteId=${siteId}&q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}` : null,
+   );
+-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
++  const assets = useEntityPicker<Asset>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+ 
+   const [endAssets, setEndAssets] = useState<[string, string]>(['', '']);
+   const [endInterfaces, setEndInterfaces] = useState<[string, string]>(['', '']);
+@@ -188,23 +188,19 @@ export default function ConnectionsPage() {
+         {[0, 1].map((index) => (
+           <span key={index}>
+             <label htmlFor={`end-asset-${index}`}>End {index + 1}</label>{' '}
+-            <select
++            <EntityPicker
+               id={`end-asset-${index}`}
+-              value={endAssets[index]}
+-              onChange={(event) => {
+-                const value = event.target.value;
++              label={`End ${index + 1} asset`}
++              source={assets}
++              value={endAssets[index] ?? ''}
++              onChange={(value) => {
+                 setEndAssets((current) => (index === 0 ? [value, current[1]] : [current[0], value]));
+                 setEndInterfaces((current) => (index === 0 ? ['', current[1]] : [current[0], '']));
+                 void loadInterfaces(value);
+               }}
+-            >
+-              <option value="">Asset…</option>
+-              {(assets.data ?? []).map((asset) => (
+-                <option key={asset.id} value={asset.id}>
+-                  {asset.assetTag} {asset.name}
+-                </option>
+-              ))}
+-            </select>{' '}
++              nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
++              emptyLabel="Asset…"
++            />{' '}
+             <select
+               aria-label={`End ${index + 1} interface`}
+               value={endInterfaces[index]}
+diff --git a/apps/web/app/diagrams/page.tsx b/apps/web/app/diagrams/page.tsx
+index e764854..d8afd8d 100644
+--- a/apps/web/app/diagrams/page.tsx
++++ b/apps/web/app/diagrams/page.tsx
+@@ -3,7 +3,7 @@
+ import { useEffect, useRef, useState } from 'react';
+ import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
+ import { apiFetch } from '../../lib/session-client';
+-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
++import { readApiError, usePagedApi } from '../../lib/use-api';
+ import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
+ import { Pager } from '../../components/pager';
+ import { SearchBox } from '../../components/search-box';
+@@ -96,7 +96,7 @@ export default function DiagramsPage() {
+   const diagrams = usePagedApi<Diagram>(
+     siteId ? `/api/v1/diagrams?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+   );
+-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
++  const assets = useEntityPicker<Asset>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+ 
+   const [diagramId, setDiagramId] = useState('');
+   const nodes = usePagedApi<Node>(diagramId ? `/api/v1/diagram-nodes?diagramId=${diagramId}` : null);
+@@ -441,14 +441,15 @@ export default function DiagramsPage() {
+           >
+             <label htmlFor="node-label">New node</label>{' '}
+             <input id="node-label" value={nodeLabel} onChange={(event) => setNodeLabel(event.target.value)} maxLength={200} />{' '}
+-            <select aria-label="Asset" value={nodeAssetId} onChange={(event) => setNodeAssetId(event.target.value)}>
+-              <option value="">Annotation only</option>
+-              {(assets.data ?? []).map((asset) => (
+-                <option key={asset.id} value={asset.id}>
+-                  {asset.assetTag} {asset.name}
+-                </option>
+-              ))}
+-            </select>{' '}
++            <EntityPicker
++              id="node-asset"
++              label="Asset"
++              source={assets}
++              value={nodeAssetId}
++              onChange={setNodeAssetId}
++              nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
++              emptyLabel="Annotation only"
++            />{' '}
+             <input aria-label="X" value={nodeX} onChange={(event) => setNodeX(event.target.value)} style={{ width: '4rem' }} />{' '}
+             <input aria-label="Y" value={nodeY} onChange={(event) => setNodeY(event.target.value)} style={{ width: '4rem' }} />{' '}
+             <button type="submit">Add node</button>
+diff --git a/apps/web/app/networks/page.tsx b/apps/web/app/networks/page.tsx
+index 93b7f4d..fbd69c0 100644
+--- a/apps/web/app/networks/page.tsx
++++ b/apps/web/app/networks/page.tsx
+@@ -69,7 +69,7 @@ export default function NetworksPage() {
+   const networks = usePagedApi<Network>(
+     siteId ? `/api/v1/networks?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
+   );
+-  const assets = useApi<Asset[]>(siteId ? `/api/v1/assets?siteId=${siteId}&limit=100` : null);
++  const assets = useEntityPicker<Asset>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+ 
+   const [networkId, setNetworkId] = useState('');
+   const segments = usePagedApi<Segment>(
+@@ -343,14 +343,15 @@ export default function NetworksPage() {
+             }}
+           >
+             <label htmlFor="member-asset">Add an asset</label>{' '}
+-            <select id="member-asset" value={memberAssetId} onChange={(event) => setMemberAssetId(event.target.value)}>
+-              <option value="">Choose…</option>
+-              {(assets.data ?? []).map((asset) => (
+-                <option key={asset.id} value={asset.id}>
+-                  {asset.assetTag} {asset.name}
+-                </option>
+-              ))}
+-            </select>{' '}
++            <EntityPicker
++              id="member-asset"
++              label="Asset"
++              source={assets}
++              value={memberAssetId}
++              onChange={setMemberAssetId}
++              nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
++              emptyLabel="Choose…"
++            />{' '}
+             <button type="submit">Add</button>
+           </form>
+ 
+diff --git a/apps/web/app/projects/page.tsx b/apps/web/app/projects/page.tsx
+index 19e7223..04570fe 100644
+--- a/apps/web/app/projects/page.tsx
++++ b/apps/web/app/projects/page.tsx
+@@ -78,6 +78,23 @@ export default function ProjectsPage() {
+     }
+   }, []);
+ 
++  /** Narrow the "available sites" list; the endpoint already searches with ?q=. */
++  async function searchAvailableSites(term: string) {
++    if (!selected) return;
++    try {
++      const response = await apiFetch(
++        `/api/v1/sites?customerId=${selected.customerId}&q=${encodeURIComponent(term)}`,
++      );
++      if (!response.ok) {
++        setMessage((await readApiError(response)).message ?? 'Could not load the customer sites.');
++        return;
++      }
++      setCustomerSites(((await response.json()) as { data: Site[] }).data);
++    } catch {
++      setMessage('The API did not answer. Try again in a moment.');
++    }
++  }
++
+   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
+     event.preventDefault();
+     const trimmed = name.trim();
+@@ -271,6 +288,7 @@ export default function ProjectsPage() {
+ 
+           <form onSubmit={onLink}>
+             <label htmlFor="site">Link a site of this customer</label>{' '}
++            <SearchBox placeholder="Search sites" onSearch={(term) => void searchAvailableSites(term)} />
+             <select id="site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
+               <option value="">Choose…</option>
+               {customerSites
+-- 
+2.34.1
+

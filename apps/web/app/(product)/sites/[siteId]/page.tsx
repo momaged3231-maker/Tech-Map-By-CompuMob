@@ -3,17 +3,33 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { AssetSummary, CustomerSummary, NetworkSummary, SiteSummary } from '@techmap/contracts';
-import { EmptyState, LoadingNote, ScreenAlerts } from '@/components/screen-state';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { Pager } from '@/components/pager';
+import {
+  Badge,
+  Card,
+  CardBody,
+  CardHead,
+  EmptyState,
+  Kv,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  Stat,
+  StatusPill,
+} from '@/components/ui';
+import { IconAssets, IconNetworks } from '@/components/ui/icons';
 import { useApi, usePagedApi } from '@/lib/use-api';
 
-const day = (value: string) => new Date(value).toLocaleDateString();
+const day = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 /**
  * One site: who it belongs to, what is installed there, and what networks run in it.
  *
- * This is the screen a site report is generated from, so it leads with the two lists
- * that matter on site: the assets and the networks.
+ * This is the screen a site report is generated from, so it leads with the two lists that
+ * matter on site - the assets and the networks - and keeps the record's own fields in a
+ * compact overview beside them.
  */
 export default function SiteDetailPage() {
   const params = useParams<{ siteId: string }>();
@@ -30,77 +46,98 @@ export default function SiteDetailPage() {
   const assetRows = assets.data ?? [];
   const networkRows = networks.data ?? [];
 
+  useBreadcrumbs([
+    { label: 'Sites', href: '/sites' },
+    { label: record?.name ?? 'Site' },
+  ]);
+
   return (
     <>
-      <p className="breadcrumb">
-        <Link href="/sites">Sites</Link> / {record?.name ?? 'Site'}
-      </p>
+      <PageHeader
+        title={record?.name ?? 'Site'}
+        subtitle={
+          record
+            ? `Site since ${day(record.createdAt)}${customer.data ? ` · ${customer.data.name}` : ''}`
+            : 'Loading this site…'
+        }
+        actions={
+          <>
+            <a className="btn" href={`/sites/${siteId}/report`} target="_blank" rel="noreferrer">
+              Site report
+            </a>
+            <Link className="btn btn--primary" href={`/assets?siteId=${siteId}`}>
+              Manage assets
+            </Link>
+          </>
+        }
+      />
 
-      <div className="page-head">
-        <div>
-          <h1>{record?.name ?? 'Site'}</h1>
-          {record ? <p className="page-sub">Added {day(record.createdAt)}</p> : null}
-        </div>
-      </div>
-
-      <ScreenAlerts resource={site} what="this site" />
-      {site.busy ? <LoadingNote what="this site" /> : null}
+      <ResourceAlerts resource={site} what="this site" />
 
       {record ? (
-        <section>
-          <h2>Details</h2>
-          <dl className="meta-grid">
-            <div>
-              <dt>Status</dt>
-              <dd>
-                <span className="badge" data-tone={record.archivedAt ? 'muted' : 'success'}>
-                  {record.archivedAt ? 'Archived' : 'Active'}
-                </span>
-              </dd>
-            </div>
-            <div>
-              <dt>Added</dt>
-              <dd>{day(record.createdAt)}</dd>
-            </div>
-            <div>
-              <dt>Site ID</dt>
-              <dd>
-                <code>{record.id}</code>
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <div className="stat-row">
+          <Stat label="Assets" value={assets.busy ? '…' : assetRows.length} hint="Installed here" />
+          <Stat label="Networks" value={networks.busy ? '…' : networkRows.length} hint="Running here" />
+          <Stat
+            label="Status"
+            value={<StatusPill status={record.archivedAt ? 'archived' : 'active'} />}
+            hint={record.archivedAt ? 'Read only until restored' : 'Live in this tenant'}
+          />
+        </div>
       ) : null}
 
-      <section>
-        <h2>Customer</h2>
-        <ScreenAlerts resource={customer} what="the customer" />
-        {customer.busy ? (
-          <LoadingNote what="the customer" />
-        ) : customer.data ? (
-          <p>
-            <Link href={`/customers/${customer.data.id}`}>{customer.data.name}</Link>
-          </p>
-        ) : null}
-      </section>
+      {record ? (
+        <Card>
+          <CardHead title="Overview" />
+          <CardBody>
+            <Kv
+              items={[
+                {
+                  label: 'Customer',
+                  value: customer.data ? (
+                    <Link href={`/customers/${customer.data.id}`}>{customer.data.name}</Link>
+                  ) : (
+                    <span className="muted">—</span>
+                  ),
+                },
+                { label: 'Added', value: day(record.createdAt) },
+                { label: 'Status', value: record.archivedAt ? 'Archived' : 'Active' },
+                { label: 'Site ID', value: <span className="mono muted">{record.id}</span> },
+              ]}
+            />
+          </CardBody>
+        </Card>
+      ) : null}
 
-      <section>
-        <h2>Assets</h2>
-        <ScreenAlerts resource={assets} what="the assets" />
-
+      <Card>
+        <CardHead
+          title="Assets"
+          sub="Switches, routers, servers and patch panels installed at this site."
+          actions={
+            <Link className="btn btn--sm" href={`/assets?siteId=${siteId}`}>
+              Add or import
+            </Link>
+          }
+        />
+        <ResourceAlerts resource={assets} what="the assets" />
         {assets.busy ? (
-          <LoadingNote what="assets" />
+          <LoadingState label="Loading assets" rows={3} />
         ) : assetRows.length === 0 ? (
-          <EmptyState title="No assets on this site yet">
-            <p>
-              An asset is a switch, a router, a server or a patch panel. Import a list of them
-              from a spreadsheet on the assets screen, or add one there.
-            </p>
+          <EmptyState
+            icon={<IconAssets size={18} />}
+            title="No assets on this site yet"
+            action={
+              <Link className="btn btn--sm btn--primary" href={`/assets?siteId=${siteId}`}>
+                Add the first asset
+              </Link>
+            }
+          >
+            Import a list from a spreadsheet, or add them one at a time from the assets screen.
           </EmptyState>
         ) : (
           <>
-            <div className="table-scroll">
-              <table className="table-cards">
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Tag</th>
@@ -112,45 +149,56 @@ export default function SiteDetailPage() {
                 <tbody>
                   {assetRows.map((asset) => (
                     <tr key={asset.id}>
-                      <th scope="row">
-                        <Link href={`/assets/${asset.id}`}>{asset.assetTag}</Link>
+                      <th scope="row" data-label="Tag">
+                        <Link className="mono" href={`/assets/${asset.id}`}>
+                          {asset.assetTag}
+                        </Link>
                       </th>
                       <td data-label="Name">{asset.name}</td>
                       <td data-label="Status">
-                        <span className="badge" data-tone="muted">
-                          {asset.status.replace(/_/g, ' ')}
-                        </span>
+                        <StatusPill status={asset.status} />
                       </td>
-                      <td data-label="Serial">{asset.serialNumber ?? '—'}</td>
+                      <td data-label="Serial" className="mono muted">
+                        {asset.serialNumber ?? '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pager
-              page={assets.page}
-              atFirstPage={assets.atFirstPage}
-              onNext={assets.next}
-              onPrevious={assets.previous}
-            />
+            <div className="card__foot">
+              <Pager
+                page={assets.page}
+                atFirstPage={assets.atFirstPage}
+                onNext={assets.next}
+                onPrevious={assets.previous}
+              />
+            </div>
           </>
         )}
-      </section>
+      </Card>
 
-      <section>
-        <h2>Networks</h2>
-        <ScreenAlerts resource={networks} what="the networks" />
-
+      <Card>
+        <CardHead title="Networks" sub="A LAN, a WAN, a DMZ or a management network, and the subnets it holds." />
+        <ResourceAlerts resource={networks} what="the networks" />
         {networks.busy ? (
-          <LoadingNote what="networks" />
+          <LoadingState label="Loading networks" rows={2} />
         ) : networkRows.length === 0 ? (
-          <EmptyState title="No networks on this site yet">
-            <p>A network is a LAN, a WAN, a DMZ or a management network, and it holds the segments.</p>
+          <EmptyState
+            icon={<IconNetworks size={18} />}
+            title="No networks on this site yet"
+            action={
+              <Link className="btn btn--sm btn--primary" href="/networks">
+                Add the first network
+              </Link>
+            }
+          >
+            A network groups the subnets of the site; a subnet is where an asset gets its address.
           </EmptyState>
         ) : (
           <>
-            <div className="table-scroll">
-              <table className="table-cards">
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Network</th>
@@ -161,25 +209,31 @@ export default function SiteDetailPage() {
                 <tbody>
                   {networkRows.map((network) => (
                     <tr key={network.id}>
-                      <th scope="row">
+                      <th scope="row" data-label="Network">
                         <Link href={`/networks/${network.id}`}>{network.name}</Link>
                       </th>
-                      <td data-label="Kind">{network.kind}</td>
-                      <td data-label="Description">{network.description ?? '—'}</td>
+                      <td data-label="Kind">
+                        <Badge>{network.kind}</Badge>
+                      </td>
+                      <td data-label="Description" className="muted">
+                        {network.description ?? '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <Pager
-              page={networks.page}
-              atFirstPage={networks.atFirstPage}
-              onNext={networks.next}
-              onPrevious={networks.previous}
-            />
+            <div className="card__foot">
+              <Pager
+                page={networks.page}
+                atFirstPage={networks.atFirstPage}
+                onNext={networks.next}
+                onPrevious={networks.previous}
+              />
+            </div>
           </>
         )}
-      </section>
+      </Card>
     </>
   );
 }

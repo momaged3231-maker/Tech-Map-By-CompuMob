@@ -66,9 +66,6 @@ export default function DocumentDetailPage() {
 
   return (
     <>
-      <p className="breadcrumb">
-        <Link href="/documents">Documents</Link> / {record?.title ?? 'Document'}
-      </p>
 
       <div className="page-head">
         <div>
@@ -94,7 +91,7 @@ export default function DocumentDetailPage() {
       {record ? (
         <section>
           <h2>Details</h2>
-          <dl className="meta-grid">
+          <dl className="kv">
             <div>
               <dt>Kind</dt>
               <dd>{record.kind}</dd>
@@ -138,8 +135,8 @@ export default function DocumentDetailPage() {
           </EmptyState>
         ) : (
           <>
-            <div className="table-scroll">
-              <table className="table-cards">
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Attached to</th>

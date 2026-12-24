@@ -114,10 +114,6 @@ export default function SiteConnectorPage() {
 
   return (
     <>
-      <p className="breadcrumb">
-        <Link href="/sites">Sites</Link> /{' '}
-        <Link href={`/sites/${siteId}`}>{site.data?.name ?? 'Site'}</Link> / Connector
-      </p>
 
       <div className="page-head">
         <div>

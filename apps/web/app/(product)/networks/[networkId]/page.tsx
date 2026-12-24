@@ -30,9 +30,6 @@ export default function NetworkDetailPage() {
 
   return (
     <>
-      <p className="breadcrumb">
-        <Link href="/networks">Networks</Link> / {record?.name ?? 'Network'}
-      </p>
 
       <div className="page-head">
         <div>
@@ -47,7 +44,7 @@ export default function NetworkDetailPage() {
       {record ? (
         <section>
           <h2>Details</h2>
-          <dl className="meta-grid">
+          <dl className="kv">
             <div>
               <dt>Kind</dt>
               <dd>{record.kind}</dd>
@@ -103,8 +100,8 @@ export default function NetworkDetailPage() {
           </EmptyState>
         ) : (
           <>
-            <div className="table-scroll">
-              <table className="table-cards">
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Segment</th>

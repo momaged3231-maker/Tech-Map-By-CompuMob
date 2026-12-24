@@ -52,9 +52,6 @@ export default function AssetDetailPage() {
 
   return (
     <>
-      <p className="breadcrumb">
-        <Link href="/assets">Assets</Link> / {record?.assetTag ?? 'Asset'}
-      </p>
 
       <div className="page-head">
         <div>
@@ -74,7 +71,7 @@ export default function AssetDetailPage() {
       {record ? (
         <section>
           <h2>Details</h2>
-          <dl className="meta-grid">
+          <dl className="kv">
             <div>
               <dt>Status</dt>
               <dd>
@@ -136,8 +133,8 @@ export default function AssetDetailPage() {
           </EmptyState>
         ) : (
           <>
-            <div className="table-scroll">
-              <table className="table-cards">
+            <div className="table-wrap">
+              <table className="table">
                 <thead>
                   <tr>
                     <th scope="col">Interface</th>
@@ -152,7 +149,7 @@ export default function AssetDetailPage() {
                       <th scope="row">{row.name}</th>
                       <td data-label="Kind">{row.kind}</td>
                       <td data-label="MAC">{row.macAddress ?? '—'}</td>
-                      <td data-label="Actions" className="row-actions">
+                      <td data-label="Actions" className="table__actions">
                         <button type="button" onClick={() => setInterfaceId(row.id)}>
                           {row.id === interfaceId ? 'Showing addresses' : 'Show addresses'}
                         </button>
@@ -189,8 +186,8 @@ export default function AssetDetailPage() {
               </EmptyState>
             ) : (
               <>
-                <div className="table-scroll">
-                  <table className="table-cards">
+                <div className="table-wrap">
+                  <table className="table">
                     <thead>
                       <tr>
                         <th scope="col">Address</th>

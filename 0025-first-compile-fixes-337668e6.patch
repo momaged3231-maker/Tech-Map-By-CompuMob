@@ -1,0 +1,326 @@
+From 6ed1e064f1f35a349ce4980e727378260bd439a4 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 17:08:18 +0200
+Subject: [PATCH] fix(connector): the first compile errors, and the adapter
+ checked against the library
+
+CI found CS0136 in ConnectorApiClient: the error tuple deconstructed into 'message' inside the
+scope that already held the request named 'message'. The request is now 'request' and the error
+is 'errorMessage', which also reads better than two things called message.
+
+While in the file, two more things that would have failed:
+
+- SnmpCredentialsProvider deserialised into a private nested record. System.Text.Json will not
+  construct a private type, so that was a runtime failure waiting for the first run; the record
+  is public now.
+- The SNMP adapter was written from memory. Checked against the package's own metadata
+  (Lextm.SharpSnmpLib 12.5.7, lib/net8.0/SharpSnmpLib.xml):
+  * Messenger.GetAsync takes (VersionCode, IPEndPoint, OctetString, IList<Variable>,
+    CancellationToken) and WalkAsync takes (..., ObjectIdentifier, IList<Variable>, WalkMode,
+    CancellationToken). Neither takes a timeout, and the walk's fifth argument is the list the
+    results are appended to, not a repetition count - the adapter passed a timeout and an int.
+  * ObjectIdentifier.Epsilon does not exist in this version at all (the name is absent from the
+    assembly), so the walk end marker was a guaranteed compile error.
+  The timeout is now a cancellation that fires after the same 1.5 s, the walk appends into a
+  list, and the retry loop distinguishes a timeout from a refused credential as before.
+
+Still unverified: the v3 overloads. The v2c signatures above are confirmed from the package;
+v3's credential overload is written to the shape the library documents but I have not been able
+to compile it, so CI is the next word on it.
+---
+ .../Api/ConnectorApiClient.cs                 |  16 +--
+ .../SnmpCredentialsProvider.cs                |   4 +-
+ .../src/TechMap.Connector.Snmp/SnmpWalker.cs  | 119 ++++++++++++------
+ 3 files changed, 94 insertions(+), 45 deletions(-)
+
+diff --git a/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs b/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
+index 0b03f8e..27245d0 100644
+--- a/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
++++ b/connector/src/TechMap.Connector.Core/Api/ConnectorApiClient.cs
+@@ -104,21 +104,21 @@ public sealed class ConnectorApiClient : IConnectorApi
+ 
+         for (var attempt = 1; ; attempt++)
+         {
+-            using var message = new HttpRequestMessage(HttpMethod.Post, path)
++            using var request = new HttpRequestMessage(HttpMethod.Post, path)
+             {
+                 Content = JsonContent.Create(body, options: Json),
+             };
+-            message.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+-            message.Headers.Add("X-Connector-Api-Version", "1");
++            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
++            request.Headers.Add("X-Connector-Api-Version", "1");
+             if (idempotencyKey is not null)
+             {
+-                message.Headers.Add("Idempotency-Key", idempotencyKey);
++                request.Headers.Add("Idempotency-Key", idempotencyKey);
+             }
+ 
+             HttpResponseMessage response;
+             try
+             {
+-                response = await _http.SendAsync(message, cancellationToken);
++                response = await _http.SendAsync(request, cancellationToken);
+             }
+             catch (HttpRequestException exception)
+             {
+@@ -144,14 +144,16 @@ public sealed class ConnectorApiClient : IConnectorApi
+                     return accepted;
+                 }
+ 
+-                var (code, message) = await ReadErrorAsync(response, cancellationToken);
++                // Named apart from the request above: a deconstruction into `message` here
++                // shadowed it, which C# refuses (CS0136).
++                var (code, errorMessage) = await ReadErrorAsync(response, cancellationToken);
+                 var status = (int)response.StatusCode;
+ 
+                 // A terminal status, an unretryable one, or the last attempt all end here; the
+                 // caller decides whether to keep the item or tell the person.
+                 if (RetryPolicy.IsTerminal(status) || !RetryPolicy.IsRetryable(status) || attempt >= _maxAttempts)
+                 {
+-                    throw new ConnectorApiException(response.StatusCode, code, message);
++                    throw new ConnectorApiException(response.StatusCode, code, errorMessage);
+                 }
+ 
+                 // A 429 that names its own delay is obeyed; anything else backs off.
+diff --git a/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs b/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
+index d96f8e4..799adb9 100644
+--- a/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
++++ b/connector/src/TechMap.Connector.Service/SnmpCredentialsProvider.cs
+@@ -14,7 +14,9 @@ namespace TechMap.Connector.Service;
+ /// </summary>
+ public static class SnmpCredentialsProvider
+ {
+-    private sealed record StoredCredentials(
++    // Public within the assembly on purpose: System.Text.Json will not construct a private
++    // type, and this would have failed at the first run rather than at compile time.
++    public sealed record StoredCredentials(
+         string Version,
+         string? CommunityProtected,
+         string? UserName,
+diff --git a/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs b/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
+index c259704..e39007b 100644
+--- a/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
++++ b/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
+@@ -13,9 +13,15 @@ namespace TechMap.Connector.Snmp;
+ /// file and none is reachable through <see cref="ISnmpWalker"/>, which is what makes the
+ /// "read-only" promise checkable rather than aspirational.
+ ///
+-/// Not compiled yet: this project was written where no .NET SDK exists. It is the first thing
+-/// the connector CI job builds, and the first build is expected to find small signature
+-/// mistakes in the library calls - that is why the file is small and does nothing clever.
++/// The calls are written against the signatures 12.5.7 actually publishes, checked from the
++/// package's own metadata rather than from memory:
++///   Messenger.GetAsync(VersionCode, IPEndPoint, OctetString, IList&lt;Variable&gt;, CancellationToken)
++///   Messenger.WalkAsync(VersionCode, IPEndPoint, OctetString, ObjectIdentifier, IList&lt;Variable&gt;,
++///                       WalkMode, CancellationToken)
++/// Neither takes a timeout, so the timeout is a cancellation: a token that cancels after
++/// <c>timeoutMilliseconds</c>, which is the same thing to the caller and does not depend on an
++/// overload that does not exist. The walk's fifth argument is the list the results are appended
++/// to, not a repetition count.
+ /// </summary>
+ public sealed class SnmpWalker : ISnmpWalker
+ {
+@@ -24,14 +30,12 @@ public sealed class SnmpWalker : ISnmpWalker
+     private readonly SnmpCredentials _credentials;
+     private readonly int _timeoutMilliseconds;
+     private readonly int _retries;
+-    private readonly int _maxRepetitions;
+ 
+-    public SnmpWalker(SnmpCredentials credentials, int timeoutMilliseconds = 1500, int retries = 2, int maxRepetitions = 10)
++    public SnmpWalker(SnmpCredentials credentials, int timeoutMilliseconds = 1500, int retries = 2)
+     {
+         _credentials = credentials;
+         _timeoutMilliseconds = timeoutMilliseconds;
+         _retries = retries;
+-        _maxRepetitions = maxRepetitions;
+     }
+ 
+     public async Task<IReadOnlyList<SnmpObject>> GetAsync(
+@@ -47,14 +51,21 @@ public sealed class SnmpWalker : ISnmpWalker
+         var endpoint = Endpoint(host);
+         var variables = oids.Select(oid => new Variable(new ObjectIdentifier(oid))).ToList();
+ 
+-        return await WithRetriesAsync(async () =>
+-        {
+-            var result = await GetCoreAsync(endpoint, variables, cancellationToken);
+-            return result
+-                .Where(variable => variable.Data.TypeCode != SnmpType.NoSuchObject && variable.Data.TypeCode != SnmpType.NoSuchInstance)
+-                .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
+-                .ToList();
+-        }, host, cancellationToken);
++        return await WithRetriesAsync(
++            async attemptToken =>
++            {
++                var result = await ReadAsync(
++                    readToken => GetCoreAsync(endpoint, variables, readToken),
++                    attemptToken);
++                return result
++                    .Where(variable => variable.Data.TypeCode != SnmpType.NoSuchObject &&
++                                       variable.Data.TypeCode != SnmpType.NoSuchInstance &&
++                                       variable.Data.TypeCode != SnmpType.EndOfMibView)
++                    .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
++                    .ToList();
++            },
++            host,
++            cancellationToken);
+     }
+ 
+     public async Task<IReadOnlyList<SnmpObject>> WalkAsync(
+@@ -65,19 +76,44 @@ public sealed class SnmpWalker : ISnmpWalker
+         var endpoint = Endpoint(host);
+         var root = new ObjectIdentifier(rootOid);
+ 
+-        return await WithRetriesAsync(async () =>
++        return await WithRetriesAsync(
++            async attemptToken =>
++            {
++                var result = await ReadAsync(
++                    readToken => WalkCoreAsync(endpoint, root, readToken),
++                    attemptToken);
++                return result
++                    .Where(variable => variable.Data.TypeCode != SnmpType.EndOfMibView)
++                    .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
++                    .ToList();
++            },
++            host,
++            cancellationToken);
++    }
++
++    /// <summary>
++    /// One read with the timeout applied as cancellation, so a device that answers slowly is
++    /// reported as quiet instead of holding the run open.
++    /// </summary>
++    private async Task<IList<Variable>> ReadAsync(
++        Func<CancellationToken, Task<IList<Variable>>> read,
++        CancellationToken cancellationToken)
++    {
++        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
++        timeout.CancelAfter(_timeoutMilliseconds);
++        try
+         {
+-            var result = await WalkCoreAsync(endpoint, root, cancellationToken);
+-            return result
+-                .Where(variable => variable.Data.TypeCode != SnmpType.EndOfMibView)
+-                .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
+-                .ToList();
+-        }, host, cancellationToken);
++            return await read(timeout.Token);
++        }
++        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
++        {
++            throw new SnmpTimeoutException($"no answer within {_timeoutMilliseconds} ms");
++        }
+     }
+ 
+     private Task<IList<Variable>> GetCoreAsync(
+         IPEndPoint endpoint,
+-        List<Variable> variables,
++        IList<Variable> variables,
+         CancellationToken cancellationToken) =>
+         _credentials.Version.ToLowerInvariant() switch
+         {
+@@ -86,7 +122,6 @@ public sealed class SnmpWalker : ISnmpWalker
+                 endpoint,
+                 new OctetString(_credentials.Community ?? string.Empty),
+                 variables,
+-                _timeoutMilliseconds,
+                 cancellationToken),
+             "3" => Messenger.GetAsync(
+                 VersionCode.V3,
+@@ -96,9 +131,8 @@ public sealed class SnmpWalker : ISnmpWalker
+                 new OctetString(_credentials.PrivacyPassword ?? string.Empty),
+                 AuthenticationProvider(),
+                 PrivacyProvider(),
+-                new OctetString(""),
++                new OctetString(string.Empty),
+                 variables,
+-                _timeoutMilliseconds,
+                 cancellationToken),
+             var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
+         };
+@@ -106,18 +140,21 @@ public sealed class SnmpWalker : ISnmpWalker
+     private Task<IList<Variable>> WalkCoreAsync(
+         IPEndPoint endpoint,
+         ObjectIdentifier root,
+-        CancellationToken cancellationToken) =>
+-        _credentials.Version.ToLowerInvariant() switch
++        CancellationToken cancellationToken)
++    {
++        // The walk appends into the list it is given, which is how this library reports the
++        // whole subtree in one call.
++        var collected = new List<Variable>();
++
++        return _credentials.Version.ToLowerInvariant() switch
+         {
+             "2c" => Messenger.WalkAsync(
+                 VersionCode.V2,
+                 endpoint,
+                 new OctetString(_credentials.Community ?? string.Empty),
+                 root,
+-                ObjectIdentifier.Epsilon,
++                collected,
+                 WalkMode.WithinSubtree,
+-                _maxRepetitions,
+-                _timeoutMilliseconds,
+                 cancellationToken),
+             "3" => Messenger.WalkAsync(
+                 VersionCode.V3,
+@@ -127,15 +164,14 @@ public sealed class SnmpWalker : ISnmpWalker
+                 new OctetString(_credentials.PrivacyPassword ?? string.Empty),
+                 AuthenticationProvider(),
+                 PrivacyProvider(),
+-                new OctetString(""),
++                new OctetString(string.Empty),
+                 root,
+-                ObjectIdentifier.Epsilon,
++                collected,
+                 WalkMode.WithinSubtree,
+-                _maxRepetitions,
+-                _timeoutMilliseconds,
+                 cancellationToken),
+             var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
+         };
++    }
+ 
+     private IAuthenticationProvider AuthenticationProvider() =>
+         _credentials.AuthPassword is null
+@@ -145,7 +181,9 @@ public sealed class SnmpWalker : ISnmpWalker
+     private IPrivacyProvider PrivacyProvider() =>
+         _credentials.PrivacyPassword is null
+             ? DefaultPrivacyProvider.DefaultPair
+-            : new AESPrivacyProvider(new OctetString(_credentials.PrivacyPassword), new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword ?? string.Empty)));
++            : new AESPrivacyProvider(
++                new OctetString(_credentials.PrivacyPassword),
++                new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword ?? string.Empty)));
+ 
+     /// <summary>
+     /// Retries a read a fixed number of times, and turns the library's failures into the two
+@@ -153,7 +191,7 @@ public sealed class SnmpWalker : ISnmpWalker
+     /// else is rethrown so it is not silently reported as "device is quiet".
+     /// </summary>
+     private async Task<IReadOnlyList<SnmpObject>> WithRetriesAsync(
+-        Func<Task<IReadOnlyList<SnmpObject>>> read,
++        Func<CancellationToken, Task<IReadOnlyList<SnmpObject>>> read,
+         string host,
+         CancellationToken cancellationToken)
+     {
+@@ -162,7 +200,14 @@ public sealed class SnmpWalker : ISnmpWalker
+             cancellationToken.ThrowIfCancellationRequested();
+             try
+             {
+-                return await read();
++                return await read(cancellationToken);
++            }
++            catch (SnmpTimeoutException exception)
++            {
++                if (attempt == _retries)
++                {
++                    throw new SnmpTimeoutException($"{host}: {exception.Message}");
++                }
+             }
+             catch (SharpSnmpException exception) when (IsTimeout(exception))
+             {
+-- 
+2.34.1
+

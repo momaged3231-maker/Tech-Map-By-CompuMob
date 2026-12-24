@@ -62,3 +62,50 @@ jobs:
         run: |
           dotnet publish connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj -c Release -o artifacts/connector/service
           dotnet publish connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj -c Release -o artifacts/connector/tray
+
+  # The MSI a technician actually installs. Separate job on purpose: a build that cannot
+  # package is a broken build, and the artifact should only exist when the tests passed.
+  package-msi:
+    needs: build-and-test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      # WiX 5.0.2 is the version the installer README pins; the tool-path install keeps it
+      # out of the global tool cache and gives the build step a known executable to call.
+      - name: Install WiX
+        run: dotnet tool install --tool-path .wix wix --version 5.0.2
+
+      # Two single-file executables: one file each, so the installer has nothing to harvest.
+      # The service publishes straight into the payload folder because appsettings.json ships
+      # beside it; the tray publishes to its own folder and its one executable is copied in.
+      - name: Publish the service for win-x64
+        run: dotnet publish connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o connector/installer/payload
+
+      - name: Publish the tray for win-x64
+        run: dotnet publish connector/src/TechMap.Connector.Tray/TechMap.Connector.Tray.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o artifacts/connector/tray
+
+      - name: Stage the payload
+        shell: pwsh
+        run: |
+          Copy-Item artifacts/connector/tray/TechMap.Connector.Tray.exe connector/installer/payload/ -Force
+          Get-ChildItem connector/installer/payload | Select-Object Name, Length
+
+      - name: Build the MSI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          .\.wix\wix.exe build connector/installer/TechMap.Connector.Installer.wxs -arch x64 -o artifacts/TechMap.Connector.msi
+          Get-Item artifacts/TechMap.Connector.msi | Select-Object Name, Length
+
+      # The point of the job: a file a person can download from the run page and run.
+      - name: Upload the MSI
+        uses: actions/upload-artifact@v4
+        with:
+          name: TechMap.Connector.msi
+          path: artifacts/TechMap.Connector.msi
+          if-no-files-found: error

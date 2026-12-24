@@ -50,7 +50,7 @@
       <Directory Id="INSTALLFOLDER" Name="TechMap Connector">
 
         <Component Id="ServiceBinary" Guid="8a2f6c14-5d3b-4e77-9b21-6c0d4a8e5f31">
-          <File Id="ServiceExe" Source="payload\TechMap.Connector.Service.exe" KeyPath="yes" />
+          <File Id="ServiceExe" Source="connector\installer\payload\TechMap.Connector.Service.exe" KeyPath="yes" />
 
           <!--
             The service: automatic start, restarted by the service manager if it dies. The
@@ -77,11 +77,11 @@
         </Component>
 
         <Component Id="TrayBinary" Guid="b71e4d90-2c58-4a3f-8e16-9d7f0b5c3a42">
-          <File Id="TrayExe" Source="payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
+          <File Id="TrayExe" Source="connector\installer\payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
         </Component>
 
         <Component Id="ShippedSettings" Guid="c0d58a37-9e41-4b62-8f70-1a3c6e9d2b58">
-          <File Id="AppSettings" Source="payload\appsettings.json" KeyPath="yes" />
+          <File Id="AppSettings" Source="connector\installer\payload\appsettings.json" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
@@ -105,26 +105,29 @@
 
     <!--
       Startup: the tray for anyone who logs in, so the state is visible without anyone
-      remembering to launch it. It is a shortcut to the same executable, not a second copy.
+      remembering to launch it.
+
+      The all-users Startup folder has no standard directory id in WiX 5 (only the per-user
+      StartupFolder, which would start the tray for the installing account alone), so this is
+      the machine-wide Run entry instead: the same effect for every account on the machine,
+      and no invented directory id.
     -->
-    <StandardDirectory Id="CommonStartupFolder">
-      <Component Id="StartupShortcut" Guid="e92b5c48-1a76-4d3e-8b05-7c2f9a4e6d13">
-        <Shortcut
-            Id="TrayStartupShortcut"
-            Name="TechMap Connector"
-            Description="What the connector is doing."
-            Target="[INSTALLFOLDER]TechMap.Connector.Tray.exe"
-            WorkingDirectory="INSTALLFOLDER" />
-        <RegistryValue Root="HKMU" Key="Software\CompuMob\TechMap\Connector" Name="startup" Type="integer" Value="1" KeyPath="yes" />
-      </Component>
-    </StandardDirectory>
+    <Component Id="StartupEntry" Guid="e92b5c48-1a76-4d3e-8b05-7c2f9a4e6d13" Directory="INSTALLFOLDER">
+      <RegistryValue
+          Root="HKMU"
+          Key="Software\Microsoft\Windows\CurrentVersion\Run"
+          Name="TechMapConnectorTray"
+          Type="string"
+          Value="&quot;[INSTALLFOLDER]TechMap.Connector.Tray.exe&quot;"
+          KeyPath="yes" />
+    </Component>
 
     <Feature Id="Connector" Title="TechMap Connector" Level="1">
       <ComponentRef Id="ServiceBinary" />
       <ComponentRef Id="TrayBinary" />
       <ComponentRef Id="ShippedSettings" />
       <ComponentRef Id="StartMenuShortcut" />
-      <ComponentRef Id="StartupShortcut" />
+      <ComponentRef Id="StartupEntry" />
     </Feature>
   </Package>
 </Wix>

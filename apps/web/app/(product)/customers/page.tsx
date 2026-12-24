@@ -18,7 +18,6 @@ import {
   ResourceAlerts,
   SearchInput,
   Segmented,
-  StatusPill,
   Toolbar,
 } from '@/components/ui';
 import { IconCustomers, IconPlus } from '@/components/ui/icons';

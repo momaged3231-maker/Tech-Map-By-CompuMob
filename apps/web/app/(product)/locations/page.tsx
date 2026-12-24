@@ -80,7 +80,6 @@ export default function LocationsPage() {
   const [siteId, setSiteId] = useState('');
 
   const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
-  const [siteChosen, setSiteChosen] = useState(false);
   const [query, setQuery] = useState('');
   const locations = usePagedApi<Location>(
     siteId ? `/api/v1/locations?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
@@ -104,7 +103,6 @@ export default function LocationsPage() {
     const requested = new URLSearchParams(window.location.search).get('siteId');
     if (requested) {
       setSiteId(requested);
-      setSiteChosen(true);
     }
   }, []);
 
@@ -306,8 +304,7 @@ export default function LocationsPage() {
                 source={{ ...sites, data: siteOptions }}
                 value={siteId}
                 onChange={(next) => {
-                  setSiteChosen(true);
-                  setSiteId(next);
+                              setSiteId(next);
                 }}
                 emptyLabel="Choose a site"
               />
@@ -358,8 +355,7 @@ export default function LocationsPage() {
                       className="btn btn--sm"
                       style={{ marginInlineStart: 6 }}
                       onClick={() => {
-                        setSiteChosen(true);
-                        setSiteId(site.id);
+                                          setSiteId(site.id);
                       }}
                     >
                       {site.name}

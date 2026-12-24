@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
@@ -22,8 +21,6 @@ import {
 } from '@/components/ui';
 import { IconDiagrams, IconPlus } from '@/components/ui/icons';
 import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
-import { DefaultFilterNote } from '@/components/screen-state';
 
 interface Customer {
   id: string;
@@ -117,8 +114,6 @@ export default function DiagramsPage() {
   // The site list is unfiltered by the API (one request, in parallel with the customer list);
   // the customer still narrows it here, so a screen shows the same sites it always did.
   const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
-  // Whether a person picked the site, as opposed to the screen opening on the first one.
-  const [siteChosen, setSiteChosen] = useState(false);
   const [query, setQuery] = useState('');
   const diagrams = usePagedApi<Diagram>(
     siteId ? `/api/v1/diagrams?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
@@ -289,7 +284,6 @@ export default function DiagramsPage() {
 
   const nodeList = nodes.data ?? [];
   const edgeList = edges.data ?? [];
-  const failure = customers.error || sites.error || diagrams.error || nodes.error || edges.error;
   const defaultSite = siteOptions.find((site) => site.id === siteId)?.name;
 
   return (
@@ -390,7 +384,6 @@ export default function DiagramsPage() {
                 source={{ ...sites, data: siteOptions }}
                 value={siteId}
                 onChange={(next) => {
-                  setSiteChosen(true);
                   setSiteId(next);
                   setDiagramId('');
                 }}

@@ -480,7 +480,7 @@ a:hover {
   }
 
   .sidebar {
-    width: 272px;
+    width: min(272px, 84vw);
     transform: translateX(-102%);
     transition: transform 200ms ease;
     box-shadow: var(--shadow-3);
@@ -1545,10 +1545,12 @@ textarea.input:focus {
 
 .combo__button {
   display: flex;
+  box-sizing: border-box;
   align-items: center;
   gap: 8px;
   justify-content: space-between;
-  min-width: 180px;
+  min-width: 0;
+  width: 100%;
   max-width: 280px;
   height: 34px;
   padding: 0 10px;
@@ -1900,7 +1902,7 @@ textarea.input:focus {
   z-index: 60;
   top: calc(100% + 4px);
   inset-inline-end: 0;
-  min-width: 168px;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   padding: 4px;
@@ -1937,4 +1939,43 @@ textarea.input:focus {
 
 .menu__popover > .menu__danger {
   color: var(--danger);
+}
+
+/* ------------------------------------------------------------------------
+ * Controls share one shrink rule: a control may never be wider than its box,
+ * and it may always shrink. Without this, a long option label in a select or a
+ * combobox sets the width of the page on a phone.
+ * --------------------------------------------------------------------- */
+
+input,
+select,
+button,
+textarea {
+  max-width: 100%;
+  min-width: 0;
+}
+
+/* The phone itself: below 40rem the content loses its gutter padding, the page title
+   drops a step, and a table that is still a table scrolls inside its own box rather
+   than moving the page. */
+@media (max-width: 40rem) {
+  .content {
+    padding: 14px 12px 48px;
+  }
+
+  .page-title {
+    font-size: 18px;
+  }
+
+  .table {
+    overflow-x: auto;
+  }
+
+  .card__head {
+    padding: 12px;
+  }
+
+  .toolbar {
+    padding: 8px 10px;
+  }
 }

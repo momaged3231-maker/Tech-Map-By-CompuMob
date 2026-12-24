@@ -8,7 +8,6 @@ import { useBreadcrumbs } from '@/components/app-shell';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
 import {
-  Badge,
   Card,
   CardBody,
   CardHead,

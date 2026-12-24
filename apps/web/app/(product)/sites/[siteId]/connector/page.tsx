@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';

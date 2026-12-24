@@ -15,7 +15,6 @@ permissions:
 
 jobs:
   apply-patch:
-    if: github.event.head_commit.message == 'Run TechMap child-list paging and site-report PDF patch 0012'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

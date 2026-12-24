@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ArchivableResource } from '@techmap/contracts';
-import { apiFetch } from '../lib/session-client';
+import { apiFetch } from '@/lib/session-client';
 
 /**
  * Archive or restore one record, from the list that shows it.
@@ -31,6 +31,7 @@ export function ArchiveButton({
   return (
     <button
       type="button"
+      className="btn btn--sm"
       disabled={busy}
       onClick={() => {
         setBusy(true);

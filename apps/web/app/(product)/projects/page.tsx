@@ -1,13 +1,27 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
+import {
+  Card,
+  CardBody,
+  CardHead,
+  EmptyState,
+  Field,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  SearchInput,
+  Segmented,
+  StatusPill,
+  Toolbar,
+} from '@/components/ui';
+import { IconPlus, IconProjects } from '@/components/ui/icons';
 
 interface Customer {
   id: string;
@@ -29,13 +43,29 @@ interface Site {
   name: string;
 }
 
+const day = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+/**
+ * Projects: a piece of work for one customer, and the sites it touches.
+ *
+ * The list is the page; picking a project opens one panel beside it rather than pushing a
+ * second screen, because linking a site is a one-field action and a full page for it costs
+ * the reader their place in the list.
+ */
 export default function ProjectsPage() {
+  useBreadcrumbs([{ label: 'Projects' }]);
+
   const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [query, setQuery] = useState('');
-  const [includeArchived, setIncludeArchived] = useState(false);
-  const projects = usePagedApi<Project>(`/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`);
+  const [view, setView] = useState<'active' | 'all'>('active');
+  const includeArchived = view === 'all';
+  const projects = usePagedApi<Project>(
+    `/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`,
+  );
 
   const [customerId, setCustomerId] = useState('');
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [message, setMessage] = useState('');
@@ -47,7 +77,6 @@ export default function ProjectsPage() {
   const [siteId, setSiteId] = useState('');
   const [renameTo, setRenameTo] = useState('');
 
-  // The sites linked to the selected project, one page at a time.
   const projectSites = usePagedApi<Site>(selected ? `/api/v1/projects/${selected.id}/sites` : null);
 
   useEffect(() => {
@@ -55,8 +84,6 @@ export default function ProjectsPage() {
     if (!customerId && first) setCustomerId(first.id);
   }, [customers.data, customerId]);
 
-  // Selecting a project only resets the panel: the linked sites come from the paged
-  // endpoint and the customer's sites from the searched picker below.
   const loadProject = useCallback(async (project: Project) => {
     setSelected(project);
     setSiteId('');
@@ -69,7 +96,6 @@ export default function ProjectsPage() {
     const trimmed = name.trim();
     if (!trimmed || !customerId) return;
     setMessage('');
-
     try {
       const response = await apiFetch('/api/v1/projects', {
         method: 'POST',
@@ -82,6 +108,8 @@ export default function ProjectsPage() {
       if (response.status === 201) {
         setName('');
         setDescription('');
+        setCreating(false);
+        setMessage(`Added ${trimmed}.`);
         projects.reload();
         return;
       }
@@ -117,6 +145,7 @@ export default function ProjectsPage() {
         return;
       }
       projects.reload();
+      setMessage('Renamed.');
     } catch {
       setMessage('The API did not answer. Try again in a moment.');
     }
@@ -147,152 +176,268 @@ export default function ProjectsPage() {
     }
   }
 
-  const failure = customers.error || projects.error;
-  const busy = customers.busy || projects.busy;
+  const rows = projects.data ?? [];
+  const customerName = (id: string) => (customers.data ?? []).find((row) => row.id === id)?.name ?? '—';
 
   return (
-    <main>
-      <h1>Projects</h1>
+    <>
+      <PageHeader
+        title="Projects"
+        subtitle="A project is one piece of work for one customer, and the sites it touches."
+        actions={
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setCreating((open) => !open)}
+            aria-expanded={creating}
+            disabled={!customerId}
+          >
+            <IconPlus size={15} /> New project
+          </button>
+        }
+      />
 
-      {customers.needsMfa || projects.needsMfa ? (
-        <p role="alert">
-          Your role needs two-factor authentication before it can change anything. <Link href="/mfa">Set up or verify</Link>.
-        </p>
-      ) : null}
-
-      {customers.needsSignIn || projects.needsSignIn ? (
-        <p role="alert">
-          You are signed out. <Link href="/signin">Sign in</Link>.
-        </p>
-      ) : null}
-
-      {failure ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {failure}{' '}
-          {customers.canRetry || projects.canRetry ? (
-            <button
-              type="button"
-              onClick={() => {
-                customers.reload();
-                projects.reload();
-              }}
-            >
-              Try again
-            </button>
-          ) : null}
-        </p>
+      {creating ? (
+        <Card>
+          <CardHead title="Add a project" />
+          <CardBody>
+            <form onSubmit={onCreate} className="form-grid">
+              <Field label="Customer" htmlFor="project-customer">
+                <EntityPicker
+                  id="project-customer"
+                  label="Customer"
+                  source={customers}
+                  value={customerId}
+                  onChange={setCustomerId}
+                />
+              </Field>
+              <Field label="Project name" htmlFor="project-name">
+                <input
+                  id="project-name"
+                  className="input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={200}
+                  placeholder="e.g. CCTV upgrade, phase 2"
+                />
+              </Field>
+              <Field label="Description" htmlFor="project-description" hint="Optional.">
+                <input
+                  id="project-description"
+                  className="input"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  maxLength={2000}
+                />
+              </Field>
+              <div className="row">
+                <button type="submit" className="btn btn--primary">
+                  Add project
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setCreating(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
       ) : null}
 
       {message ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
+        <p className="toast" role="status">
           {message}
         </p>
       ) : null}
 
-      <form onSubmit={onCreate}>
-        <label htmlFor="customer">Customer</label>{' '}
-        <EntityPicker
-          id="customer"
-          label="Customer"
-          source={customers}
-          value={customerId}
-          onChange={setCustomerId}
-        />{' '}
-        <label htmlFor="name">New project</label>{' '}
-        <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />{' '}
-        <input
-          aria-label="Description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          maxLength={2000}
-          placeholder="Description (optional)"
-        />{' '}
-        <button type="submit">Add</button>
-      </form>
+      <Toolbar>
+        <SearchInput inline value={query} onChange={setQuery} placeholder="Search projects" />
+        <Segmented
+          label="Which projects"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'active', label: 'Active' },
+            { value: 'all', label: 'All' },
+          ]}
+        />
+        <div className="toolbar__end">
+          <span className="small muted">{projects.busy ? 'Loading…' : `${rows.length} shown`}</span>
+        </div>
+      </Toolbar>
 
-      {busy ? (
-        <p>Loading…</p>
-      ) : (projects.data ?? []).length === 0 ? (
-        <p>No projects yet.</p>
-      ) : (
-        <ul>
-          {(projects.data ?? []).map((project) => (
-            <li key={project.id}>
-              <ArchiveButton
-                resource="project"
-                id={project.id}
-                archivedAt={project.archivedAt}
-                onDone={() => projects.reload()}
-                onError={setMessage}
-              />{' '}
-              {project.name}
-              {project.description ? <small> - {project.description}</small> : null}{' '}
-              <button type="button" onClick={() => void loadProject(project)}>
-                Sites
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className={selected ? 'grid grid--sidebar' : undefined}>
+        <Card>
+          <CardHead title="Projects" />
+          <ResourceAlerts resource={projects} what="projects" />
 
-      {selected ? (
-        <section>
-          <h2>{selected.name}</h2>
-
-          <form onSubmit={onRename}>
-            <label htmlFor="rename">Rename</label>{' '}
-            <input id="rename" value={renameTo} onChange={(event) => setRenameTo(event.target.value)} maxLength={200} />{' '}
-            <button type="submit">Save</button>
-          </form>
-
-          <h3>Linked sites</h3>
-          {(projectSites.data ?? []).length === 0 ? (
-            <p>No sites linked yet.</p>
+          {projects.busy ? (
+            <LoadingState label="Loading projects" rows={2} />
+          ) : rows.length === 0 ? (
+            <EmptyState
+              icon={<IconProjects size={18} />}
+              title={query.trim() ? 'No projects match this search' : 'No projects yet'}
+              action={
+                <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+                  <IconPlus size={15} /> Add the first project
+                </button>
+              }
+            >
+              {query.trim()
+                ? 'Try a shorter search, or switch to All to include archived projects.'
+                : 'A project groups the work you do on a customer, across their sites.'}
+            </EmptyState>
           ) : (
-            <ul>
-              {(projectSites.data ?? []).map((site) => (
-                <li key={site.id}>{site.name}</li>
-              ))}
-            </ul>
+            <>
+              <div className="table-wrap">
+                <table className="table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Project</th>
+                      <th scope="col">Customer</th>
+                      <th scope="col">Added</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="table__actions">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((project) => (
+                      <tr key={project.id} aria-selected={selected?.id === project.id}>
+                        <th scope="row" data-label="Project">
+                          {project.name}
+                          {project.description ? (
+                            <span className="small muted" style={{ display: 'block', fontWeight: 400 }}>
+                              {project.description}
+                            </span>
+                          ) : null}
+                        </th>
+                        <td data-label="Customer" className="muted">
+                          {customerName(project.customerId)}
+                        </td>
+                        <td data-label="Added" className="muted nowrap">
+                          {day(project.createdAt)}
+                        </td>
+                        <td data-label="Status">
+                          <StatusPill status={project.archivedAt ? 'archived' : 'active'} />
+                        </td>
+                        <td data-label="Actions" className="table__actions">
+                          <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
+                            <button
+                              type="button"
+                              className="btn btn--sm btn--primary"
+                              onClick={() => void loadProject(project)}
+                            >
+                              Sites
+                            </button>
+                            <ArchiveButton
+                              resource="project"
+                              id={project.id}
+                              archivedAt={project.archivedAt}
+                              onDone={() => projects.reload()}
+                              onError={setMessage}
+                            />
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="card__foot">
+                <Pager
+                  page={projects.page}
+                  atFirstPage={projects.atFirstPage}
+                  onNext={projects.next}
+                  onPrevious={projects.previous}
+                />
+              </div>
+            </>
           )}
-          <Pager
-            page={projectSites.page}
-            atFirstPage={projectSites.atFirstPage}
-            onNext={projectSites.next}
-            onPrevious={projectSites.previous}
-          />
+        </Card>
 
-          <form onSubmit={onLink}>
-            <label htmlFor="site">Link a site of this customer</label>{' '}
-            <EntityPicker
-              id="site"
-              label="Site"
-              source={availableSites}
-              value={siteId}
-              onChange={setSiteId}
-              emptyLabel="Choose…"
-            />{' '}
-            <button type="submit">Link</button>
-            <small>Search narrows the list as you type; a site already linked here changes nothing.</small>
-          </form>
-        </section>
-      ) : null}
+        {selected ? (
+          <div className="stack">
+            <Card>
+              <CardHead
+                title={selected.name}
+                sub="Rename this project"
+                actions={
+                  <button type="button" className="btn btn--sm btn--ghost" onClick={() => setSelected(null)}>
+                    Close
+                  </button>
+                }
+              />
+              <CardBody>
+                <form onSubmit={onRename} className="form-grid">
+                  <Field label="Name" htmlFor="project-rename">
+                    <input
+                      id="project-rename"
+                      className="input"
+                      value={renameTo}
+                      onChange={(event) => setRenameTo(event.target.value)}
+                      maxLength={200}
+                    />
+                  </Field>
+                  <button type="submit" className="btn">
+                    Save
+                  </button>
+                </form>
+              </CardBody>
+            </Card>
 
-      <p>
-        <Link href="/customers">Customers</Link> · <Link href="/sites">Sites</Link> · <Link href="/locations">Locations</Link> · <Link href="/assets">Assets</Link>
-      </p>
-      <SearchBox placeholder="Search by name" onSearch={setQuery} />
-      <p>
-        <label>
-          <input
-            type="checkbox"
-            checked={includeArchived}
-            onChange={(event) => setIncludeArchived(event.target.checked)}
-          />{' '}
-          Show archived
-        </label>
-      </p>
-      <Pager page={projects.page} atFirstPage={projects.atFirstPage} onNext={projects.next} onPrevious={projects.previous} />
-    </main>
+            <Card>
+              <CardHead title="Linked sites" sub={`${(projectSites.data ?? []).length} on this page`} />
+              {projectSites.busy ? (
+                <LoadingState label="Loading sites" rows={1} />
+              ) : (projectSites.data ?? []).length === 0 ? (
+                <EmptyState title="No sites linked yet">
+                  Link the sites this project covers, so the work has somewhere to happen.
+                </EmptyState>
+              ) : (
+                <div className="table-wrap">
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Site</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(projectSites.data ?? []).map((site) => (
+                        <tr key={site.id}>
+                          <th scope="row" data-label="Site">
+                            {site.name}
+                          </th>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <CardBody>
+                <form onSubmit={onLink} className="form-grid">
+                  <Field label="Link a site of this customer" htmlFor="project-site">
+                    <EntityPicker
+                      id="project-site"
+                      label="Site"
+                      source={availableSites}
+                      value={siteId}
+                      onChange={setSiteId}
+                      emptyLabel="Choose…"
+                    />
+                  </Field>
+                  <button type="submit" className="btn">
+                    Link site
+                  </button>
+                </form>
+                <p className="small muted" style={{ marginTop: 8 }}>
+                  The search narrows the list as you type. A site already linked here changes nothing.
+                </p>
+              </CardBody>
+            </Card>
+          </div>
+        ) : null}
+      </div>
+    </>
   );
 }

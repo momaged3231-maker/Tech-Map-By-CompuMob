@@ -1,14 +1,25 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Link from 'next/link';
 import { LOCATION_KINDS, type LocationKind } from '@techmap/contracts';
+import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
-import { SearchBox } from '@/components/search-box';
-import { DefaultFilterNote } from '@/components/screen-state';
+import {
+  Card,
+  CardBody,
+  CardHead,
+  EmptyState,
+  Field,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  SearchInput,
+  Toolbar,
+} from '@/components/ui';
+import { IconLocations, IconPlus } from '@/components/ui/icons';
 
 interface Customer {
   id: string;
@@ -53,25 +64,29 @@ function toRows(locations: Location[]): TreeRow[] {
   return rows;
 }
 
+/**
+ * Locations: the inside of one site - a floor, a room, a rack - nested by what contains
+ * what.
+ *
+ * The site is a filter, not a page of its own, and the screen says which site it opened on
+ * instead of leaving the reader to infer it from an empty table.
+ */
 export default function LocationsPage() {
+  useBreadcrumbs([{ label: 'Locations' }]);
+
   const customers = useEntityPicker<Customer>('/api/v1/customers');
   const [customerId, setCustomerId] = useState('');
-  // Every site the caller can see, asked for at the same time as the customer list rather
-  // than after it. The customer filter is applied here, so the screen still behaves as one
-  // that fetched its sites per customer - it just does not wait two round trips to do it.
   const sites = useEntityPicker<Site>('/api/v1/sites');
   const [siteId, setSiteId] = useState('');
 
-  // The site list is unfiltered by the API (one request, in parallel with the customer list);
-  // the customer still narrows it here, so a screen shows the same sites it always did.
   const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
-  // Whether a person picked the site, as opposed to the screen opening on the first one.
   const [siteChosen, setSiteChosen] = useState(false);
   const [query, setQuery] = useState('');
   const locations = usePagedApi<Location>(
     siteId ? `/api/v1/locations?siteId=${siteId}&q=${encodeURIComponent(query)}` : null,
   );
 
+  const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [kind, setKind] = useState<LocationKind>('area');
   const [parentId, setParentId] = useState('');
@@ -87,7 +102,10 @@ export default function LocationsPage() {
   // A link from the sites screen arrives with the site already chosen.
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('siteId');
-    if (requested) setSiteId(requested);
+    if (requested) {
+      setSiteId(requested);
+      setSiteChosen(true);
+    }
   }, []);
 
   useEffect(() => {
@@ -103,15 +121,12 @@ export default function LocationsPage() {
     try {
       const response = await apiFetch('/api/v1/locations', {
         method: 'POST',
-        body: JSON.stringify({
-          siteId,
-          name: trimmed,
-          kind,
-          parentId: parentId || null,
-        }),
+        body: JSON.stringify({ siteId, name: trimmed, kind, parentId: parentId || null }),
       });
       if (response.status === 201) {
         setName('');
+        setCreating(false);
+        setMessage(`Added ${trimmed}.`);
         locations.reload();
         return;
       }
@@ -154,52 +169,93 @@ export default function LocationsPage() {
   }
 
   const rows = toRows(locations.data ?? []);
-  const failure = customers.error || sites.error || locations.error;
-  const defaultSite = siteOptions.find((site) => site.id === siteId)?.name;
-  const canRetry = customers.canRetry || sites.canRetry || locations.canRetry;
+  const chosenSite = siteOptions.find((site) => site.id === siteId) ?? null;
 
   return (
-    <main>
-      <h1>Locations</h1>
+    <>
+      <PageHeader
+        title="Locations"
+        subtitle="Where inside a site the equipment stands: a floor, a room, a rack."
+        actions={
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setCreating((open) => !open)}
+            aria-expanded={creating}
+            disabled={!siteId}
+          >
+            <IconPlus size={15} /> New location
+          </button>
+        }
+      />
 
-      {customers.needsMfa || sites.needsMfa || locations.needsMfa ? (
-        <p role="alert">
-          Your role needs two-factor authentication before it can change anything. <Link href="/mfa">Set up or verify</Link>.
-        </p>
-      ) : null}
-
-      {customers.needsSignIn || sites.needsSignIn || locations.needsSignIn ? (
-        <p role="alert">
-          You are signed out. <Link href="/signin">Sign in</Link>.
-        </p>
-      ) : null}
-
-      {failure ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
-          {failure}{' '}
-          {canRetry ? (
-            <button
-              type="button"
-              onClick={() => {
-                customers.reload();
-                sites.reload();
-                locations.reload();
-              }}
-            >
-              Try again
-            </button>
-          ) : null}
-        </p>
+      {creating ? (
+        <Card>
+          <CardHead title="Add a location" sub={chosenSite ? `Inside ${chosenSite.name}` : undefined} />
+          <CardBody>
+            <form onSubmit={onCreate} className="form-grid">
+              <Field label="Name" htmlFor="location-name">
+                <input
+                  id="location-name"
+                  className="input"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  maxLength={200}
+                  placeholder="e.g. Server room"
+                  autoFocus
+                />
+              </Field>
+              <Field label="Kind" htmlFor="location-kind">
+                <select
+                  id="location-kind"
+                  className="select"
+                  value={kind}
+                  onChange={(event) => setKind(event.target.value as LocationKind)}
+                >
+                  {LOCATION_KINDS.map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Inside" htmlFor="location-parent">
+                <select
+                  id="location-parent"
+                  className="select"
+                  value={parentId}
+                  onChange={(event) => setParentId(event.target.value)}
+                >
+                  <option value="">The site itself (top level)</option>
+                  {rows.map((row) => (
+                    <option key={row.location.id} value={row.location.id}>
+                      {'· '.repeat(row.depth)}
+                      {row.location.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div className="row">
+                <button type="submit" className="btn btn--primary">
+                  Add location
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setCreating(false)}>
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </CardBody>
+        </Card>
       ) : null}
 
       {message ? (
-        <p role="alert" style={{ color: '#b91c1c' }}>
+        <p className="toast" role="status">
           {message}
         </p>
       ) : null}
 
-      <p>
-        <label htmlFor="customer">Customer</label>{' '}
+      <Toolbar>
+        <span className="toolbar__label">Customer</span>
         <EntityPicker
           id="customer"
           label="Customer"
@@ -208,9 +264,10 @@ export default function LocationsPage() {
           onChange={(next) => {
             setCustomerId(next);
             setSiteId('');
+            setSiteChosen(false);
           }}
-        />{' '}
-        <label htmlFor="site">Site</label>{' '}
+        />
+        <span className="toolbar__label">Site</span>
         <EntityPicker
           id="site"
           label="Site"
@@ -221,86 +278,130 @@ export default function LocationsPage() {
             setSiteId(next);
           }}
         />
-      </p>
+        <SearchInput inline value={query} onChange={setQuery} placeholder="Search locations" />
+        <div className="toolbar__end">
+          <span className="small muted">
+            {locations.busy ? 'Loading…' : `${rows.length} shown`}
+          </span>
+        </div>
+      </Toolbar>
 
-      {!siteChosen && defaultSite ? (
-        <DefaultFilterNote what="locations" filter="site" value={defaultSite} />
-      ) : null}
+      <ResourceAlerts resource={customers} what="customers" />
 
-      <form onSubmit={onCreate}>
-        <label htmlFor="name">New location</label>{' '}
-        <input id="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} />{' '}
-        <label htmlFor="kind">Kind</label>{' '}
-        <select id="kind" value={kind} onChange={(event) => setKind(event.target.value as LocationKind)}>
-          {LOCATION_KINDS.map((option) => (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          ))}
-        </select>{' '}
-        <label htmlFor="parent">Inside</label>{' '}
-        <select id="parent" value={parentId} onChange={(event) => setParentId(event.target.value)}>
-          <option value="">Site (top level)</option>
-          {rows.map((row) => (
-            <option key={row.location.id} value={row.location.id}>
-              {'· '.repeat(row.depth)}{row.location.name}
-            </option>
-          ))}
-        </select>{' '}
-        <button type="submit">Add</button>
-      </form>
+      <Card>
+        <CardHead
+          title={chosenSite ? `Locations in ${chosenSite.name}` : 'Locations'}
+          sub={
+            !chosenSite
+              ? 'Choose a site to see what is inside it.'
+              : !siteChosen
+                ? 'Opened on the first site of this customer; choose another above.'
+                : undefined
+          }
+        />
+        <ResourceAlerts resource={locations} what="locations" />
 
-      {locations.busy ? (
-        <p>Loading…</p>
-      ) : rows.length === 0 ? (
-        <p>No locations in this site yet.</p>
-      ) : (
-        <ul>
-          {rows.map((row) => (
-            <li key={row.location.id} style={{ marginLeft: `${row.depth * 16}px` }}>
-              {renaming === row.location.id ? (
-                <form onSubmit={onRename}>
-                  <input
-                    aria-label={`Rename ${row.location.name}`}
-                    value={renameTo}
-                    onChange={(event) => setRenameTo(event.target.value)}
-                    maxLength={200}
-                  />{' '}
-                  <button type="submit">Save</button>{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenaming(null);
-                      setRenameTo('');
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </form>
+        {locations.busy ? (
+          <LoadingState label="Loading locations" rows={2} />
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={<IconLocations size={18} />}
+            title={query.trim() ? 'No locations match this search' : 'Nothing inside this site yet'}
+            action={
+              query.trim() ? (
+                <button type="button" className="btn" onClick={() => setQuery('')}>
+                  Clear search
+                </button>
               ) : (
-                <>
-                  {row.location.name} <small>({row.location.kind})</small>{' '}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenaming(row.location.id);
-                      setRenameTo(row.location.name);
-                    }}
-                  >
-                    Rename
-                  </button>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <p>
-        <Link href="/customers">Customers</Link> · <Link href="/projects">Projects</Link> · <Link href="/sites">Sites</Link> · <Link href="/assets">Assets</Link>
-      </p>
-      <SearchBox placeholder="Search by name" onSearch={setQuery} />
-      <Pager page={locations.page} atFirstPage={locations.atFirstPage} onNext={locations.next} onPrevious={locations.previous} />
-    </main>
+                <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
+                  <IconPlus size={15} /> Add the first location
+                </button>
+              )
+            }
+          >
+            {query.trim()
+              ? 'Try a shorter search, or another site.'
+              : 'A location is how an asset gets an address in the report: floor, room, rack.'}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Location</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col" className="table__actions">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.location.id}>
+                      <th scope="row" data-label="Location">
+                        <span style={{ paddingInlineStart: row.depth * 18 }}>
+                          {row.depth > 0 ? <span className="muted">└ </span> : null}
+                          {renaming === row.location.id ? (
+                            <form onSubmit={onRename} className="row">
+                              <input
+                                className="input"
+                                aria-label={`Rename ${row.location.name}`}
+                                value={renameTo}
+                                onChange={(event) => setRenameTo(event.target.value)}
+                                maxLength={200}
+                                autoFocus
+                              />
+                              <button type="submit" className="btn btn--sm btn--primary">
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn--sm btn--ghost"
+                                onClick={() => {
+                                  setRenaming(null);
+                                  setRenameTo('');
+                                }}
+                              >
+                                Cancel
+                              </button>
+                            </form>
+                          ) : (
+                            row.location.name
+                          )}
+                        </span>
+                      </th>
+                      <td data-label="Kind">
+                        <span className="badge">{row.location.kind}</span>
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        <button
+                          type="button"
+                          className="btn btn--sm"
+                          onClick={() => {
+                            setRenaming(row.location.id);
+                            setRenameTo(row.location.name);
+                          }}
+                        >
+                          Rename
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card__foot">
+              <Pager
+                page={locations.page}
+                atFirstPage={locations.atFirstPage}
+                onNext={locations.next}
+                onPrevious={locations.previous}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+    </>
   );
 }

@@ -11,13 +11,15 @@
   the person with the code is standing at the machine, and an installer that stops to ask
   questions is an installer that cannot be run from a script across twenty machines.
 
-  No UI: this is built for `msiexec /i ... /qn`, with two public properties a script may set:
+  No UI: this is built for `msiexec /i ... /qn`, with one public property a script may set:
     INSTALLFOLDER   where the binaries go (default: Program Files\TechMap Connector)
-    SERVICEACCOUNT  the account the service runs as (default: LocalSystem)
 
-  A service account with a password is not supported yet: ServiceInstall would need the password
-  passed through, which means a property, which means a command line, which means a credential in
-  a log. That is a decision to take deliberately, not a default to slip in.
+  The service runs as LocalSystem, which is what ServiceInstall uses when no account is named,
+  and that is deliberate. Naming an account without a password is how a package installs a
+  service that cannot start: Windows answers "Verify that you have sufficient privileges to
+  start system services", which sends the reader looking for a permission problem that is not
+  there. A service account with a password is not supported yet, because it would need the
+  password passed as a property, which means a command line, which means a credential in a log.
 
   Nothing here has been built or run where it was written: there is no WiX on the machine that
   authored it. CI builds it on a Windows runner, and the first run of this file is the first
@@ -39,9 +41,6 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of the TechMap Connector is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <!-- The two things a script may set. Everything else is fixed on purpose. -->
-    <Property Id="SERVICEACCOUNT" Value="LocalSystem" />
-
     <!--
       Program Files: the binaries. The service and the tray live in the same folder, so one
       appsettings.json serves both and the tray finds the service executable beside itself.
@@ -53,8 +52,10 @@
           <File Id="ServiceExe" Source="connector\installer\payload\TechMap.Connector.Service.exe" KeyPath="yes" />
 
           <!--
-            The service: automatic start, restarted by the service manager if it dies. The
-            account is the property above, so a script can say LocalSystem or a named account.
+            The service: automatic start, restarted by the service manager if it dies. No
+            Account attribute on purpose - ServiceInstall then installs it as LocalSystem,
+            which is the account the service needs (it writes under ProgramData and reads a
+            machine-scope DPAPI secret).
           -->
           <ServiceInstall
               Id="ConnectorServiceInstall"
@@ -63,14 +64,19 @@
               Description="Discovers the devices on this site and reports them to TechMap. It never receives SNMP credentials from the server."
               Type="ownProcess"
               Start="auto"
-              ErrorControl="normal"
-              Account="[SERVICEACCOUNT]" />
+              ErrorControl="normal" />
 
-          <!-- Started at the end of the install, stopped on upgrade and uninstall. -->
+          <!--
+            Stopped on upgrade and uninstall, and deliberately not started at the end of the
+            install. The service refuses to run until the machine is enrolled - Program.cs exits
+            with a configuration error when SiteId is empty, which it is on a fresh install - so
+            a Start here can only fail, and a failed Start is what turns a good install into
+            "Service failed to start. Verify that you have sufficient privileges". It is
+            auto-start, so it comes up at the next boot; after enrolling, start it from Services or reboot.
+          -->
           <ServiceControl
               Id="ConnectorServiceControl"
               Name="TechMapConnector"
-              Start="install"
               Stop="both"
               Remove="uninstall"
               Wait="yes" />

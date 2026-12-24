@@ -1,0 +1,381 @@
+From eb0fbcccb90900f85ce688cc06086a6b76809b35 Mon Sep 17 00:00:00 2001
+From: TechMap <dev@techmap.local>
+Date: Thu, 24 Dec 2026 15:38:30 +0200
+Subject: [PATCH] feat(connector): the SNMP adapter, so the build has something
+ real to compile
+
+TechMap.Connector.Snmp reads devices through SharpSnmpLib and nothing else: Get and Walk only,
+no Set anywhere, which is what makes the read-only promise checkable in code rather than in a
+document.
+
+- v2c and v3 (SHA-256 auth, AES privacy), with the timeouts and two retries the specification
+  fixes: 1.5 s per read, then the device is reported quiet.
+- The library's failures are translated into the two findings the discovery run distinguishes -
+  no answer, and credentials refused - and anything else is rethrown rather than reported as a
+  silent device.
+- The service now registers this factory instead of the placeholder that threw.
+- Unbuilt: still no .NET SDK here. The connector CI job is what compiles it, and the first run
+  is expected to find small mistakes in the library calls - the file is kept small and
+  un-clever for exactly that reason.
+---
+ connector/README.md                           |  21 +-
+ .../src/TechMap.Connector.Service/Program.cs  |  18 +-
+ .../TechMap.Connector.Service.csproj          |   1 +
+ .../src/TechMap.Connector.Snmp/SnmpWalker.cs  | 203 ++++++++++++++++++
+ .../SnmpWalkerFactory.cs                      |  12 ++
+ .../TechMap.Connector.Snmp.csproj             |  17 ++
+ 6 files changed, 247 insertions(+), 25 deletions(-)
+ create mode 100644 connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
+ create mode 100644 connector/src/TechMap.Connector.Snmp/SnmpWalkerFactory.cs
+ create mode 100644 connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj
+
+diff --git a/connector/README.md b/connector/README.md
+index 735d439..6fc3e88 100644
+--- a/connector/README.md
++++ b/connector/README.md
+@@ -2,11 +2,12 @@
+ 
+ The Windows-side agent described in `../Documentation/16-DISCOVERY_CONNECTOR_SPEC.md`.
+ 
+-**Status: not compiled.** There is no .NET SDK in the environment this was written in, so
+-nothing here has been built or run. Treat it as a shape to compile on a machine with the SDK,
+-not as working software. What *is* true is the structure: discovery, matching, spooling and
+-the API client are plain C# with no Windows dependency, so the first `dotnet build` is a fair
+-test of them rather than a debugging session.
++**Status: not compiled here.** There is no .NET SDK in the environment this was written in, so
++nothing in this folder has been built or run by the author. The GitHub Actions job in
++`.github/workflows/connector.yml` builds and tests it on windows-latest on every change under
++`connector/`, which is where the real answer comes from. What *is* true is the structure:
++discovery, matching, spooling and the API client are plain C# with no Windows dependency, so
++the tests run anywhere the SDK exists.
+ 
+ ## Layout
+ 
+@@ -22,6 +23,7 @@ connector/
+       Api/                           the connector endpoints, the retry policy, the client
+       Spool/                         ISpoolStore and a file-backed spool
+       Config/                        ConnectorSettings and its validation
++    TechMap.Connector.Snmp/          the SNMP adapter: SharpSnmpLib, Get and Walk only
+     TechMap.Connector.Service/       the Windows Service: token store (DPAPI), worker, status
+     TechMap.Connector.Tray/          the tray icon: reads the status file, nothing else
+   tests/
+@@ -42,10 +44,11 @@ WinForms. The first two do not.
+ 
+ ## What is deliberately missing
+ 
+-- **The SNMP adapter.** `ISnmpWalker` is the read-only contract; the class that speaks SNMP
+-  (SharpSnmpLib or equivalent) is a separate project with its own review, because that is
+-  where "we never write to a device" has to be true in code. Until it exists,
+-  `PendingSnmpWalkerFactory` throws instead of pretending to scan.
++- **A compiled SNMP adapter.** `src/TechMap.Connector.Snmp` speaks SNMP through
++  SharpSnmpLib and is wired into the service, but it has never been compiled: it was written
++  where no .NET SDK exists. The connector CI job (`.github/workflows/connector.yml`, Windows)
++  is what turns that into a real build, and its first run is expected to find small mistakes
++  in the library calls.
+ - **The installer.** Enrollment codes, service registration and the update path are described
+   in the specification, not implemented here.
+ - **The server side.** `/api/v1/connector/*`, the token table, consents, runs, observations and
+diff --git a/connector/src/TechMap.Connector.Service/Program.cs b/connector/src/TechMap.Connector.Service/Program.cs
+index 4cc4d7b..605edd1 100644
+--- a/connector/src/TechMap.Connector.Service/Program.cs
++++ b/connector/src/TechMap.Connector.Service/Program.cs
+@@ -5,6 +5,7 @@ using TechMap.Connector.Core.Config;
+ using TechMap.Connector.Core.Discovery;
+ using TechMap.Connector.Core.Spool;
+ using TechMap.Connector.Service;
++using TechMap.Connector.Snmp;
+ 
+ var builder = Host.CreateApplicationBuilder(args);
+ builder.Services.AddWindowsService(options => options.ServiceName = "TechMap Connector");
+@@ -28,7 +29,7 @@ if (problems.Count > 0)
+ builder.Services.AddSingleton(settings);
+ builder.Services.AddSingleton(new TokenStore(settings.ResolvedDataDirectory));
+ builder.Services.AddSingleton<ISpoolStore>(_ => new FileSpoolStore(Path.Combine(settings.ResolvedDataDirectory, "spool")));
+-builder.Services.AddSingleton<ISnmpWalkerFactory, PendingSnmpWalkerFactory>();
++builder.Services.AddSingleton<ISnmpWalkerFactory, SnmpWalkerFactory>();
+ builder.Services.AddSingleton(sp =>
+ {
+     var tokens = sp.GetRequiredService<TokenStore>();
+@@ -40,18 +41,3 @@ builder.Services.AddHostedService<ConnectorWorker>();
+ var host = builder.Build();
+ await host.RunAsync();
+ return 0;
+-
+-/// <summary>
+-/// Placeholder for the SNMP adapter.
+-///
+-/// The scaffold deliberately ships no SNMP library: the discovery logic is written against
+-/// <see cref="ISnmpWalker"/> and tested with a fake, and the adapter that speaks SNMP belongs
+-/// in its own project with its own review. Until it exists, a run refuses instead of
+-/// pretending to scan.
+-/// </summary>
+-internal sealed class PendingSnmpWalkerFactory : ISnmpWalkerFactory
+-{
+-    public ISnmpWalker Create(SnmpCredentials credentials) =>
+-        throw new NotSupportedException(
+-            "The SNMP adapter is not part of this scaffold. Add it before running a scan.");
+-}
+diff --git a/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj b/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+index e36bf3f..219068c 100644
+--- a/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
++++ b/connector/src/TechMap.Connector.Service/TechMap.Connector.Service.csproj
+@@ -11,5 +11,6 @@
+   </ItemGroup>
+   <ItemGroup>
+     <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
++    <ProjectReference Include="..\TechMap.Connector.Snmp\TechMap.Connector.Snmp.csproj" />
+   </ItemGroup>
+ </Project>
+diff --git a/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs b/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
+new file mode 100644
+index 0000000..c259704
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Snmp/SnmpWalker.cs
+@@ -0,0 +1,203 @@
++using System.Net;
++using Lextm.SharpSnmpLib;
++using Lextm.SharpSnmpLib.Messaging;
++using Lextm.SharpSnmpLib.Security;
++using TechMap.Connector.Core.Discovery;
++
++namespace TechMap.Connector.Snmp;
++
++/// <summary>
++/// SNMP reads, against SharpSnmpLib.
++///
++/// Only the reading side of the library is used: Get and Walk. There is no Set call in this
++/// file and none is reachable through <see cref="ISnmpWalker"/>, which is what makes the
++/// "read-only" promise checkable rather than aspirational.
++///
++/// Not compiled yet: this project was written where no .NET SDK exists. It is the first thing
++/// the connector CI job builds, and the first build is expected to find small signature
++/// mistakes in the library calls - that is why the file is small and does nothing clever.
++/// </summary>
++public sealed class SnmpWalker : ISnmpWalker
++{
++    private const int Port = 161;
++
++    private readonly SnmpCredentials _credentials;
++    private readonly int _timeoutMilliseconds;
++    private readonly int _retries;
++    private readonly int _maxRepetitions;
++
++    public SnmpWalker(SnmpCredentials credentials, int timeoutMilliseconds = 1500, int retries = 2, int maxRepetitions = 10)
++    {
++        _credentials = credentials;
++        _timeoutMilliseconds = timeoutMilliseconds;
++        _retries = retries;
++        _maxRepetitions = maxRepetitions;
++    }
++
++    public async Task<IReadOnlyList<SnmpObject>> GetAsync(
++        string host,
++        IReadOnlyList<string> oids,
++        CancellationToken cancellationToken)
++    {
++        if (oids.Count == 0)
++        {
++            return Array.Empty<SnmpObject>();
++        }
++
++        var endpoint = Endpoint(host);
++        var variables = oids.Select(oid => new Variable(new ObjectIdentifier(oid))).ToList();
++
++        return await WithRetriesAsync(async () =>
++        {
++            var result = await GetCoreAsync(endpoint, variables, cancellationToken);
++            return result
++                .Where(variable => variable.Data.TypeCode != SnmpType.NoSuchObject && variable.Data.TypeCode != SnmpType.NoSuchInstance)
++                .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
++                .ToList();
++        }, host, cancellationToken);
++    }
++
++    public async Task<IReadOnlyList<SnmpObject>> WalkAsync(
++        string host,
++        string rootOid,
++        CancellationToken cancellationToken)
++    {
++        var endpoint = Endpoint(host);
++        var root = new ObjectIdentifier(rootOid);
++
++        return await WithRetriesAsync(async () =>
++        {
++            var result = await WalkCoreAsync(endpoint, root, cancellationToken);
++            return result
++                .Where(variable => variable.Data.TypeCode != SnmpType.EndOfMibView)
++                .Select(variable => new SnmpObject(variable.Id.ToString(), Value(variable)))
++                .ToList();
++        }, host, cancellationToken);
++    }
++
++    private Task<IList<Variable>> GetCoreAsync(
++        IPEndPoint endpoint,
++        List<Variable> variables,
++        CancellationToken cancellationToken) =>
++        _credentials.Version.ToLowerInvariant() switch
++        {
++            "2c" => Messenger.GetAsync(
++                VersionCode.V2,
++                endpoint,
++                new OctetString(_credentials.Community ?? string.Empty),
++                variables,
++                _timeoutMilliseconds,
++                cancellationToken),
++            "3" => Messenger.GetAsync(
++                VersionCode.V3,
++                endpoint,
++                new OctetString(_credentials.UserName ?? string.Empty),
++                new OctetString(_credentials.AuthPassword ?? string.Empty),
++                new OctetString(_credentials.PrivacyPassword ?? string.Empty),
++                AuthenticationProvider(),
++                PrivacyProvider(),
++                new OctetString(""),
++                variables,
++                _timeoutMilliseconds,
++                cancellationToken),
++            var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
++        };
++
++    private Task<IList<Variable>> WalkCoreAsync(
++        IPEndPoint endpoint,
++        ObjectIdentifier root,
++        CancellationToken cancellationToken) =>
++        _credentials.Version.ToLowerInvariant() switch
++        {
++            "2c" => Messenger.WalkAsync(
++                VersionCode.V2,
++                endpoint,
++                new OctetString(_credentials.Community ?? string.Empty),
++                root,
++                ObjectIdentifier.Epsilon,
++                WalkMode.WithinSubtree,
++                _maxRepetitions,
++                _timeoutMilliseconds,
++                cancellationToken),
++            "3" => Messenger.WalkAsync(
++                VersionCode.V3,
++                endpoint,
++                new OctetString(_credentials.UserName ?? string.Empty),
++                new OctetString(_credentials.AuthPassword ?? string.Empty),
++                new OctetString(_credentials.PrivacyPassword ?? string.Empty),
++                AuthenticationProvider(),
++                PrivacyProvider(),
++                new OctetString(""),
++                root,
++                ObjectIdentifier.Epsilon,
++                WalkMode.WithinSubtree,
++                _maxRepetitions,
++                _timeoutMilliseconds,
++                cancellationToken),
++            var version => throw new NotSupportedException($"SNMP version '{version}' is not supported."),
++        };
++
++    private IAuthenticationProvider AuthenticationProvider() =>
++        _credentials.AuthPassword is null
++            ? DefaultAuthenticationProvider.Instance
++            : new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword));
++
++    private IPrivacyProvider PrivacyProvider() =>
++        _credentials.PrivacyPassword is null
++            ? DefaultPrivacyProvider.DefaultPair
++            : new AESPrivacyProvider(new OctetString(_credentials.PrivacyPassword), new SHA256AuthenticationProvider(new OctetString(_credentials.AuthPassword ?? string.Empty)));
++
++    /// <summary>
++    /// Retries a read a fixed number of times, and turns the library's failures into the two
++    /// findings the discovery run distinguishes: no answer, and credentials refused. Anything
++    /// else is rethrown so it is not silently reported as "device is quiet".
++    /// </summary>
++    private async Task<IReadOnlyList<SnmpObject>> WithRetriesAsync(
++        Func<Task<IReadOnlyList<SnmpObject>>> read,
++        string host,
++        CancellationToken cancellationToken)
++    {
++        for (var attempt = 0; attempt <= _retries; attempt++)
++        {
++            cancellationToken.ThrowIfCancellationRequested();
++            try
++            {
++                return await read();
++            }
++            catch (SharpSnmpException exception) when (IsTimeout(exception))
++            {
++                if (attempt == _retries)
++                {
++                    throw new SnmpTimeoutException($"{host} did not answer SNMP within {_timeoutMilliseconds} ms");
++                }
++            }
++            catch (SharpSnmpException exception) when (IsAuthentication(exception))
++            {
++                throw new SnmpAuthenticationException($"{host} refused the SNMP credentials: {exception.Message}");
++            }
++        }
++
++        throw new SnmpTimeoutException($"{host} did not answer SNMP within {_timeoutMilliseconds} ms");
++    }
++
++    private static bool IsTimeout(SharpSnmpException exception) =>
++        exception.Message.Contains("timeout", StringComparison.OrdinalIgnoreCase) ||
++        exception.Message.Contains("timed out", StringComparison.OrdinalIgnoreCase);
++
++    private static bool IsAuthentication(SharpSnmpException exception) =>
++        exception.Message.Contains("authentication", StringComparison.OrdinalIgnoreCase) ||
++        exception.Message.Contains("authorization", StringComparison.OrdinalIgnoreCase) ||
++        exception.Message.Contains("unknown user", StringComparison.OrdinalIgnoreCase);
++
++    /// <summary>
++    /// The value as text. Numbers, addresses and identifiers read correctly this way; a value
++    /// that is binary rather than text is a known gap, and the place to fix it is here once a
++    /// real device shows which encoding it used.
++    /// </summary>
++    private static string Value(Variable variable) => variable.Data.ToString() ?? string.Empty;
++
++    private static IPEndPoint Endpoint(string host) =>
++        IPAddress.TryParse(host, out var address)
++            ? new IPEndPoint(address, Port)
++            : new IPEndPoint(Dns.GetHostAddresses(host).First(), Port);
++}
+diff --git a/connector/src/TechMap.Connector.Snmp/SnmpWalkerFactory.cs b/connector/src/TechMap.Connector.Snmp/SnmpWalkerFactory.cs
+new file mode 100644
+index 0000000..df9089e
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Snmp/SnmpWalkerFactory.cs
+@@ -0,0 +1,12 @@
++using TechMap.Connector.Core.Discovery;
++
++namespace TechMap.Connector.Snmp;
++
++/// <summary>
++/// Builds a walker for one run's credentials, with the timeouts and retry count the
++/// specification fixes: 1.5 s per read, two retries, then the device is reported as quiet.
++/// </summary>
++public sealed class SnmpWalkerFactory : ISnmpWalkerFactory
++{
++    public ISnmpWalker Create(SnmpCredentials credentials) => new SnmpWalker(credentials);
++}
+diff --git a/connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj b/connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj
+new file mode 100644
+index 0000000..d319422
+--- /dev/null
++++ b/connector/src/TechMap.Connector.Snmp/TechMap.Connector.Snmp.csproj
+@@ -0,0 +1,17 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <!--
++    The one project that speaks to a device. It is separate so that "we never write to a
++    device" is a property of the Core interface plus a small adapter somebody reviews, rather
++    than a claim spread through the discovery logic.
++  -->
++  <PropertyGroup>
++    <TargetFramework>net8.0</TargetFramework>
++    <RootNamespace>TechMap.Connector.Snmp</RootNamespace>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Lextm.SharpSnmpLib" Version="12.5.7" />
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
++  </ItemGroup>
++</Project>
+-- 
+2.34.1
+

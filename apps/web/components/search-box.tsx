@@ -25,7 +25,7 @@ export function SearchBox({
         event.preventDefault();
         onSearch(term.trim());
       }}
-      style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }}
+      style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', margin: '8px 0' }}
     >
       <input
         type="search"

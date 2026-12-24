@@ -22,7 +22,7 @@ export function Pager({
 
   const shown = page.total;
   return (
-    <p style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+    <p style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
       <button type="button" onClick={onPrevious} disabled={atFirstPage}>
         Previous
       </button>

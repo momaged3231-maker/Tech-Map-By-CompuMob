@@ -1,0 +1,2070 @@
+From 03e5dd8bb8a3150505d3bf5e3d3a6dfc41336baf Mon Sep 17 00:00:00 2001
+From: techmap <techmap@example.com>
+Date: Thu, 24 Dec 2026 19:01:01 +0200
+Subject: [PATCH] feat(api): one search across the inventory, and a real
+ validation pass
+
+Search
+- GET /v1/search?q=&types=&limit= answers an asset tag, a serial number, an IP
+  address, a MAC, a site name, a customer name, a network name, a CIDR or a
+  document title, and every hit says which field matched.
+- One statement, not five: a UNION ALL over customers, sites, assets, networks,
+  network segments and current document versions, ranked exact then prefix then
+  contains, with the title and id as tie-breakers so the order is total.
+- An IP is answered through the join that actually holds it: assets ->
+  network_interfaces -> interface_addresses. An address never sits on an asset.
+- Hits are shaped for a list: type, id, title, subtitle, matched, siteId,
+  customerId and the route that opens the record today.
+- A type the caller's role cannot read is left out of the search rather than
+  failing the whole query.
+
+Validation
+- Every list query is a DTO class now (common/list-queries.dto.ts), so the global
+  ValidationPipe finally sees query strings: includeArchived must be true or
+  false, a siteId must be a UUID, a limit must be whole, and an unknown query key
+  is a 400 instead of a silent no-op.
+- ParseUUIDPipe on all 33 path ids: a malformed id is a 400, not a 500 from SQL.
+
+Tests
+- 6 unit tests for the search service, 6 e2e tests for the validation pass, and a
+  PGlite test that applies the real migrations, seeds a customer, site, asset,
+  interface, address, segment and document, and runs the repository's own SQL to
+  prove a serial and an IP both find the asset.
+
+Note: the PGlite search test (tests/db/search.test.mjs) and its npm script are
+here, but the CI job that would run it is not. The push token may not touch
+workflow files, so the one line in .github/workflows/ci.yml that adds
+`npm run test:db:search` is held back and will land separately. Until then the
+test exists and nothing runs it in CI - it has to be run by hand:
+`npm run test:db:search`.
+---
+ apps/api/src/app.module.ts                    |   2 +
+ .../audit/presentation/audit.controller.ts    |  10 +-
+ apps/api/src/common/list-queries.dto.ts       | 162 ++++++++++++++
+ .../presentation/archive.controller.ts        |   6 +-
+ .../presentation/customers.controller.ts      |  20 +-
+ .../presentation/documents.controller.ts      |  38 +---
+ .../presentation/addresses.controller.ts      |  19 +-
+ .../presentation/assets.controller.ts         |  14 +-
+ .../presentation/catalog.controller.ts        |  12 +-
+ .../presentation/interfaces.controller.ts     |  19 +-
+ .../presentation/invitations.controller.ts    |  10 +-
+ .../presentation/memberships.controller.ts    |  28 +--
+ .../presentation/connections.controller.ts    |  14 +-
+ .../presentation/networks.controller.ts       |  14 +-
+ .../presentation/segments.controller.ts       |  20 +-
+ .../network/presentation/vlans.controller.ts  |  14 +-
+ .../presentation/reports.controller.ts        |   8 +-
+ .../search/application/search.service.spec.ts |  91 ++++++++
+ .../search/application/search.service.ts      |  99 +++++++++
+ .../infrastructure/search.repository.ts       | 153 +++++++++++++
+ .../search/presentation/search-query.dto.ts   |  27 +++
+ .../search/presentation/search.controller.ts  |  40 ++++
+ apps/api/src/modules/search/search.module.ts  |  14 ++
+ .../presentation/locations.controller.ts      |  26 +--
+ .../presentation/projects.controller.ts       |  20 +-
+ .../presentation/sites.controller.ts          |  14 +-
+ .../presentation/diagrams.controller.ts       |  14 +-
+ .../topology/presentation/edges.controller.ts |  14 +-
+ .../topology/presentation/nodes.controller.ts |  14 +-
+ apps/api/test/validation.e2e-spec.ts          |  86 ++++++++
+ package.json                                  |   1 +
+ packages/contracts/src/index.ts               |  57 +++++
+ tests/db/search.test.mjs                      | 204 ++++++++++++++++++
+ 33 files changed, 1046 insertions(+), 238 deletions(-)
+ create mode 100644 apps/api/src/common/list-queries.dto.ts
+ create mode 100644 apps/api/src/modules/search/application/search.service.spec.ts
+ create mode 100644 apps/api/src/modules/search/application/search.service.ts
+ create mode 100644 apps/api/src/modules/search/infrastructure/search.repository.ts
+ create mode 100644 apps/api/src/modules/search/presentation/search-query.dto.ts
+ create mode 100644 apps/api/src/modules/search/presentation/search.controller.ts
+ create mode 100644 apps/api/src/modules/search/search.module.ts
+ create mode 100644 apps/api/test/validation.e2e-spec.ts
+ create mode 100644 tests/db/search.test.mjs
+
+diff --git a/apps/api/src/app.module.ts b/apps/api/src/app.module.ts
+index 33263c1..aac9dc4 100644
+--- a/apps/api/src/app.module.ts
++++ b/apps/api/src/app.module.ts
+@@ -11,6 +11,7 @@ import { ReportsModule } from './modules/reports/reports.module';
+ import { StructureModule } from './modules/structure/structure.module';
+ import { TopologyModule } from './modules/topology/topology.module';
+ import { HealthModule } from './modules/health/health.module';
++import { SearchModule } from './modules/search/search.module';
+ 
+ /**
+  * Root composition module.
+@@ -32,6 +33,7 @@ import { HealthModule } from './modules/health/health.module';
+     NetworkModule,
+     MembershipModule,
+     ArchiveModule,
++    SearchModule,
+   ],
+ })
+ export class AppModule {}
+diff --git a/apps/api/src/audit/presentation/audit.controller.ts b/apps/api/src/audit/presentation/audit.controller.ts
+index 26edc69..8c3629a 100644
+--- a/apps/api/src/audit/presentation/audit.controller.ts
++++ b/apps/api/src/audit/presentation/audit.controller.ts
+@@ -3,12 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { AuditEventSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../auth/auth.guard';
+ import { RequestContextFactory } from '../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../common/pagination';
++import { ListAuditQueryDto } from '../../common/list-queries.dto';
+ import { type RequestContext } from '../../common/request-context';
+ import { AuditReadService } from '../audit-read.service';
+ import { AUDIT_SORTS } from '../audit-query.repository';
+@@ -31,7 +27,7 @@ export class AuditController {
+   @ApiOperation({ summary: 'The tenant audit trail: who changed what, newest first' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery,
++    @Query() query: ListAuditQueryDto,
+   ): Promise<Paged<AuditEventSummary>> {
+     return this.audit.list(await this.context(request), {
+       search: searchTerm(query.q),
+diff --git a/apps/api/src/common/list-queries.dto.ts b/apps/api/src/common/list-queries.dto.ts
+new file mode 100644
+index 0000000..00ddb39
+--- /dev/null
++++ b/apps/api/src/common/list-queries.dto.ts
+@@ -0,0 +1,162 @@
++import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
++
++/**
++ * List queries as classes, so the global ValidationPipe can see them.
++ *
++ * Until now every list endpoint took `RawPageQuery & { siteId?: string }`: a TypeScript
++ * type, which exists only at compile time. The pipe had nothing to validate, so a
++ * `?includeArchived=yes` silently meant false, a `?siteId=not-a-uuid` reached SQL and
++ * came back as a 500, and an unknown query key was ignored.
++ *
++ * Two rules shape this file:
++ *  - every field stays a string. `parsePageQuery` owns pagination, cursor decoding and
++ *    the per-resource sort allowlist, and it is the only place that knows them; this
++ *    layer only rejects what no endpoint could mean.
++ *  - whitelist + forbidNonWhitelisted (app.setup.ts) then turns an unknown query key
++ *    into a 400, which is what makes the DTOs worth having.
++ */
++export class PageQueryDto {
++  @IsOptional()
++  @IsString()
++  @MaxLength(200)
++  q?: string;
++
++  @IsOptional()
++  @IsString()
++  @MaxLength(200)
++  cursor?: string;
++
++  @IsOptional()
++  @Matches(/^\d+$/, { message: 'limit must be a whole number.' })
++  limit?: string;
++
++  @IsOptional()
++  @IsString()
++  @MaxLength(40)
++  sort?: string;
++
++  @IsOptional()
++  @IsIn(['asc', 'desc'], { message: 'direction must be asc or desc.' })
++  direction?: 'asc' | 'desc';
++}
++
++/** A list that can also show archived records. */
++export class ArchivablePageQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsIn(['true', 'false'], { message: 'includeArchived must be true or false.' })
++  includeArchived?: string;
++}
++
++export class ListCustomersQueryDto extends ArchivablePageQueryDto {}
++
++export class ListSitesQueryDto extends ArchivablePageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'customerId must be a UUID.' })
++  customerId?: string;
++}
++
++export class ListProjectsQueryDto extends ArchivablePageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'customerId must be a UUID.' })
++  customerId?: string;
++}
++
++export class ListProjectSitesQueryDto extends PageQueryDto {}
++
++export class ListLocationsQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListAssetsQueryDto extends ArchivablePageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListInterfacesQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'assetId must be a UUID.' })
++  assetId?: string;
++}
++
++export class ListAddressesQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'interfaceId must be a UUID.' })
++  interfaceId?: string;
++}
++
++export class ListManufacturersQueryDto extends PageQueryDto {}
++
++export class ListDeviceModelsQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'manufacturerId must be a UUID.' })
++  manufacturerId?: string;
++}
++
++export class ListDocumentsQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++
++  @IsOptional()
++  @IsUUID(undefined, { message: 'assetId must be a UUID.' })
++  assetId?: string;
++
++  @IsOptional()
++  @IsIn(['true', 'false'], { message: 'includeSuperseded must be true or false.' })
++  includeSuperseded?: string;
++}
++
++export class ListDocumentLinksQueryDto extends PageQueryDto {}
++
++export class ListDiagramsQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListNodesQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'diagramId must be a UUID.' })
++  diagramId?: string;
++}
++
++export class ListEdgesQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'diagramId must be a UUID.' })
++  diagramId?: string;
++}
++
++export class ListNetworksQueryDto extends ArchivablePageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListSegmentsQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'networkId must be a UUID.' })
++  networkId?: string;
++}
++
++export class ListSegmentMembersQueryDto extends PageQueryDto {}
++
++export class ListVlansQueryDto extends PageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListConnectionsQueryDto extends ArchivablePageQueryDto {
++  @IsOptional()
++  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
++  siteId?: string;
++}
++
++export class ListMembershipsQueryDto extends PageQueryDto {}
++
++export class ListInvitationsQueryDto extends PageQueryDto {}
++
++export class ListAuditQueryDto extends PageQueryDto {}
+diff --git a/apps/api/src/modules/archive/presentation/archive.controller.ts b/apps/api/src/modules/archive/presentation/archive.controller.ts
+index 15a66bb..c634a47 100644
+--- a/apps/api/src/modules/archive/presentation/archive.controller.ts
++++ b/apps/api/src/modules/archive/presentation/archive.controller.ts
+@@ -1,4 +1,4 @@
+-import { BadRequestException, Controller, HttpCode, Param, Post, Req, UseGuards } from '@nestjs/common';
++import { BadRequestException, Controller, HttpCode, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { ArchiveResult } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+@@ -27,7 +27,7 @@ export class ArchiveController {
+   async archiveRecord(
+     @Req() request: AuthenticatedRequest,
+     @Param('resource') resource: string,
+-    @Param('id') id: string,
++    @Param('id', new ParseUUIDPipe()) id: string,
+   ): Promise<{ data: ArchiveResult }> {
+     if (!isArchivable(resource)) throw new BadRequestException('Unknown resource');
+     const context = await this.context(request);
+@@ -40,7 +40,7 @@ export class ArchiveController {
+   async restore(
+     @Req() request: AuthenticatedRequest,
+     @Param('resource') resource: string,
+-    @Param('id') id: string,
++    @Param('id', new ParseUUIDPipe()) id: string,
+   ): Promise<{ data: ArchiveResult }> {
+     if (!isArchivable(resource)) throw new BadRequestException('Unknown resource');
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/customers/presentation/customers.controller.ts b/apps/api/src/modules/customers/presentation/customers.controller.ts
+index 719a584..e7e01bb 100644
+--- a/apps/api/src/modules/customers/presentation/customers.controller.ts
++++ b/apps/api/src/modules/customers/presentation/customers.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListCustomersQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { CustomerService } from '../application/customer.service';
+ import { CUSTOMER_SORTS } from '../infrastructure/customer.repository';
+@@ -33,7 +29,7 @@ export class CustomersController {
+   @ApiOkResponse({ description: 'Customers visible to the caller' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { includeArchived?: string },
++    @Query() query: ListCustomersQueryDto,
+   ): Promise<Paged<CustomerSummary>> {
+     const context = await this.context(request);
+     return this.customers.list(context, {
+@@ -48,7 +44,7 @@ export class CustomersController {
+   @ApiOkResponse({ description: 'The customer, or 404 when it is not in this tenant' })
+   async find(
+     @Req() request: AuthenticatedRequest,
+-    @Param('customerId') customerId: string,
++    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+   ): Promise<{ data: CustomerSummary }> {
+     const context = await this.context(request);
+     return { data: await this.customers.find(context, customerId) };
+@@ -69,7 +65,7 @@ export class CustomersController {
+   @ApiOperation({ summary: 'Rename a customer' })
+   async rename(
+     @Req() request: AuthenticatedRequest,
+-    @Param('customerId') customerId: string,
++    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+     @Body() body: RenameCustomerDto,
+   ): Promise<{ data: CustomerSummary }> {
+     const context = await this.context(request);
+@@ -80,7 +76,7 @@ export class CustomersController {
+   @ApiOperation({ summary: 'List sites of a customer' })
+   async listSites(
+     @Req() request: AuthenticatedRequest,
+-    @Param('customerId') customerId: string,
++    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+     @Query('includeArchived') includeArchived?: string,
+   ): Promise<{ data: SiteSummary[] }> {
+     const context = await this.context(request);
+@@ -92,7 +88,7 @@ export class CustomersController {
+   @ApiOperation({ summary: 'Create a site under a customer' })
+   async createSite(
+     @Req() request: AuthenticatedRequest,
+-    @Param('customerId') customerId: string,
++    @Param('customerId', new ParseUUIDPipe()) customerId: string,
+     @Body() body: CreateSiteDto,
+   ): Promise<{ data: SiteSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/documents/presentation/documents.controller.ts b/apps/api/src/modules/documents/presentation/documents.controller.ts
+index 67497a1..5604c58 100644
+--- a/apps/api/src/modules/documents/presentation/documents.controller.ts
++++ b/apps/api/src/modules/documents/presentation/documents.controller.ts
+@@ -1,18 +1,4 @@
+-import {
+-  BadRequestException,
+-  Body,
+-  Controller,
+-  Delete,
+-  Get,
+-  HttpCode,
+-  Param,
+-  Post,
+-  Query,
+-  Req,
+-  UploadedFile,
+-  UseGuards,
+-  UseInterceptors,
+-} from '@nestjs/common';
++import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+ import { FileInterceptor } from '@nestjs/platform-express';
+ import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import {
+@@ -24,12 +10,8 @@ import {
+ } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListDocumentsQueryDto, ListDocumentLinksQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { DocumentService } from '../application/document.service';
+ import { DOCUMENT_LINK_SORTS } from '../infrastructure/document.repository';
+@@ -62,7 +44,7 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'List documents, optionally for one asset or one site' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { assetId?: string; siteId?: string; includeSuperseded?: string },
++    @Query() query: ListDocumentsQueryDto,
+   ): Promise<Paged<DocumentSummary>> {
+     const context = await this.context(request);
+     return this.documents.list(context, {
+@@ -104,7 +86,7 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'Upload a new version; the old one stays as history' })
+   async replace(
+     @Req() request: AuthenticatedRequest,
+-    @Param('documentId') documentId: string,
++    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+     @Body() body: ReplaceDocumentDto,
+     @UploadedFile() file?: UploadedFileLike,
+   ): Promise<{ data: DocumentSummary }> {
+@@ -126,7 +108,7 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'Delete a document; it leaves the lists and keeps its audit trail' })
+   async remove(
+     @Req() request: AuthenticatedRequest,
+-    @Param('documentId') documentId: string,
++    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+   ): Promise<void> {
+     const context = await this.context(request);
+     await this.documents.remove(context, documentId);
+@@ -142,7 +124,7 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'Get a short-lived download URL for a document' })
+   async download(
+     @Req() request: AuthenticatedRequest,
+-    @Param('documentId') documentId: string,
++    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+   ): Promise<{ data: DocumentDownload }> {
+     const context = await this.context(request);
+     return { data: await this.documents.download(context, documentId) };
+@@ -152,8 +134,8 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'List where a document is attached' })
+   async listLinks(
+     @Req() request: AuthenticatedRequest,
+-    @Param('documentId') documentId: string,
+-    @Query() query: RawPageQuery,
++    @Param('documentId', new ParseUUIDPipe()) documentId: string,
++    @Query() query: ListDocumentLinksQueryDto,
+   ): Promise<Paged<DocumentLinkSummary>> {
+     const context = await this.context(request);
+     return this.documents.listLinks(context, documentId, parsePageQuery(query, DOCUMENT_LINK_SORTS));
+@@ -164,7 +146,7 @@ export class DocumentsController {
+   @ApiOperation({ summary: 'Attach a document to an asset or to a site' })
+   async link(
+     @Req() request: AuthenticatedRequest,
+-    @Param('documentId') documentId: string,
++    @Param('documentId', new ParseUUIDPipe()) documentId: string,
+     @Body() body: CreateDocumentLinkDto,
+   ): Promise<{ data: DocumentLinkSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/inventory/presentation/addresses.controller.ts b/apps/api/src/modules/inventory/presentation/addresses.controller.ts
+index 0818f77..15df259 100644
+--- a/apps/api/src/modules/inventory/presentation/addresses.controller.ts
++++ b/apps/api/src/modules/inventory/presentation/addresses.controller.ts
+@@ -1,21 +1,10 @@
+-import {
+-  BadRequestException,
+-  Body,
+-  Controller,
+-  Get,
+-  HttpCode,
+-  Param,
+-  Post,
+-  Put,
+-  Query,
+-  Req,
+-  UseGuards,
+-} from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { AddressSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+ import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListAddressesQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { AddressService } from '../application/address.service';
+ import { ADDRESS_SORTS } from '../infrastructure/interface.repository';
+@@ -39,7 +28,7 @@ export class AddressesController {
+   @ApiOperation({ summary: 'List the addresses on an interface' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { interfaceId?: string },
++    @Query() query: ListAddressesQueryDto,
+   ): Promise<Paged<AddressSummary>> {
+     if (!query.interfaceId) throw new BadRequestException('interfaceId is required');
+     const context = await this.context(request);
+@@ -67,7 +56,7 @@ export class AddressesController {
+   @ApiOperation({ summary: 'Change an address or mark it primary' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('addressId') addressId: string,
++    @Param('addressId', new ParseUUIDPipe()) addressId: string,
+     @Body() body: UpdateAddressDto,
+   ): Promise<{ data: AddressSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/inventory/presentation/assets.controller.ts b/apps/api/src/modules/inventory/presentation/assets.controller.ts
+index f6b43de..400e5d9 100644
+--- a/apps/api/src/modules/inventory/presentation/assets.controller.ts
++++ b/apps/api/src/modules/inventory/presentation/assets.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { AssetSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListAssetsQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { AssetService, type AssetInput } from '../application/asset.service';
+ import {
+@@ -72,7 +68,7 @@ export class AssetsController {
+   @ApiOkResponse({ description: 'Assets visible to the caller, with their asset tags' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
++    @Query() query: ListAssetsQueryDto,
+   ): Promise<Paged<AssetSummary>> {
+     const context = await this.context(request);
+     return this.assets.list(context, {
+@@ -108,7 +104,7 @@ export class AssetsController {
+   @ApiOperation({ summary: 'Update an asset. The tag and the site do not change.' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('assetId') assetId: string,
++    @Param('assetId', new ParseUUIDPipe()) assetId: string,
+     @Body() body: UpdateAssetDto,
+   ): Promise<{ data: AssetSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/inventory/presentation/catalog.controller.ts b/apps/api/src/modules/inventory/presentation/catalog.controller.ts
+index 46d2acd..b71b3eb 100644
+--- a/apps/api/src/modules/inventory/presentation/catalog.controller.ts
++++ b/apps/api/src/modules/inventory/presentation/catalog.controller.ts
+@@ -3,12 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { DeviceModelSummary, ManufacturerSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListManufacturersQueryDto, ListDeviceModelsQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { CatalogService } from '../application/catalog.service';
+ import { CATALOG_SORTS } from '../infrastructure/catalog.repository';
+@@ -32,7 +28,7 @@ export class CatalogController {
+   @ApiOperation({ summary: 'List manufacturers in the active tenant' })
+   async listManufacturers(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery,
++    @Query() query: ListManufacturersQueryDto,
+   ): Promise<Paged<ManufacturerSummary>> {
+     const context = await this.context(request);
+     return this.catalog.listManufacturers(context, {
+@@ -56,7 +52,7 @@ export class CatalogController {
+   @ApiOperation({ summary: 'List device models, optionally by manufacturer' })
+   async listDeviceModels(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { manufacturerId?: string },
++    @Query() query: ListDeviceModelsQueryDto,
+   ): Promise<Paged<DeviceModelSummary>> {
+     const context = await this.context(request);
+     return this.catalog.listDeviceModels(context, {
+diff --git a/apps/api/src/modules/inventory/presentation/interfaces.controller.ts b/apps/api/src/modules/inventory/presentation/interfaces.controller.ts
+index b656d1a..a9b7b1f 100644
+--- a/apps/api/src/modules/inventory/presentation/interfaces.controller.ts
++++ b/apps/api/src/modules/inventory/presentation/interfaces.controller.ts
+@@ -1,21 +1,10 @@
+-import {
+-  BadRequestException,
+-  Body,
+-  Controller,
+-  Get,
+-  HttpCode,
+-  Param,
+-  Post,
+-  Put,
+-  Query,
+-  Req,
+-  UseGuards,
+-} from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { InterfaceKind, InterfaceSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+ import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListInterfacesQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { InterfaceService } from '../application/interface.service';
+ import { INTERFACE_SORTS } from '../infrastructure/interface.repository';
+@@ -39,7 +28,7 @@ export class InterfacesController {
+   @ApiOperation({ summary: 'List the interfaces of an asset' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { assetId?: string },
++    @Query() query: ListInterfacesQueryDto,
+   ): Promise<Paged<InterfaceSummary>> {
+     if (!query.assetId) throw new BadRequestException('assetId is required');
+     const context = await this.context(request);
+@@ -68,7 +57,7 @@ export class InterfacesController {
+   @ApiOperation({ summary: 'Update an interface' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('interfaceId') interfaceId: string,
++    @Param('interfaceId', new ParseUUIDPipe()) interfaceId: string,
+     @Body() body: UpdateInterfaceDto,
+   ): Promise<{ data: InterfaceSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/membership/presentation/invitations.controller.ts b/apps/api/src/modules/membership/presentation/invitations.controller.ts
+index 8d76125..93252c1 100644
+--- a/apps/api/src/modules/membership/presentation/invitations.controller.ts
++++ b/apps/api/src/modules/membership/presentation/invitations.controller.ts
+@@ -3,12 +3,8 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { InvitationSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListInvitationsQueryDto } from '../../../common/list-queries.dto';
+ import { MembershipService } from '../application/membership.service';
+ import { INVITATION_SORTS } from '../infrastructure/membership-admin.repository';
+ 
+@@ -34,7 +30,7 @@ export class InvitationsController {
+   @ApiOperation({ summary: 'Pending and past invitations of the active tenant' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery,
++    @Query() query: ListInvitationsQueryDto,
+   ): Promise<Paged<InvitationSummary>> {
+     return this.memberships.listInvitations(await this.context(request), {
+       search: searchTerm(query.q),
+diff --git a/apps/api/src/modules/membership/presentation/memberships.controller.ts b/apps/api/src/modules/membership/presentation/memberships.controller.ts
+index a13b70a..a83bdcb 100644
+--- a/apps/api/src/modules/membership/presentation/memberships.controller.ts
++++ b/apps/api/src/modules/membership/presentation/memberships.controller.ts
+@@ -1,26 +1,10 @@
+-import {
+-  BadRequestException,
+-  Body,
+-  Controller,
+-  Get,
+-  HttpCode,
+-  Param,
+-  Patch,
+-  Post,
+-  Query,
+-  Req,
+-  UseGuards,
+-} from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { InvitationSummary, MemberSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListMembershipsQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { MembershipService } from '../application/membership.service';
+ import { MEMBER_SORTS } from '../infrastructure/membership-admin.repository';
+@@ -44,7 +28,7 @@ export class MembershipsController {
+   @ApiOperation({ summary: 'Members of the active tenant and pending invitations' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery,
++    @Query() query: ListMembershipsQueryDto,
+   ): Promise<Paged<MemberSummary>> {
+     const context = await this.context(request);
+     return this.memberships.list(context, {
+@@ -68,7 +52,7 @@ export class MembershipsController {
+   @ApiOperation({ summary: 'Change a role, or suspend and reactivate a membership' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('membershipId') membershipId: string,
++    @Param('membershipId', new ParseUUIDPipe()) membershipId: string,
+     @Body() body: UpdateMemberDto,
+   ): Promise<{ data: MemberSummary }> {
+     const context = await this.context(request);
+@@ -84,7 +68,7 @@ export class MembershipsController {
+   @Post('invitations/:invitationId/revoke')
+   @HttpCode(204)
+   @ApiOperation({ summary: 'Revoke a pending invitation' })
+-  async revoke(@Req() request: AuthenticatedRequest, @Param('invitationId') invitationId: string): Promise<void> {
++  async revoke(@Req() request: AuthenticatedRequest, @Param('invitationId', new ParseUUIDPipe()) invitationId: string): Promise<void> {
+     const context = await this.context(request);
+     await this.memberships.revokeInvitation(context, invitationId);
+   }
+diff --git a/apps/api/src/modules/network/presentation/connections.controller.ts b/apps/api/src/modules/network/presentation/connections.controller.ts
+index cb7f396..f386acc 100644
+--- a/apps/api/src/modules/network/presentation/connections.controller.ts
++++ b/apps/api/src/modules/network/presentation/connections.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { ConnectionKind, ConnectionSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListConnectionsQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { NetworkService } from '../application/network.service';
+ import { CONNECTION_SORTS } from '../infrastructure/network.repository';
+@@ -32,7 +28,7 @@ export class ConnectionsController {
+   @ApiOperation({ summary: 'List connections with their endpoints' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
++    @Query() query: ListConnectionsQueryDto,
+   ): Promise<Paged<ConnectionSummary>> {
+     const context = await this.context(request);
+     return this.network.listConnections(context, {
+@@ -68,7 +64,7 @@ export class ConnectionsController {
+   @ApiOperation({ summary: 'Change a connection kind, label or notes' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('connectionId') connectionId: string,
++    @Param('connectionId', new ParseUUIDPipe()) connectionId: string,
+     @Body() body: UpdateConnectionDto,
+   ): Promise<{ data: ConnectionSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/network/presentation/networks.controller.ts b/apps/api/src/modules/network/presentation/networks.controller.ts
+index a95dc0b..d2db3f9 100644
+--- a/apps/api/src/modules/network/presentation/networks.controller.ts
++++ b/apps/api/src/modules/network/presentation/networks.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { NetworkKind, NetworkSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListNetworksQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { NetworkService } from '../application/network.service';
+ import { NETWORK_SORTS } from '../infrastructure/network.repository';
+@@ -32,7 +28,7 @@ export class NetworksController {
+   @ApiOperation({ summary: 'List networks, optionally for one site' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string; includeArchived?: string },
++    @Query() query: ListNetworksQueryDto,
+   ): Promise<Paged<NetworkSummary>> {
+     const context = await this.context(request);
+     return this.network.listNetworks(context, {
+@@ -65,7 +61,7 @@ export class NetworksController {
+   @ApiOperation({ summary: 'Change a network name, kind or description' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('networkId') networkId: string,
++    @Param('networkId', new ParseUUIDPipe()) networkId: string,
+     @Body() body: UpdateNetworkDto,
+   ): Promise<{ data: NetworkSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/network/presentation/segments.controller.ts b/apps/api/src/modules/network/presentation/segments.controller.ts
+index b50df9d..580f033 100644
+--- a/apps/api/src/modules/network/presentation/segments.controller.ts
++++ b/apps/api/src/modules/network/presentation/segments.controller.ts
+@@ -1,14 +1,10 @@
+-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { SegmentMemberSummary, SegmentSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListSegmentsQueryDto, ListSegmentMembersQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { NetworkService } from '../application/network.service';
+ import { MEMBER_SORTS, SEGMENT_SORTS } from '../infrastructure/network.repository';
+@@ -32,7 +28,7 @@ export class SegmentsController {
+   @ApiOperation({ summary: 'List the segments of a network' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { networkId?: string },
++    @Query() query: ListSegmentsQueryDto,
+   ): Promise<Paged<SegmentSummary>> {
+     if (!query.networkId) throw new BadRequestException('networkId is required');
+     const context = await this.context(request);
+@@ -66,7 +62,7 @@ export class SegmentsController {
+   @ApiOperation({ summary: 'Change a segment subnet, gateway or VLAN' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('segmentId') segmentId: string,
++    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
+     @Body() body: UpdateSegmentDto,
+   ): Promise<{ data: SegmentSummary }> {
+     const context = await this.context(request);
+@@ -82,8 +78,8 @@ export class SegmentsController {
+   @ApiOperation({ summary: 'List the interfaces and assets in a segment' })
+   async listMembers(
+     @Req() request: AuthenticatedRequest,
+-    @Param('segmentId') segmentId: string,
+-    @Query() query: RawPageQuery,
++    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
++    @Query() query: ListSegmentMembersQueryDto,
+   ): Promise<Paged<SegmentMemberSummary>> {
+     const context = await this.context(request);
+     return this.network.listMembers(context, segmentId, parsePageQuery(query, MEMBER_SORTS));
+@@ -94,7 +90,7 @@ export class SegmentsController {
+   @ApiOperation({ summary: 'Put an interface or an asset in a segment' })
+   async addMember(
+     @Req() request: AuthenticatedRequest,
+-    @Param('segmentId') segmentId: string,
++    @Param('segmentId', new ParseUUIDPipe()) segmentId: string,
+     @Body() body: AddSegmentMemberDto,
+   ): Promise<{ data: SegmentMemberSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/network/presentation/vlans.controller.ts b/apps/api/src/modules/network/presentation/vlans.controller.ts
+index 904a702..69486a8 100644
+--- a/apps/api/src/modules/network/presentation/vlans.controller.ts
++++ b/apps/api/src/modules/network/presentation/vlans.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { VlanSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListVlansQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { NetworkService } from '../application/network.service';
+ import { VLAN_SORTS } from '../infrastructure/network.repository';
+@@ -32,7 +28,7 @@ export class VlansController {
+   @ApiOperation({ summary: 'List VLANs, optionally for one site' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string },
++    @Query() query: ListVlansQueryDto,
+   ): Promise<Paged<VlanSummary>> {
+     const context = await this.context(request);
+     return this.network.listVlans(context, {
+@@ -61,7 +57,7 @@ export class VlansController {
+   @ApiOperation({ summary: 'Change a VLAN number, name or description' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('vlanId') vlanId: string,
++    @Param('vlanId', new ParseUUIDPipe()) vlanId: string,
+     @Body() body: UpdateVlanDto,
+   ): Promise<{ data: VlanSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/reports/presentation/reports.controller.ts b/apps/api/src/modules/reports/presentation/reports.controller.ts
+index 4fa1964..efcdf41 100644
+--- a/apps/api/src/modules/reports/presentation/reports.controller.ts
++++ b/apps/api/src/modules/reports/presentation/reports.controller.ts
+@@ -1,4 +1,4 @@
+-import { Controller, Get, Header, Param, Req, Res, UseGuards } from '@nestjs/common';
++import { Controller, Get, Header, Param, ParseUUIDPipe, Req, Res, UseGuards } from '@nestjs/common';
+ import type { Response } from 'express';
+ import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+@@ -30,7 +30,7 @@ export class ReportsController {
+   @ApiOperation({ summary: 'The site documentation report as data' })
+   async report(
+     @Req() request: AuthenticatedRequest,
+-    @Param('siteId') siteId: string,
++    @Param('siteId', new ParseUUIDPipe()) siteId: string,
+   ): Promise<{ data: SiteReportDocument }> {
+     return { data: await this.reports.siteReport(await this.context(request), siteId) };
+   }
+@@ -40,7 +40,7 @@ export class ReportsController {
+   @ApiProduces('application/pdf')
+   async reportPdf(
+     @Req() request: AuthenticatedRequest,
+-    @Param('siteId') siteId: string,
++    @Param('siteId', new ParseUUIDPipe()) siteId: string,
+     @Res() response: Response,
+   ): Promise<void> {
+     const report = await this.reports.siteReportPdf(await this.context(request), siteId);
+@@ -57,7 +57,7 @@ export class ReportsController {
+   @ApiProduces('text/html')
+   @Header('Content-Type', 'text/html; charset=utf-8')
+   @Header('Content-Disposition', 'inline; filename="site-report.html"')
+-  async reportHtml(@Req() request: AuthenticatedRequest, @Param('siteId') siteId: string): Promise<string> {
++  async reportHtml(@Req() request: AuthenticatedRequest, @Param('siteId', new ParseUUIDPipe()) siteId: string): Promise<string> {
+     return this.reports.siteReportHtml(await this.context(request), siteId);
+   }
+ }
+diff --git a/apps/api/src/modules/search/application/search.service.spec.ts b/apps/api/src/modules/search/application/search.service.spec.ts
+new file mode 100644
+index 0000000..4732c78
+--- /dev/null
++++ b/apps/api/src/modules/search/application/search.service.spec.ts
+@@ -0,0 +1,91 @@
++import { BadRequestException } from '@nestjs/common';
++import type { PoolClient } from 'pg';
++import type { SearchHit } from '@techmap/contracts';
++import { UnitOfWork } from '../../../database/unit-of-work';
++import type { RequestContext } from '../../../common/request-context';
++import type { SearchRepository } from '../infrastructure/search.repository';
++import { parseTypes, SearchService } from './search.service';
++
++const context: RequestContext = {
++  userId: 'user-1',
++  aal: 'aal2',
++  tenantId: 'tenant-1',
++  role: 'technician',
++  requestId: 'req-1',
++};
++
++const hit = (overrides: Partial<SearchHit> = {}): SearchHit => ({
++  type: 'asset',
++  id: 'asset-1',
++  title: 'Core switch',
++  subtitle: 'SW-0001 · FOC2345X0AB',
++  matched: 'serialNumber',
++  siteId: 'site-1',
++  customerId: 'customer-1',
++  href: '/assets?siteId=site-1',
++  ...overrides,
++});
++
++function harness(options: { rows?: SearchHit[] } = {}) {
++  const unitOfWork = {
++    withTenantContext: async (_claims: unknown, work: (client: PoolClient) => Promise<unknown>) =>
++      work({} as PoolClient),
++  } as unknown as UnitOfWork;
++  const calls: { term: string; types: readonly string[]; limit: number }[] = [];
++  const repository = {
++    search: async (
++      _client: PoolClient,
++      _tenantId: string,
++      received: { term: string; types: readonly string[]; limit: number },
++    ) => {
++      calls.push(received);
++      return options.rows ?? [];
++    },
++  } as unknown as SearchRepository;
++  return { service: new SearchService(unitOfWork, repository), calls };
++}
++
++describe('SearchService (unit)', () => {
++  it('refuses a one-character term before touching the database', async () => {
++    const { service, calls } = harness();
++    await expect(service.search(context, { term: ' a ' })).rejects.toBeInstanceOf(BadRequestException);
++    expect(calls).toHaveLength(0);
++  });
++
++  it('searches every type when none is named', async () => {
++    const { service, calls } = harness();
++    await service.search(context, { term: '10.20.0.5' });
++    expect(calls[0]?.types).toEqual(['asset', 'site', 'customer', 'network', 'document']);
++    expect(calls[0]?.term).toBe('10.20.0.5');
++  });
++
++  it('rejects an unknown type instead of returning an empty list', () => {
++    expect(() => parseTypes('asset,assets')).toThrow(BadRequestException);
++    expect(parseTypes('asset, site ,asset')).toEqual(['asset', 'site']);
++  });
++
++  it('says the list is truncated when more rows matched than the limit', async () => {
++    const rows = Array.from({ length: 4 }, (_, index) => hit({ id: `asset-${index}` }));
++    const { service } = harness({ rows });
++    const results = await service.search(context, { term: 'switch', limit: 3 });
++    expect(results.hits).toHaveLength(3);
++    expect(results.truncated).toBe(true);
++    expect(results.searchedTypes).toEqual(['asset', 'site', 'customer', 'network', 'document']);
++  });
++
++  it('returns a complete list without the truncated flag', async () => {
++    const { service } = harness({ rows: [hit()] });
++    const results = await service.search(context, { term: 'FOC2345X0AB', types: 'asset' });
++    expect(results.truncated).toBe(false);
++    expect(results.hits[0]?.matched).toBe('serialNumber');
++    expect(results.searchedTypes).toEqual(['asset']);
++  });
++
++  it('leaves out a type the role cannot read rather than failing the whole search', async () => {
++    const { service, calls } = harness();
++    const results = await service.search({ ...context, role: 'no_such_role' }, { term: 'switch' });
++    expect(results.hits).toEqual([]);
++    expect(results.searchedTypes).toEqual([]);
++    expect(calls).toHaveLength(0);
++  });
++});
+diff --git a/apps/api/src/modules/search/application/search.service.ts b/apps/api/src/modules/search/application/search.service.ts
+new file mode 100644
+index 0000000..0f037c1
+--- /dev/null
++++ b/apps/api/src/modules/search/application/search.service.ts
+@@ -0,0 +1,99 @@
++import { BadRequestException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
++import {
++  SEARCH_ENTITY_TYPES,
++  type SearchEntityType,
++  type SearchResults,
++} from '@techmap/contracts';
++import { can } from '../../../auth/permissions';
++import { UnitOfWork } from '../../../database/unit-of-work';
++import { claimsFor, type RequestContext } from '../../../common/request-context';
++import { SearchRepository } from '../infrastructure/search.repository';
++
++export const DEFAULT_SEARCH_LIMIT = 20;
++export const MAX_SEARCH_LIMIT = 50;
++
++/** The permission each kind of result is read under. */
++const RESOURCE_FOR: Readonly<Record<SearchEntityType, 'asset' | 'site' | 'customer' | 'network' | 'document'>> = {
++  asset: 'asset',
++  site: 'site',
++  customer: 'customer',
++  network: 'network',
++  document: 'document',
++};
++
++/**
++ * Turn the `types` parameter into a list of types to search.
++ *
++ * Omitted means every type. A type that is not one of the five is a 400 rather than a
++ * silently ignored word: a caller who typed "assets" instead of "asset" would
++ * otherwise get an empty list and conclude there was no match.
++ */
++export function parseTypes(raw: string | null | undefined): SearchEntityType[] {
++  const trimmed = raw?.trim();
++  if (!trimmed) return [...SEARCH_ENTITY_TYPES];
++
++  const requested = trimmed
++    .split(',')
++    .map((part) => part.trim().toLowerCase())
++    .filter((part) => part.length > 0);
++
++  const unknown = requested.filter(
++    (part) => !SEARCH_ENTITY_TYPES.includes(part as SearchEntityType),
++  );
++  if (unknown.length > 0) {
++    throw new BadRequestException(
++      `Unknown type ${unknown.join(', ')}. Allowed: ${SEARCH_ENTITY_TYPES.join(', ')}.`,
++    );
++  }
++  return [...new Set(requested)] as SearchEntityType[];
++}
++
++@Injectable()
++export class SearchService {
++  constructor(
++    @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
++    private readonly repository: SearchRepository,
++  ) {}
++
++  private get db(): UnitOfWork {
++    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
++    return this.unitOfWork;
++  }
++
++  /**
++   * Search is a read, so it opens no transaction and writes no audit event; it runs
++   * under the tenant context like every other read, so the row-level policy applies.
++   */
++  async search(
++    context: RequestContext,
++    options: { term: string; types?: string | null | undefined; limit?: number | undefined },
++  ): Promise<SearchResults> {
++    const term = options.term.trim();
++    if (term.length < 2) {
++      throw new BadRequestException('Search for at least two characters.');
++    }
++
++    const limit = options.limit ?? DEFAULT_SEARCH_LIMIT;
++    const requested = parseTypes(options.types);
++    // A type the caller's role cannot read is left out rather than failing the whole
++    // search: a technician looking for an asset should still find it even if the same
++    // query would have matched a record they may not open.
++    const searchedTypes = requested.filter((type) => can(context.role, RESOURCE_FOR[type], 'read'));
++
++    if (searchedTypes.length === 0) {
++      return { query: term, hits: [], truncated: false, searchedTypes: [] };
++    }
++
++    const rows = await this.db.withTenantContext(claimsFor(context), (client) =>
++      this.repository.search(client, context.tenantId, { term, types: searchedTypes, limit }),
++    );
++
++    const truncated = rows.length > limit;
++    return {
++      query: term,
++      hits: truncated ? rows.slice(0, limit) : rows,
++      truncated,
++      searchedTypes,
++    };
++  }
++}
+diff --git a/apps/api/src/modules/search/infrastructure/search.repository.ts b/apps/api/src/modules/search/infrastructure/search.repository.ts
+new file mode 100644
+index 0000000..58a02ec
+--- /dev/null
++++ b/apps/api/src/modules/search/infrastructure/search.repository.ts
+@@ -0,0 +1,153 @@
++import { Injectable } from '@nestjs/common';
++import type { PoolClient } from 'pg';
++import type { SearchEntityType, SearchHit, SearchMatchField } from '@techmap/contracts';
++
++interface SearchRow {
++  entity: SearchEntityType;
++  id: string;
++  title: string;
++  subtitle: string | null;
++  matched: SearchMatchField;
++  site_id: string | null;
++  customer_id: string | null;
++}
++
++/**
++ * Where a record opens today. A customer has a screen of its own; the other types do
++ * not yet, so they land on their list rather than on a link that would 404.
++ */
++function hrefFor(row: SearchRow): string {
++  switch (row.entity) {
++    case 'customer':
++      return `/customers/${row.id}`;
++    case 'asset':
++      return row.site_id ? `/assets?siteId=${row.site_id}` : '/assets';
++    case 'site':
++      return '/sites';
++    case 'network':
++      return '/networks';
++    case 'document':
++      return '/documents';
++  }
++}
++
++const toHit = (row: SearchRow): SearchHit => ({
++  type: row.entity,
++  id: row.id,
++  title: row.title,
++  subtitle: row.subtitle,
++  matched: row.matched,
++  siteId: row.site_id,
++  customerId: row.customer_id,
++  href: hrefFor(row),
++});
++
++/**
++ * One statement, one round trip, every kind of record.
++ *
++ * The alternative — a query per type and a merge in JavaScript — is simpler to read
++ * but pays a round trip per type and cannot order the whole result set, so the "best
++ * five matches" would really be "the best match of five kinds".
++ *
++ * Rank is exact match, then prefix, then contains, and every branch ends with the
++ * title and the id so the order is total and the same query twice gives the same page.
++ *
++ * An asset is found by its tag, its name, its serial number, the MAC of one of its
++ * interfaces, or an address on one of those interfaces — that last one is what makes
++ * "10.20.0.5" answerable at all, because addresses hang off interfaces, not assets.
++ */
++const SEARCH_SQL = `
++with hits as (
++  select 'customer'::text as entity, c.id, c.name as title, null::text as subtitle,
++         'name'::text as matched, null::uuid as site_id, c.id as customer_id,
++         case when lower(c.name) = lower($3) then 0 when c.name ilike $4 then 1 else 2 end as rank
++    from customers c
++   where c.tenant_id = $2 and c.archived_at is null and c.name ilike $1
++
++  union all
++  select 'site', s.id, s.name, cu.name, 'name', s.id, s.customer_id,
++         case when lower(s.name) = lower($3) then 0 when s.name ilike $4 then 1 else 2 end
++    from sites s
++    join customers cu on cu.id = s.customer_id and cu.tenant_id = s.tenant_id
++   where s.tenant_id = $2 and s.archived_at is null and s.name ilike $1
++
++  union all
++  select 'asset', a.id, a.name,
++         a.asset_tag || coalesce(' · ' || a.serial_number, ''),
++         case when a.asset_tag ilike $1 then 'assetTag'
++              when a.serial_number ilike $1 then 'serialNumber'
++              when a.name ilike $1 then 'name'
++              when exists (select 1
++                             from network_interfaces i
++                             join interface_addresses ad
++                               on ad.interface_id = i.id and ad.tenant_id = i.tenant_id
++                            where i.asset_id = a.id and i.tenant_id = a.tenant_id
++                              and ad.address ilike $1) then 'ipAddress'
++              else 'macAddress' end,
++         a.site_id, st.customer_id,
++         case when a.asset_tag ilike $3 or a.serial_number ilike $3 then 0
++              when a.asset_tag ilike $4 or a.serial_number ilike $4 or a.name ilike $4 then 1
++              else 2 end
++    from assets a
++    join sites st on st.id = a.site_id and st.tenant_id = a.tenant_id
++   where a.tenant_id = $2 and a.archived_at is null
++     and (a.name ilike $1 or a.asset_tag ilike $1 or a.serial_number ilike $1
++          or exists (select 1
++                       from network_interfaces i
++                       join interface_addresses ad
++                         on ad.interface_id = i.id and ad.tenant_id = i.tenant_id
++                      where i.asset_id = a.id and i.tenant_id = a.tenant_id
++                        and (ad.address ilike $1 or i.mac_address ilike $1)))
++
++  union all
++  select 'network', n.id, n.name, n.kind, 'name', n.site_id, st.customer_id,
++         case when lower(n.name) = lower($3) then 0 when n.name ilike $4 then 1 else 2 end
++    from networks n
++    left join sites st on st.id = n.site_id and st.tenant_id = n.tenant_id
++   where n.tenant_id = $2 and n.archived_at is null
++     and (n.name ilike $1 or coalesce(n.description, '') ilike $1)
++
++  union all
++  select 'network', sg.id, sg.name, sg.cidr::text, 'cidr', n.site_id, st.customer_id,
++         case when sg.cidr::text = $3 then 0 when sg.cidr::text ilike $4 then 1 else 2 end
++    from network_segments sg
++    join networks n on n.id = sg.network_id and n.tenant_id = sg.tenant_id
++    left join sites st on st.id = n.site_id and st.tenant_id = n.tenant_id
++   where sg.tenant_id = $2 and (sg.name ilike $1 or sg.cidr::text ilike $1)
++
++  union all
++  select 'document', d.id, d.title, d.original_filename,
++         case when d.original_filename ilike $1 then 'filename' else 'title' end,
++         null::uuid, null::uuid,
++         case when lower(d.title) = lower($3) then 0 when d.title ilike $4 then 1 else 2 end
++    from documents d
++   where d.tenant_id = $2
++     and d.deleted_at is null
++     and not exists (select 1 from documents n
++                      where n.supersedes_id = d.id and n.tenant_id = d.tenant_id)
++     and (d.title ilike $1 or d.original_filename ilike $1)
++)
++select entity, id, title, subtitle, matched, site_id, customer_id
++  from hits
++ where entity = any($5::text[])
++ order by rank, lower(title), id
++ limit $6`;
++
++@Injectable()
++export class SearchRepository {
++  async search(
++    client: PoolClient,
++    tenantId: string,
++    options: { term: string; types: readonly SearchEntityType[]; limit: number },
++  ): Promise<SearchHit[]> {
++    const { rows } = await client.query<SearchRow>(SEARCH_SQL, [
++      `%${options.term}%`,
++      tenantId,
++      options.term,
++      `${options.term}%`,
++      options.types,
++      options.limit + 1,
++    ]);
++    return rows.map(toHit);
++  }
++}
+diff --git a/apps/api/src/modules/search/presentation/search-query.dto.ts b/apps/api/src/modules/search/presentation/search-query.dto.ts
+new file mode 100644
+index 0000000..d4ce49b
+--- /dev/null
++++ b/apps/api/src/modules/search/presentation/search-query.dto.ts
+@@ -0,0 +1,27 @@
++import { Type } from 'class-transformer';
++import { IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
++import { MAX_SEARCH_LIMIT } from '../application/search.service';
++
++/**
++ * The search query, declared as a class so the global ValidationPipe can reject a bad
++ * one before the service sees it: a one-character term, a limit outside 1..50, or a
++ * body-shaped value on a GET.
++ */
++export class SearchQueryDto {
++  @IsString()
++  @Length(2, 200, { message: 'q must be between 2 and 200 characters.' })
++  q!: string;
++
++  /** Comma-separated: asset, site, customer, network, document. Omitted means all. */
++  @IsOptional()
++  @IsString()
++  @MaxLength(200)
++  types?: string;
++
++  @IsOptional()
++  @Type(() => Number)
++  @IsInt()
++  @Min(1)
++  @Max(MAX_SEARCH_LIMIT)
++  limit?: number;
++}
+diff --git a/apps/api/src/modules/search/presentation/search.controller.ts b/apps/api/src/modules/search/presentation/search.controller.ts
+new file mode 100644
+index 0000000..942b296
+--- /dev/null
++++ b/apps/api/src/modules/search/presentation/search.controller.ts
+@@ -0,0 +1,40 @@
++import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
++import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
++import type { SearchResults } from '@techmap/contracts';
++import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
++import { RequestContextFactory } from '../../../auth/request-context.factory';
++import { SearchService } from '../application/search.service';
++import { SearchQueryDto } from './search-query.dto';
++
++/**
++ * One endpoint for "where is this thing". It answers an asset tag, a serial number, an
++ * IP address, a MAC, a site name, a customer name, a network name, a CIDR or a
++ * document title, and every hit says which of those matched.
++ */
++@ApiTags('search')
++@ApiBearerAuth()
++@Controller({ path: 'search', version: '1' })
++@UseGuards(AuthGuard)
++export class SearchController {
++  constructor(
++    private readonly search: SearchService,
++    private readonly contextFactory: RequestContextFactory,
++  ) {}
++
++  @Get()
++  @ApiOperation({ summary: 'Search assets, sites, customers, networks and documents in one query' })
++  @ApiOkResponse({ description: 'Ranked hits shaped for a list, best match first' })
++  async run(
++    @Req() request: AuthenticatedRequest,
++    @Query() query: SearchQueryDto,
++  ): Promise<{ data: SearchResults }> {
++    const context = await this.contextFactory.fromRequest(request);
++    return {
++      data: await this.search.search(context, {
++        term: query.q,
++        types: query.types,
++        limit: query.limit,
++      }),
++    };
++  }
++}
+diff --git a/apps/api/src/modules/search/search.module.ts b/apps/api/src/modules/search/search.module.ts
+new file mode 100644
+index 0000000..681245d
+--- /dev/null
++++ b/apps/api/src/modules/search/search.module.ts
+@@ -0,0 +1,14 @@
++import { Module } from '@nestjs/common';
++import { AuthModule } from '../../auth/auth.module';
++import { RequestContextFactory } from '../../auth/request-context.factory';
++import { TenantContextService } from '../../auth/tenant-context.service';
++import { SearchService } from './application/search.service';
++import { SearchRepository } from './infrastructure/search.repository';
++import { SearchController } from './presentation/search.controller';
++
++@Module({
++  imports: [AuthModule],
++  controllers: [SearchController],
++  providers: [SearchService, SearchRepository, TenantContextService, RequestContextFactory],
++})
++export class SearchModule {}
+diff --git a/apps/api/src/modules/structure/presentation/locations.controller.ts b/apps/api/src/modules/structure/presentation/locations.controller.ts
+index e055062..e30eaa9 100644
+--- a/apps/api/src/modules/structure/presentation/locations.controller.ts
++++ b/apps/api/src/modules/structure/presentation/locations.controller.ts
+@@ -1,24 +1,8 @@
+-import {
+-  BadRequestException,
+-  Body,
+-  Controller,
+-  Get,
+-  HttpCode,
+-  Param,
+-  Post,
+-  Put,
+-  Query,
+-  Req,
+-  UseGuards,
+-} from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { LocationSummary } from '@techmap/contracts';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListLocationsQueryDto } from '../../../common/list-queries.dto';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+ import { type RequestContext } from '../../../common/request-context';
+@@ -45,7 +29,7 @@ export class LocationsController {
+   @ApiOkResponse({ description: 'Flat list; the client builds the tree from parentId' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string },
++    @Query() query: ListLocationsQueryDto,
+   ): Promise<Paged<LocationSummary>> {
+     if (!query.siteId) throw new BadRequestException('siteId is required');
+     const context = await this.context(request);
+@@ -77,7 +61,7 @@ export class LocationsController {
+   @ApiOperation({ summary: 'Rename a location or move it under another parent' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('locationId') locationId: string,
++    @Param('locationId', new ParseUUIDPipe()) locationId: string,
+     @Body() body: UpdateLocationDto,
+   ): Promise<{ data: LocationSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/structure/presentation/projects.controller.ts b/apps/api/src/modules/structure/presentation/projects.controller.ts
+index 91f38c4..496ec79 100644
+--- a/apps/api/src/modules/structure/presentation/projects.controller.ts
++++ b/apps/api/src/modules/structure/presentation/projects.controller.ts
+@@ -1,12 +1,8 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { ProjectLinkResult, ProjectSummary, SiteSummary } from '@techmap/contracts';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListProjectsQueryDto, ListProjectSitesQueryDto } from '../../../common/list-queries.dto';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+ import { type RequestContext } from '../../../common/request-context';
+@@ -33,7 +29,7 @@ export class ProjectsController {
+   @ApiOkResponse({ description: 'Projects visible to the caller' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { customerId?: string; includeArchived?: string },
++    @Query() query: ListProjectsQueryDto,
+   ): Promise<Paged<ProjectSummary>> {
+     const context = await this.context(request);
+     return this.projects.list(context, {
+@@ -65,7 +61,7 @@ export class ProjectsController {
+   @ApiOperation({ summary: 'Rename a project or change its description' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('projectId') projectId: string,
++    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+     @Body() body: UpdateProjectDto,
+   ): Promise<{ data: ProjectSummary }> {
+     const context = await this.context(request);
+@@ -79,8 +75,8 @@ export class ProjectsController {
+   @ApiOperation({ summary: 'List the sites linked to a project' })
+   async listSites(
+     @Req() request: AuthenticatedRequest,
+-    @Param('projectId') projectId: string,
+-    @Query() query: RawPageQuery,
++    @Param('projectId', new ParseUUIDPipe()) projectId: string,
++    @Query() query: ListProjectSitesQueryDto,
+   ): Promise<Paged<SiteSummary>> {
+     const context = await this.context(request);
+     return this.projects.listSites(context, projectId, parsePageQuery(query, PROJECT_SITE_SORTS));
+@@ -91,7 +87,7 @@ export class ProjectsController {
+   @ApiOperation({ summary: 'Link one of the customer\'s sites to a project' })
+   async linkSite(
+     @Req() request: AuthenticatedRequest,
+-    @Param('projectId') projectId: string,
++    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+     @Body() body: LinkSiteDto,
+   ): Promise<{ data: ProjectLinkResult }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/structure/presentation/sites.controller.ts b/apps/api/src/modules/structure/presentation/sites.controller.ts
+index e6d8caa..a671a4d 100644
+--- a/apps/api/src/modules/structure/presentation/sites.controller.ts
++++ b/apps/api/src/modules/structure/presentation/sites.controller.ts
+@@ -1,12 +1,8 @@
+-import { Body, Controller, Get, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { SiteSummary } from '@techmap/contracts';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListSitesQueryDto } from '../../../common/list-queries.dto';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+ import { type RequestContext } from '../../../common/request-context';
+@@ -33,7 +29,7 @@ export class SitesController {
+   @ApiOkResponse({ description: 'Sites visible to the caller' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { customerId?: string; includeArchived?: string },
++    @Query() query: ListSitesQueryDto,
+   ): Promise<Paged<SiteSummary>> {
+     const context = await this.context(request);
+     return this.sites.list(context, {
+@@ -48,7 +44,7 @@ export class SitesController {
+   @ApiOperation({ summary: 'Rename a site' })
+   async rename(
+     @Req() request: AuthenticatedRequest,
+-    @Param('siteId') siteId: string,
++    @Param('siteId', new ParseUUIDPipe()) siteId: string,
+     @Body() body: RenameSiteDto,
+   ): Promise<{ data: SiteSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/topology/presentation/diagrams.controller.ts b/apps/api/src/modules/topology/presentation/diagrams.controller.ts
+index f2fe6fd..c6571cf 100644
+--- a/apps/api/src/modules/topology/presentation/diagrams.controller.ts
++++ b/apps/api/src/modules/topology/presentation/diagrams.controller.ts
+@@ -1,14 +1,10 @@
+-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { DiagramSummary } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListDiagramsQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { DiagramService } from '../application/diagram.service';
+ import { DIAGRAM_SORTS } from '../infrastructure/diagram.repository';
+@@ -32,7 +28,7 @@ export class DiagramsController {
+   @ApiOperation({ summary: 'List diagrams, optionally for one site' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { siteId?: string },
++    @Query() query: ListDiagramsQueryDto,
+   ): Promise<Paged<DiagramSummary>> {
+     const context = await this.context(request);
+     return this.diagrams.listDiagrams(context, {
+@@ -63,7 +59,7 @@ export class DiagramsController {
+   @ApiOperation({ summary: 'Rename a diagram or change its description' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('diagramId') diagramId: string,
++    @Param('diagramId', new ParseUUIDPipe()) diagramId: string,
+     @Body() body: UpdateDiagramDto,
+   ): Promise<{ data: DiagramSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/topology/presentation/edges.controller.ts b/apps/api/src/modules/topology/presentation/edges.controller.ts
+index 55a976e..d411654 100644
+--- a/apps/api/src/modules/topology/presentation/edges.controller.ts
++++ b/apps/api/src/modules/topology/presentation/edges.controller.ts
+@@ -1,14 +1,10 @@
+-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { DiagramEdgeSummary, EdgeKind } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListEdgesQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { DiagramService } from '../application/diagram.service';
+ import { EDGE_SORTS } from '../infrastructure/diagram.repository';
+@@ -32,7 +28,7 @@ export class EdgesController {
+   @ApiOperation({ summary: 'List the connections in a diagram' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { diagramId?: string },
++    @Query() query: ListEdgesQueryDto,
+   ): Promise<Paged<DiagramEdgeSummary>> {
+     if (!query.diagramId) throw new BadRequestException('diagramId is required');
+     const context = await this.context(request);
+@@ -67,7 +63,7 @@ export class EdgesController {
+   @ApiOperation({ summary: 'Relabel or reclassify a connection' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('edgeId') edgeId: string,
++    @Param('edgeId', new ParseUUIDPipe()) edgeId: string,
+     @Body() body: UpdateEdgeDto,
+   ): Promise<{ data: DiagramEdgeSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/src/modules/topology/presentation/nodes.controller.ts b/apps/api/src/modules/topology/presentation/nodes.controller.ts
+index c1f7b6a..0a92bd6 100644
+--- a/apps/api/src/modules/topology/presentation/nodes.controller.ts
++++ b/apps/api/src/modules/topology/presentation/nodes.controller.ts
+@@ -1,14 +1,10 @@
+-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
++import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+ import type { DiagramNodeSummary, DiagramShape } from '@techmap/contracts';
+ import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
+ import { RequestContextFactory } from '../../../auth/request-context.factory';
+-import {
+-  parsePageQuery,
+-  searchTerm,
+-  type Paged,
+-  type RawPageQuery,
+-} from '../../../common/pagination';
++import { parsePageQuery, searchTerm, type Paged, type RawPageQuery } from '../../../common/pagination';
++import { ListNodesQueryDto } from '../../../common/list-queries.dto';
+ import { type RequestContext } from '../../../common/request-context';
+ import { DiagramService } from '../application/diagram.service';
+ import { NODE_SORTS } from '../infrastructure/diagram.repository';
+@@ -32,7 +28,7 @@ export class NodesController {
+   @ApiOperation({ summary: 'List the nodes of a diagram' })
+   async list(
+     @Req() request: AuthenticatedRequest,
+-    @Query() query: RawPageQuery & { diagramId?: string },
++    @Query() query: ListNodesQueryDto,
+   ): Promise<Paged<DiagramNodeSummary>> {
+     if (!query.diagramId) throw new BadRequestException('diagramId is required');
+     const context = await this.context(request);
+@@ -68,7 +64,7 @@ export class NodesController {
+   @ApiOperation({ summary: 'Move, relabel or re-point a node' })
+   async update(
+     @Req() request: AuthenticatedRequest,
+-    @Param('nodeId') nodeId: string,
++    @Param('nodeId', new ParseUUIDPipe()) nodeId: string,
+     @Body() body: UpdateNodeDto,
+   ): Promise<{ data: DiagramNodeSummary }> {
+     const context = await this.context(request);
+diff --git a/apps/api/test/validation.e2e-spec.ts b/apps/api/test/validation.e2e-spec.ts
+new file mode 100644
+index 0000000..9ba3d78
+--- /dev/null
++++ b/apps/api/test/validation.e2e-spec.ts
+@@ -0,0 +1,86 @@
++import type { INestApplication } from '@nestjs/common';
++import { UnauthorizedException } from '@nestjs/common';
++import { Test, type TestingModule } from '@nestjs/testing';
++import request from 'supertest';
++import { AppModule } from './../src/app.module';
++import { configureApp } from './../src/app.setup';
++import { TOKEN_VERIFIER, type VerifiedToken } from './../src/auth/token-verifier.port';
++
++/**
++ * The validation pass, end to end and without a database.
++ *
++ * These assertions are the point of the pass: before it, a query string was a
++ * TypeScript type that vanished at runtime, so `?includeArchived=yes` meant false and
++ * `?siteId=not-a-uuid` reached SQL and came back as a 500. Each test here would have
++ * failed on the old code, and none of them needs a tenant or a token that a real
++ * verifier would accept.
++ */
++const verified: VerifiedToken = {
++  sub: 'user-1',
++  email: 'user@example.test',
++  aal: 'aal2',
++  role: 'authenticated',
++  issuedAt: 1,
++  expiresAt: 2,
++};
++
++describe('Query and path validation (e2e, no database)', () => {
++  let app: INestApplication;
++
++  beforeAll(async () => {
++    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
++      .overrideProvider(TOKEN_VERIFIER)
++      .useValue({
++        verify: async (token: string) => {
++          if (token === 'good') return verified;
++          throw new UnauthorizedException('Invalid or expired token');
++        },
++      })
++      .compile();
++    app = moduleFixture.createNestApplication();
++    configureApp(app);
++    await app.init();
++  });
++
++  afterAll(async () => {
++    await app.close();
++  });
++
++  const get = (path: string) =>
++    request(app.getHttpServer()).get(path).set('authorization', 'Bearer good');
++
++  it('rejects an includeArchived that is not true or false', async () => {
++    const res = await get('/api/v1/customers?includeArchived=yes').expect(400);
++    expect(res.body.error.code).toBe('VALIDATION_ERROR');
++  });
++
++  it('rejects a query key no endpoint declares', async () => {
++    const res = await get('/api/v1/customers?bogus=1').expect(400);
++    expect(res.body.error.code).toBe('VALIDATION_ERROR');
++  });
++
++  it('rejects a siteId that is not a UUID before it reaches SQL', async () => {
++    const res = await get('/api/v1/assets?siteId=not-a-uuid').expect(400);
++    expect(res.body.error.code).toBe('VALIDATION_ERROR');
++  });
++
++  it('rejects a path id that is not a UUID', async () => {
++    const res = await get('/api/v1/customers/not-a-uuid').expect(400);
++    expect(res.body.error.code).toBe('BAD_REQUEST');
++  });
++
++  it('rejects a search for a single character', async () => {
++    const res = await get('/api/v1/search?q=a').expect(400);
++    expect(res.body.error.code).toBe('VALIDATION_ERROR');
++  });
++
++  it('rejects a search with no term at all', async () => {
++    const res = await get('/api/v1/search').expect(400);
++    expect(res.body.error.code).toBe('VALIDATION_ERROR');
++  });
++
++  it('lets a valid search through to the handler, which then fails closed without a database', async () => {
++    const res = await get('/api/v1/search?q=10.20.0.5&types=asset').expect(503);
++    expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE');
++  });
++});
+diff --git a/package.json b/package.json
+index 568c981..24c0ca5 100644
+--- a/package.json
++++ b/package.json
+@@ -25,6 +25,7 @@
+     "test:auth:live": "npm run build:web && node tests/integration/auth-bff.mjs",
+     "test:db": "node --test tests/db/pglite.test.mjs",
+     "test:db:migrations": "node --test tests/db/migrations.test.mjs",
++    "test:db:search": "node --test tests/db/search.test.mjs",
+     "db:status": "node infrastructure/supabase/scripts/migrate.mjs status",
+     "db:migrate": "node infrastructure/supabase/scripts/migrate.mjs up",
+     "db:rollback": "node infrastructure/supabase/scripts/migrate.mjs down",
+diff --git a/packages/contracts/src/index.ts b/packages/contracts/src/index.ts
+index 2164fe2..99c2a4e 100644
+--- a/packages/contracts/src/index.ts
++++ b/packages/contracts/src/index.ts
+@@ -444,3 +444,60 @@ export interface PagedData<T> {
+   data: T[];
+   page: PageInfo;
+ }
++
++/* ---------------------------------------------------------------------------
++ * Search
++ *
++ * One query that finds the records a technician is looking for, whatever kind of
++ * thing it is. Rows are shaped for a list the UI can render without knowing five
++ * different summaries: a type, a title, one line of context, the field that
++ * matched, and where the record sits.
++ * ------------------------------------------------------------------------- */
++
++export type SearchEntityType = 'asset' | 'site' | 'customer' | 'network' | 'document';
++
++export const SEARCH_ENTITY_TYPES: readonly SearchEntityType[] = [
++  'asset',
++  'site',
++  'customer',
++  'network',
++  'document',
++];
++
++/** The field the search term matched, so a result can say why it is here. */
++export type SearchMatchField =
++  | 'name'
++  | 'assetTag'
++  | 'serialNumber'
++  | 'ipAddress'
++  | 'macAddress'
++  | 'cidr'
++  | 'title'
++  | 'filename';
++
++export interface SearchHit {
++  type: SearchEntityType;
++  id: string;
++  title: string;
++  /** One line of context: an asset's tag and serial, a site's customer, a segment's CIDR. */
++  subtitle: string | null;
++  matched: SearchMatchField;
++  /** The site the record belongs to, when it has one. */
++  siteId: string | null;
++  /** The customer the record belongs to, when it has one. */
++  customerId: string | null;
++  /**
++   * Where a screen should open this record today. Exact for a customer; the other
++   * types land on their list, because they have no single-record screen yet.
++   */
++  href: string;
++}
++
++export interface SearchResults {
++  query: string;
++  hits: SearchHit[];
++  /** True when more records matched than the limit returned. */
++  truncated: boolean;
++  /** The types actually searched: a type the caller cannot read is left out. */
++  searchedTypes: SearchEntityType[];
++}
+diff --git a/tests/db/search.test.mjs b/tests/db/search.test.mjs
+new file mode 100644
+index 0000000..1427b13
+--- /dev/null
++++ b/tests/db/search.test.mjs
+@@ -0,0 +1,204 @@
++/**
++ * The unified search, run against the real migrations in an in-memory Postgres.
++ *
++ * The unit tests prove the service's rules; this proves the statement itself runs on
++ * the real schema and answers the two questions a technician actually types: a serial
++ * number, and an IP address. An address hangs off an interface, and an interface off an
++ * asset, so an IP match that skips that join would look right in review and find
++ * nothing in practice.
++ *
++ * The SQL is read out of the repository file rather than copied here, so this test
++ * cannot pass against a query the API no longer runs.
++ *
++ * Not proven here: connection-pool behaviour, Supabase-specific extensions, or
++ * performance at scale. Those need a real project.
++ */
++import { test, before, after } from 'node:test';
++import assert from 'node:assert/strict';
++import { readdirSync, readFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { PGlite } from '@electric-sql/pglite';
++
++const MIGRATIONS = fileURLToPath(new URL('../../infrastructure/supabase/migrations/', import.meta.url));
++const REPOSITORY = fileURLToPath(
++  new URL('../../apps/api/src/modules/search/infrastructure/search.repository.ts', import.meta.url),
++);
++
++const TENANT_A = '11111111-1111-1111-1111-111111111111';
++const TENANT_B = '22222222-2222-2222-2222-222222222222';
++const USER_A = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
++const CUSTOMER = '33333333-3333-3333-3333-333333333333';
++const SITE = '44444444-4444-4444-4444-444444444444';
++const ASSET = '55555555-5555-5555-5555-555555555555';
++const NETWORK = '66666666-6666-6666-6666-666666666666';
++const SEGMENT = '77777777-7777-7777-7777-777777777777';
++const INTERFACE = '88888888-8888-8888-8888-888888888888';
++const ADDRESS = '99999999-9999-9999-9999-999999999999';
++const DOCUMENT = 'aaaaaaaa-0000-0000-0000-000000000001';
++
++const claimsA = { sub: USER_A, tenant_id: TENANT_A, role: 'authenticated', aal: 'aal2' };
++const claimsB = { sub: USER_A, tenant_id: TENANT_B, role: 'authenticated', aal: 'aal2' };
++
++const SEARCH_SQL = (() => {
++  const source = readFileSync(REPOSITORY, 'utf8');
++  const match = source.match(/const SEARCH_SQL = `([\s\S]*?)`;/);
++  assert.ok(match, 'SEARCH_SQL is not a template literal in search.repository.ts any more');
++  return match[1];
++})();
++
++const STORAGE_FIXTURE = `
++  do $$ begin
++    if not exists (select 1 from pg_roles where rolname = 'supabase_storage_admin') then
++      create role supabase_storage_admin nologin;
++    end if;
++  end $$;
++  create schema if not exists storage;
++  create table if not exists storage.buckets (
++    id text primary key, name text not null, owner uuid, public boolean default false,
++    file_size_limit bigint, allowed_mime_types text[],
++    created_at timestamptz default now(), updated_at timestamptz default now()
++  );
++  create table if not exists storage.objects (
++    id uuid primary key default gen_random_uuid(),
++    bucket_id text references storage.buckets (id), name text, owner uuid,
++    created_at timestamptz default now(), updated_at timestamptz default now(), metadata jsonb
++  );
++  alter table storage.objects owner to supabase_storage_admin;
++  alter table storage.objects enable row level security;
++  grant usage on schema storage to authenticated;
++  grant usage on schema storage to supabase_storage_admin;
++  grant usage on schema storage to public;
++  grant select, insert on storage.objects to authenticated;
++`;
++
++let db;
++
++async function asTenant(claims, fn) {
++  await db.exec('set role authenticated');
++  await db.exec('begin');
++  try {
++    await db.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
++    return await fn();
++  } finally {
++    await db.exec('rollback');
++    await db.exec('reset role');
++  }
++}
++
++async function search(claims, options) {
++  const rows = await asTenant(claims, () =>
++    db.query(SEARCH_SQL, [
++      `%${options.term}%`,
++      options.tenantId ?? TENANT_A,
++      options.term,
++      `${options.term}%`,
++      options.types ?? ['asset', 'site', 'customer', 'network', 'document'],
++      (options.limit ?? 20) + 1,
++    ]),
++  );
++  return rows.rows;
++}
++
++before(async () => {
++  db = await PGlite.create();
++  await db.exec(`
++    create role authenticated nologin nobypassrls;
++    create role techmap_api login nobypassrls;
++    grant authenticated to techmap_api;
++    create table if not exists schema_migrations (
++      version text primary key, name text not null, checksum text not null,
++      applied_at timestamptz not null default now()
++    );
++  `);
++  await db.exec(STORAGE_FIXTURE);
++  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql') && !f.endsWith('.down.sql')).sort()) {
++    await db.exec(readFileSync(MIGRATIONS + file, 'utf8'));
++  }
++
++  await db.exec(`
++    insert into tenants (id, name, slug) values ('${TENANT_A}','Tenant A','a'), ('${TENANT_B}','Tenant B','b');
++    insert into users (id, email) values ('${USER_A}','a@x.test');
++    insert into tenant_memberships (tenant_id, user_id, role, status) values
++      ('${TENANT_A}','${USER_A}','tenant_owner','active'),
++      ('${TENANT_B}','${USER_A}','tenant_owner','active');
++
++    insert into customers (id, tenant_id, name) values ('${CUSTOMER}','${TENANT_A}','Cairo Festival City');
++    insert into sites (id, tenant_id, customer_id, name) values ('${SITE}','${TENANT_A}','${CUSTOMER}','Main plant room');
++    insert into assets (id, tenant_id, site_id, name, serial_number)
++      values ('${ASSET}','${TENANT_A}','${SITE}','Core switch','FOC2345X0AB');
++    insert into networks (id, tenant_id, site_id, name, kind)
++      values ('${NETWORK}','${TENANT_A}','${SITE}','Floor 3 LAN','lan');
++    insert into network_segments (id, tenant_id, network_id, cidr, name)
++      values ('${SEGMENT}','${TENANT_A}','${NETWORK}','10.20.0.0/24','Floor 3 users');
++    insert into network_interfaces (id, tenant_id, asset_id, name, mac_address)
++      values ('${INTERFACE}','${TENANT_A}','${ASSET}','Gi1/0/1','aa:bb:cc:dd:ee:01');
++    insert into interface_addresses (id, tenant_id, interface_id, address)
++      values ('${ADDRESS}','${TENANT_A}','${INTERFACE}','10.20.0.5');
++    insert into documents (id, tenant_id, title, kind, storage_path, original_filename, mime_type, byte_size)
++      values ('${DOCUMENT}','${TENANT_A}','Floor 3 patching','drawing',
++              '${TENANT_A}/${DOCUMENT}','floor3-patching.pdf','application/pdf',1024);
++  `);
++});
++
++after(async () => {
++  await db.close();
++});
++
++test('a serial number finds the asset and says that is what matched', async () => {
++  const rows = await search(claimsA, { term: 'FOC2345X0AB' });
++  assert.equal(rows.length, 1);
++  assert.equal(rows[0].entity, 'asset');
++  assert.equal(rows[0].id, ASSET);
++  assert.equal(rows[0].matched, 'serialNumber');
++  assert.match(rows[0].subtitle, /FOC2345X0AB/);
++  assert.equal(rows[0].customer_id, CUSTOMER);
++});
++
++test('an IP address finds the asset that holds it, through its interface', async () => {
++  const rows = await search(claimsA, { term: '10.20.0.5' });
++  const asset = rows.find((row) => row.entity === 'asset');
++  assert.ok(asset, 'the address on the interface did not lead back to its asset');
++  assert.equal(asset.id, ASSET);
++  assert.equal(asset.matched, 'ipAddress');
++});
++
++test('a MAC address finds the asset too', async () => {
++  const rows = await search(claimsA, { term: 'aa:bb:cc:dd:ee:01' });
++  const asset = rows.find((row) => row.entity === 'asset');
++  assert.ok(asset);
++  assert.equal(asset.matched, 'macAddress');
++});
++
++test('a customer name, a CIDR and a document filename each find their record', async () => {
++  const customer = await search(claimsA, { term: 'Cairo' });
++  assert.equal(customer[0].entity, 'customer');
++  assert.equal(customer[0].matched, 'name');
++
++  const segment = await search(claimsA, { term: '10.20.0.0/24' });
++  const network = segment.find((row) => row.entity === 'network');
++  assert.ok(network);
++  assert.equal(network.matched, 'cidr');
++  assert.equal(network.subtitle, '10.20.0.0/24');
++
++  const document = await search(claimsA, { term: 'floor3' });
++  const found = document.find((row) => row.entity === 'document');
++  assert.ok(found);
++  assert.equal(found.matched, 'filename');
++});
++
++test('an exact match ranks above a partial one', async () => {
++  const rows = await search(claimsA, { term: 'Main plant room' });
++  assert.equal(rows[0].entity, 'site');
++  assert.equal(rows[0].title, 'Main plant room');
++});
++
++test('the types filter keeps the query to what was asked for', async () => {
++  const rows = await search(claimsA, { term: 'Floor 3', types: ['document'] });
++  assert.ok(rows.length > 0);
++  assert.ok(rows.every((row) => row.entity === 'document'));
++});
++
++test('another tenant sees none of it', async () => {
++  const rows = await search(claimsB, { term: 'FOC2345X0AB' });
++  assert.equal(rows.length, 0);
++});

@@ -222,7 +222,7 @@ export default function MembersPage() {
         <ResourceAlerts resource={members} what="members" />
         {members.busy ? (
           <LoadingState label="Loading members" rows={2} />
-        ) : memberRows.length === 0 ? (
+        ) : members.blocked ? null : memberRows.length === 0 ? (
           <EmptyState
             icon={<IconMembers size={18} />}
             title={memberQuery ? 'No members match this search' : 'No members yet'}

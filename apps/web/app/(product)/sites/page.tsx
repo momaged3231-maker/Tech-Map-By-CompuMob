@@ -247,7 +247,7 @@ export default function SitesPage() {
 
         {sites.busy ? (
           <LoadingState label="Loading sites" rows={2} />
-        ) : rows.length === 0 ? (
+        ) : sites.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconSites size={18} />}
             title={query.trim() ? 'No sites match this search' : 'No sites for this customer yet'}

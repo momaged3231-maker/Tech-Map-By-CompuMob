@@ -3,7 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ApiConfigError, ApiNetworkError, apiFetch, bffFetch } from '../../lib/session-client';
+import {
+  ApiConfigError,
+  ApiNetworkError,
+  apiFetch,
+  bffFetch,
+  setAccessToken,
+} from '../../lib/session-client';
+import { clearApiCache } from '../../lib/use-api';
 
 interface Factor {
   id: string;
@@ -116,8 +123,22 @@ export default function MfaPage() {
         setError(body.error?.message ?? 'That code was rejected.');
         return;
       }
-      setMode('done');
-      router.push('/customers');
+      // The verify response carries the aal2 token. Install it before leaving, or every
+      // later call still presents the aal1 token, the API answers MFA_REQUIRED, and the
+      // step-up banner reappears on the screen we just opened.
+      const body = (await response.json().catch(() => ({}))) as { accessToken?: string };
+      if (body.accessToken) {
+        setAccessToken(body.accessToken);
+        // The /me copy and the list copies in the GET cache were read at aal1: drop them,
+        // or the banner and the empty lists survive the step-up.
+        clearApiCache();
+        setMode('done');
+        router.replace('/customers');
+        return;
+      }
+      // No token in the response: reload so the BFF mints one from the rotated refresh
+      // cookie instead of leaving the aal1 token in memory.
+      window.location.assign('/customers');
     } finally {
       setBusy(false);
     }

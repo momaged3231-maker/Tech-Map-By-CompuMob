@@ -319,7 +319,7 @@ export default function NetworksPage() {
         <ResourceAlerts resource={networks} what="networks" />
         {networks.busy ? (
           <LoadingState label="Loading networks" rows={3} />
-        ) : networkRows.length === 0 ? (
+        ) : networks.blocked ? null : networkRows.length === 0 ? (
           <EmptyState
             icon={<IconNetworks size={18} />}
             title={query.trim() ? 'No networks match this search' : 'No networks documented yet'}

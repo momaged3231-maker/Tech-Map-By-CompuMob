@@ -318,7 +318,7 @@ export default function DocumentsPage() {
 
         {documents.busy ? (
           <LoadingState label="Loading documents" rows={3} />
-        ) : rows.length === 0 ? (
+        ) : documents.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconDocuments size={18} />}
             title={query.trim() ? 'No documents match this search' : 'No documents yet'}

@@ -76,6 +76,16 @@ export async function signIn(email: string, password: string): Promise<void> {
   accessToken = body.accessToken;
 }
 
+/**
+ * Installs a token the BFF handed back. The MFA verify response carries an aal2 token; without
+ * this the module keeps the aal1 token from sign-in, every later call is refused with
+ * MFA_REQUIRED, and the step-up screen looks like it did nothing.
+ */
+export function setAccessToken(token: string): void {
+  accessToken = token;
+  refreshInFlight = null;
+}
+
 export async function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
 

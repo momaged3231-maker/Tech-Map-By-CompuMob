@@ -32,6 +32,11 @@ export interface PageInfo {
 const GET_CACHE_MS = 20_000;
 const getCache = new Map<string, { at: number; data: unknown; page: PageInfo | null }>();
 
+/** Drops every cached GET, so a session change is never read through a copy from before it. */
+export function clearApiCache(): void {
+  getCache.clear();
+}
+
 function readCache<T>(path: string): { data: T; page: PageInfo | null } | null {
   const hit = getCache.get(path);
   if (!hit) return null;
@@ -50,6 +55,10 @@ export interface ApiResource<T> {
   canRetry: boolean;
   needsMfa: boolean;
   needsSignIn: boolean;
+  /** The API refused the read for this role: a state, not an empty list. */
+  permissionDenied: boolean;
+  /** The read failed for a reason a person must see: render that, never "nothing here". */
+  blocked: boolean;
   busy: boolean;
   reload: () => void;
 }
@@ -68,6 +77,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
   const [canRetry, setCanRetry] = useState(false);
   const [needsMfa, setNeedsMfa] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [permissionDenied, setPermissionDenied] = useState(false);
   const [busy, setBusy] = useState(path !== null);
   const [nonce, setNonce] = useState(0);
 
@@ -93,6 +103,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
       setCanRetry(false);
       setNeedsMfa(false);
       setNeedsSignIn(false);
+      setPermissionDenied(false);
       return;
     }
 
@@ -102,6 +113,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
     setCanRetry(false);
     setNeedsMfa(false);
     setNeedsSignIn(false);
+    setPermissionDenied(false);
 
     void (async () => {
       let response: Response;
@@ -128,6 +140,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
         const problem = await readApiError(response);
         if (problem.code === 'MFA_REQUIRED') setNeedsMfa(true);
         else if (response.status === 401) setNeedsSignIn(true);
+        else if (problem.code === 'PERMISSION_DENIED' || response.status === 403) setPermissionDenied(true);
         else if (problem.code === 'TENANT_REQUIRED' || problem.code === 'TENANT_FORBIDDEN') {
           setError('Your account has no active tenant yet.');
         } else if (problem.code === 'SERVICE_UNAVAILABLE') {
@@ -152,7 +165,19 @@ export function useApi<T>(path: string | null): ApiResource<T> {
     };
   }, [path, nonce]);
 
-  return { data, page, error, canRetry, needsMfa, needsSignIn, busy, reload };
+  return {
+    data,
+    page,
+    error,
+    canRetry,
+    needsMfa,
+    needsSignIn,
+    permissionDenied,
+    // A failed read is a state of its own: a screen must show it instead of an empty list.
+    blocked: needsMfa || needsSignIn || permissionDenied || error !== '',
+    busy,
+    reload,
+  };
 }
 
 /**

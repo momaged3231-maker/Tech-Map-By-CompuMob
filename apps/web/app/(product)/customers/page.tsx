@@ -174,7 +174,7 @@ export default function CustomersPage() {
 
         {customers.busy ? (
           <LoadingState label="Loading customers" />
-        ) : rows.length === 0 ? (
+        ) : customers.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconCustomers size={18} />}
             title={filtered ? 'No customers match this view' : 'No customers yet'}

@@ -609,7 +609,7 @@ export default function AssetsPage() {
 
         {assets.busy ? (
           <LoadingState label="Loading assets" rows={4} />
-        ) : rows.length === 0 ? (
+        ) : assets.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconAssets size={18} />}
             title={query.trim() ? 'No assets match this search' : 'No assets documented yet'}

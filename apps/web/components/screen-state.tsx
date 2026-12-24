@@ -17,6 +17,7 @@ export interface ScreenResourceState {
   canRetry: boolean;
   needsMfa: boolean;
   needsSignIn: boolean;
+  permissionDenied?: boolean;
   reload: () => void;
 }
 

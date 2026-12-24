@@ -324,7 +324,7 @@ export default function LocationsPage() {
 
         {locations.busy ? (
           <LoadingState label="Loading locations" rows={2} />
-        ) : rows.length === 0 ? (
+        ) : locations.blocked ? null : rows.length === 0 ? (
           <EmptyState
             icon={<IconLocations size={18} />}
             title={query.trim() ? 'No locations match this search' : 'Nothing inside this site yet'}

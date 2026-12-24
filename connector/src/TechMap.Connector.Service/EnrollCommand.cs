@@ -77,8 +77,8 @@ public static class EnrollCommand
             return 2;
         }
 
-        Console.WriteLine("The code is not shown as you type it. Press Enter when you are done.");
-        Console.Write("Enrollment code (8 characters): ");
+        Console.WriteLine($"The code is 8 characters and is echoed as you type. API: {settings.ApiBaseUrl}");
+        Console.Write("Enrollment code: ");
         var code = ReadSecret();
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -122,6 +122,8 @@ public static class EnrollCommand
         }
         catch (ConnectorApiException exception)
         {
+            Console.Error.WriteLine(
+                $"Sent {code.Trim().Length} characters to {settings.ApiBaseUrl} (server said {exception.StatusCode}{(exception.Code is null ? string.Empty : " " + exception.Code)}).");
             return Fail(dataDirectory, exception.Code, exception.StatusCode, exception.Message);
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
@@ -254,9 +256,12 @@ public static class EnrollCommand
             if (!char.IsControl(key.KeyChar))
             {
                 buffer.Append(key.KeyChar);
-                // A mask with no echo at all reads as a prompt that is not listening: the
-                // technician cannot tell typing from a dead keyboard, and cannot see a slip.
-                Console.Write('*');
+                // Echoed, not masked. This was masked to nothing at first, and the first person
+                // to use it could not tell a dead keyboard from a typed code, then mistyped one
+                // character and spent a support round trip on it. The code is single-use, expires
+                // within a day and is already on the screen that issued it; being able to read
+                // what you typed is worth more than hiding it from the same room.
+                Console.Write(key.KeyChar);
             }
         }
     }

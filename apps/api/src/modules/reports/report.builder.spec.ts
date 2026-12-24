@@ -64,6 +64,12 @@ describe('buildSiteReport', () => {
     expect(html).toContain('plan-v2.pdf');
   });
 
+  it('dates the report in Cairo time, and names the zone', () => {
+    const html = renderSiteReportHtml(buildSiteReport(source));
+    // 19:00 UTC in December is 21:00 in Cairo.
+    expect(html).toContain('23 Dec 2026, 21:00 (Africa/Cairo)');
+  });
+
   it('says when a site has no documents instead of leaving a silent gap', () => {
     const html = renderSiteReportHtml(buildSiteReport({ ...source, documents: [] }));
     expect(html).toContain('No documents are attached to this site.');

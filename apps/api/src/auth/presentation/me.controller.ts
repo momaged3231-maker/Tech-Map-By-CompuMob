@@ -1,5 +1,6 @@
-import { Controller, Get, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 import type { MeResponse } from '@techmap/contracts';
 import { getRequestId } from '../../common/http/request-id';
 import { AuthGuard, type AuthenticatedRequest } from '../auth.guard';
@@ -12,6 +13,14 @@ import { MembershipRepository } from '../membership.repository';
  * tenant-scoped is returned, and the response tells the client whether a step-up
  * is required.
  */
+class UpdateProfileDto {
+  /** Null clears it, so a person can go back to being their address. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  displayName?: string | null;
+}
+
 @ApiTags('me')
 @ApiBearerAuth()
 @Controller({ path: 'me', version: '1' })
@@ -30,15 +39,32 @@ export class MeController {
       (membership) => membership.status === 'active',
     );
 
+    const profile = await this.memberships.getProfile(auth.sub);
+
     return {
       data: {
         userId: auth.sub,
         ...(auth.email ? { email: auth.email } : {}),
+        displayName: profile?.displayName ?? null,
         aal: auth.aal,
         mfaRequired: auth.aal !== 'aal2' && active.some((m) => isPrivilegedRole(m.role)),
         memberships: active,
       },
       meta: { requestId: getRequestId(request) },
     };
+  }
+
+  @Patch()
+  @ApiOperation({ summary: 'Set your own display name' })
+  async updateProfile(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: UpdateProfileDto,
+  ): Promise<{ data: { displayName: string | null } }> {
+    const auth = request.auth;
+    if (!auth) throw new Error('AuthGuard did not attach a token');
+    const trimmed = body.displayName?.trim();
+    const displayName = trimmed ? trimmed : null;
+    await this.memberships.setDisplayName(auth.sub, displayName);
+    return { data: { displayName } };
   }
 }

@@ -5,6 +5,7 @@ import type { InvitationSummary, MemberSummary, MembershipStatus } from '@techma
 
 interface MemberRow {
   id: string;
+  display_name: string | null;
   user_id: string;
   email: string;
   role: string;
@@ -20,7 +21,7 @@ interface InvitationRow {
   created_at: Date;
 }
 
-const MEMBER_SELECT = `select m.id, m.user_id, u.email, m.role, m.status, m.created_at
+const MEMBER_SELECT = `select m.id, m.user_id, u.email, u.display_name, m.role, m.status, m.created_at
                          from tenant_memberships m
                          join users u on u.id = m.user_id`;
 
@@ -28,6 +29,7 @@ const toMember = (row: MemberRow): MemberSummary => ({
   id: row.id,
   userId: row.user_id,
   email: row.email,
+  displayName: row.display_name,
   role: row.role,
   status: row.status,
   createdAt: row.created_at.toISOString(),
@@ -71,13 +73,14 @@ export class MembershipAdminRepository {
   ): Promise<Paged<MemberSummary>> {
     return pagedQuery<MemberRow, MemberSummary>({
       client,
-      select: 'm.id, m.user_id, u.email, m.role, m.status, m.created_at',
+      select: 'm.id, m.user_id, u.email, u.display_name, m.role, m.status, m.created_at',
       from: 'tenant_memberships m join users u on u.id = m.user_id',
       idExpr: 'm.id',
       where: ['m.tenant_id = $1'],
       values: [tenantId],
       page: options.page,
-      search: { expr: 'u.email', value: options.search ?? null },
+      // One box over the name people use and the address they signed in with.
+      search: { expr: "concat_ws(' ', u.display_name, u.email)", value: options.search ?? null },
       cursorOf: (row) => ({ key: row.email, id: row.id }),
       map: toMember,
     });

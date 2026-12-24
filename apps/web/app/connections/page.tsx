@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, usePagedApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';

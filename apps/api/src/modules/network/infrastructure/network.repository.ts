@@ -48,6 +48,7 @@ interface MemberRow {
   interface_id: string | null;
   asset_id: string | null;
   provenance: Provenance;
+  created_at: Date;
 }
 
 interface ConnectionRow {
@@ -72,7 +73,7 @@ interface EndpointRow {
 const VLAN_COLUMNS = 'id, site_id, vlan_number, name, description, provenance';
 const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance, archived_at';
 const SEGMENT_COLUMNS = 'id, network_id, text(cidr) as cidr, name, host(gateway) as gateway, vlan_id, provenance';
-const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance';
+const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance, created_at';
 const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
 const ENDPOINT_COLUMNS = 'id, connection_id, position, interface_id, asset_id';
 
@@ -141,6 +142,15 @@ export const NETWORK_SORTS: SortSpec = {
   defaultDirection: 'asc',
 };
 
+/** Members are ordered by when they joined; the list is short but can grow. */
+export const MEMBER_SORTS: SortSpec = {
+  columns: {
+    createdAt: { expr: 'created_at', cast: 'timestamptz' },
+  },
+  default: 'createdAt',
+  defaultDirection: 'asc',
+};
+
 export const SEGMENT_SORTS: SortSpec = {
   columns: {
     cidr: { expr: 'cidr', cast: 'cidr' },
@@ -192,7 +202,6 @@ export class NetworkRepository {
       values: [tenantId, options.siteId ?? null],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: String(row.vlan_number), id: row.id }),
       map: toVlan,
     });
   }
@@ -250,7 +259,6 @@ export class NetworkRepository {
       values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: toNetwork,
     });
   }
@@ -311,7 +319,6 @@ export class NetworkRepository {
       values: [tenantId, options.networkId],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.cidr, id: row.id }),
       map: toSegment,
     });
   }
@@ -367,13 +374,21 @@ export class NetworkRepository {
     return row ? toSegment(row) : null;
   }
 
-  async listMembers(client: PoolClient, tenantId: string, segmentId: string): Promise<SegmentMemberSummary[]> {
-    const { rows } = await client.query<MemberRow>(
-      `select ${MEMBER_COLUMNS} from segment_members
-        where tenant_id = $1 and segment_id = $2 order by created_at`,
-      [tenantId, segmentId],
-    );
-    return rows.map(toMember);
+  async listMembers(
+    client: PoolClient,
+    tenantId: string,
+    segmentId: string,
+    page: PageQuery,
+  ): Promise<Paged<SegmentMemberSummary>> {
+    return pagedQuery<MemberRow, SegmentMemberSummary>({
+      client,
+      select: MEMBER_COLUMNS,
+      from: 'segment_members',
+      where: ['tenant_id = $1', 'segment_id = $2'],
+      values: [tenantId, segmentId],
+      page,
+      map: toMember,
+    });
   }
 
   async insertMember(
@@ -414,7 +429,6 @@ export class NetworkRepository {
       values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
       page: options.page,
       search: { expr: 'c.label', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
       map: (row) => row,
     });
 

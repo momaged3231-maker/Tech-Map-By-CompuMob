@@ -198,7 +198,8 @@ export default function SitesPage() {
                   <a href={`/locations?siteId=${site.id}`}>Locations</a>{' '}
                   <a href={`/sites/${site.id}/report`} target="_blank" rel="noreferrer">
                     Report
-                  </a>
+                  </a>{' '}
+                  <a href={`/sites/${site.id}/report.pdf`}>PDF</a>
                 </>
               )}
             </li>

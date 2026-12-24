@@ -1,4 +1,5 @@
-import { Controller, Get, Header, Param, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Header, Param, Req, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiBearerAuth, ApiOperation, ApiProduces, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
@@ -32,6 +33,23 @@ export class ReportsController {
     @Param('siteId') siteId: string,
   ): Promise<{ data: SiteReportDocument }> {
     return { data: await this.reports.siteReport(await this.context(request), siteId) };
+  }
+
+  @Get(':siteId/report.pdf')
+  @ApiOperation({ summary: 'The site documentation report as a PDF file' })
+  @ApiProduces('application/pdf')
+  async reportPdf(
+    @Req() request: AuthenticatedRequest,
+    @Param('siteId') siteId: string,
+    @Res() response: Response,
+  ): Promise<void> {
+    const report = await this.reports.siteReportPdf(await this.context(request), siteId);
+    response.setHeader('Content-Type', 'application/pdf');
+    response.setHeader('Content-Disposition', `attachment; filename="${report.filename}"`);
+    response.setHeader('Content-Length', String(report.bytes.length));
+    // The bytes are written straight to the socket: the framework would otherwise
+    // serialise a Buffer as JSON and hand the client an array of numbers.
+    response.end(report.bytes);
   }
 
   @Get(':siteId/report.html')

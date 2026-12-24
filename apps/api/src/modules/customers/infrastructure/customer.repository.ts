@@ -28,7 +28,6 @@ export class CustomerRepository {
       values: [tenantId, options.includeArchived ?? false],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: (row) => ({ id: row.id, name: row.name, createdAt: row.created_at.toISOString() }),
     });
   }

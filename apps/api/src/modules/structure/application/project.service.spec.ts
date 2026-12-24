@@ -54,7 +54,7 @@ function harness() {
     findProject: jest.fn(async () => project),
     insertProject: jest.fn(async () => project),
     updateProject: jest.fn(async () => project),
-    listProjectSites: jest.fn(async () => [] as { id: string }[]),
+    isSiteLinked: jest.fn(async () => false),
     linkSite: jest.fn(async () => true),
   };
   const service = new ProjectService(unitOfWork, audit, repository as unknown as ProjectRepository);
@@ -129,7 +129,7 @@ describe('ProjectService (unit)', () => {
   it('treats an existing link as success without a second audit event', async () => {
     const { service, auditCalls, repository } = harness();
     repository.linkSite.mockResolvedValueOnce(false as never);
-    repository.listProjectSites.mockResolvedValueOnce([{ id: 'site-1' }] as never);
+    repository.isSiteLinked.mockResolvedValueOnce(true as never);
     await expect(service.linkSite(context, 'project-1', 'site-1')).resolves.toEqual({
       projectId: 'project-1',
       siteId: 'site-1',
@@ -141,7 +141,7 @@ describe('ProjectService (unit)', () => {
   it("refuses a site that is not the project's customer as not found", async () => {
     const { service, repository } = harness();
     repository.linkSite.mockResolvedValueOnce(false as never);
-    repository.listProjectSites.mockResolvedValueOnce([] as never);
+    repository.isSiteLinked.mockResolvedValueOnce(false as never);
     await expect(service.linkSite(context, 'project-1', 'other-customer-site')).rejects.toBeInstanceOf(
       NotFoundException,
     );

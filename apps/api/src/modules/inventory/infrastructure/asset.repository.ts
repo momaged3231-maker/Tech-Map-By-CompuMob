@@ -71,7 +71,6 @@ export class AssetRepository {
       values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
       page: options.page,
       search: { expr: '(asset_tag || \' \' || name)', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.asset_tag, id: row.id }),
       map: toAsset,
     });
   }

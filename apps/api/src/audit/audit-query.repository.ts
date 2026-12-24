@@ -61,7 +61,6 @@ export class AuditQueryRepository {
         value: options.search ?? null,
       },
       idExpr: 'a.id',
-      cursorOf: (row) => ({ key: row.created_at.toISOString(), id: row.id }),
       map: (row) => ({
         id: row.id,
         action: row.action,

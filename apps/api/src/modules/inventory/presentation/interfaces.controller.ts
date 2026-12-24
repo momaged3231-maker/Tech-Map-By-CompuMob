@@ -15,8 +15,10 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { InterfaceKind, InterfaceSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
+import { parsePageQuery, type Paged, type RawPageQuery } from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { InterfaceService } from '../application/interface.service';
+import { INTERFACE_SORTS } from '../infrastructure/interface.repository';
 import { CreateInterfaceDto, UpdateInterfaceDto } from './dto';
 
 @ApiTags('interfaces')
@@ -37,11 +39,11 @@ export class InterfacesController {
   @ApiOperation({ summary: 'List the interfaces of an asset' })
   async list(
     @Req() request: AuthenticatedRequest,
-    @Query('assetId') assetId?: string,
-  ): Promise<{ data: InterfaceSummary[] }> {
-    if (!assetId) throw new BadRequestException('assetId is required');
+    @Query() query: RawPageQuery & { assetId?: string },
+  ): Promise<Paged<InterfaceSummary>> {
+    if (!query.assetId) throw new BadRequestException('assetId is required');
     const context = await this.context(request);
-    return { data: await this.interfaces.list(context, assetId) };
+    return this.interfaces.list(context, query.assetId, parsePageQuery(query, INTERFACE_SORTS));
   }
 
   @Post()

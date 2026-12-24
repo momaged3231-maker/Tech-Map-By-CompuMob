@@ -51,7 +51,6 @@ export class LocationRepository {
       values: [tenantId, options.siteId],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: toLocation,
     });
   }

@@ -1,9 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import {
   DEFAULT_PAGE_LIMIT,
   MAX_PAGE_LIMIT,
   decodeCursor,
   encodeCursor,
+  pagedQuery,
   parsePageQuery,
   searchTerm,
   type SortSpec,
@@ -78,5 +80,111 @@ describe('searchTerm', () => {
     expect(searchTerm('   ')).toBeNull();
     expect(searchTerm(undefined)).toBeNull();
     expect(searchTerm('x'.repeat(500))).toHaveLength(200);
+  });
+});
+
+interface ThingRow {
+  id: string;
+  name: string;
+  created_at: string;
+  __cursor_value: string;
+}
+
+/** A client that records the SQL it was handed and answers with fixed rows. */
+function fakeClient(rows: ThingRow[]) {
+  const calls: { sql: string; values: unknown[] }[] = [];
+  const client = {
+    query: async (sql: string, values: unknown[] = []) => {
+      const normalized = sql.replace(/\s+/g, ' ').trim();
+      calls.push({ sql: normalized, values });
+      if (normalized.startsWith('select count')) return { rows: [{ total: rows.length }] };
+      return { rows };
+    },
+  } as unknown as PoolClient;
+  return { client, calls };
+}
+
+describe('pagedQuery', () => {
+  it('takes the page cursor from the sort column that is in use', async () => {
+    const { client, calls } = fakeClient([
+      { id: 'row-a', name: 'HQ', created_at: '2026-12-23 19:00:00+00', __cursor_value: '2026-12-23 19:00:00+00' },
+      { id: 'row-b', name: 'Depot', created_at: '2026-12-23 18:00:00+00', __cursor_value: '2026-12-23 18:00:00+00' },
+    ]);
+
+    const result = await pagedQuery<ThingRow, { id: string }>({
+      client,
+      select: 'id, name, created_at',
+      from: 'things',
+      where: [],
+      values: [],
+      page: parsePageQuery({ limit: '1' }, SORTS),
+      map: (row) => ({ id: row.id }),
+    });
+
+    expect(result.data).toEqual([{ id: 'row-a' }]);
+    expect(decodeCursor(result.page.nextCursor ?? '')).toEqual({
+      key: '2026-12-23 19:00:00+00',
+      id: 'row-a',
+    });
+    expect(calls[1]?.sql).toContain('(created_at)::text as __cursor_value');
+  });
+
+  it('casts the stored cursor back to the sort type on the next page', async () => {
+    const { client, calls } = fakeClient([]);
+    const cursor = encodeCursor('2026-12-23 19:00:00+00', '5c0a2a34-1f5e-4a4e-9f2f-2c1e2a6a1d10');
+
+    await pagedQuery<ThingRow, { id: string }>({
+      client,
+      select: 'id, name, created_at',
+      from: 'things',
+      where: [],
+      values: [],
+      page: parsePageQuery({ cursor, limit: '2' }, SORTS),
+      map: (row) => ({ id: row.id }),
+    });
+
+    expect(calls[1]?.sql).toContain('(created_at, id) < ($1::timestamptz, $2::uuid)');
+    expect(calls[1]?.values.slice(0, 2)).toEqual([
+      '2026-12-23 19:00:00+00',
+      '5c0a2a34-1f5e-4a4e-9f2f-2c1e2a6a1d10',
+    ]);
+  });
+
+  it('follows the caller to a text sort, so a title never meets a timestamptz', async () => {
+    const { client, calls } = fakeClient([
+      { id: 'row-a', name: 'HQ', created_at: '2026-12-23 19:00:00+00', __cursor_value: 'HQ' },
+      { id: 'row-b', name: 'Depot', created_at: '2026-12-23 18:00:00+00', __cursor_value: 'Depot' },
+    ]);
+
+    const result = await pagedQuery<ThingRow, { id: string }>({
+      client,
+      select: 'id, name, created_at',
+      from: 'things',
+      where: [],
+      values: [],
+      page: parsePageQuery({ sort: 'name', direction: 'asc', limit: '1' }, SORTS),
+      map: (row) => ({ id: row.id }),
+    });
+
+    expect(decodeCursor(result.page.nextCursor ?? '').key).toBe('HQ');
+    expect(calls[1]?.sql).toContain('(name)::text as __cursor_value');
+    expect(calls[1]?.sql).toContain('order by name asc, id asc');
+  });
+
+  it('counts with the caller expression when the joins can duplicate a row', async () => {
+    const { client, calls } = fakeClient([]);
+
+    await pagedQuery<ThingRow, { id: string }>({
+      client,
+      select: 'id, name, created_at',
+      from: 'things t join other o on o.id = t.id',
+      where: [],
+      values: [],
+      page: parsePageQuery({}, SORTS),
+      countExpression: 'count(distinct t.id)::int',
+      map: (row) => ({ id: row.id }),
+    });
+
+    expect(calls[0]?.sql).toContain('select count(distinct t.id)::int as total');
   });
 });

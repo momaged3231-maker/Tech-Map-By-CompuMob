@@ -9,6 +9,7 @@ import {
 import type { InterfaceKind, InterfaceSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
+import type { PageQuery, Paged } from '../../../common/pagination';
 import { isCheckViolation, isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
@@ -36,10 +37,10 @@ export class InterfaceService {
     return this.unitOfWork;
   }
 
-  async list(context: RequestContext, assetId: string): Promise<InterfaceSummary[]> {
+  async list(context: RequestContext, assetId: string, page: PageQuery): Promise<Paged<InterfaceSummary>> {
     assertCan(context.role, 'interface', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listInterfaces(client, context.tenantId, assetId),
+      this.repository.listInterfaces(client, context.tenantId, assetId, page),
     );
   }
 

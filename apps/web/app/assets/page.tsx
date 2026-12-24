@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
+import { readApiError, usePagedApi } from '../../lib/use-api';
 import { EntityPicker, useEntityPicker } from '../../components/entity-picker';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
@@ -75,9 +75,9 @@ export default function AssetsPage() {
   const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
   const [assetId, setAssetId] = useState('');
-  const interfaces = useApi<NetInterface[]>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
+  const interfaces = usePagedApi<NetInterface>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
   const [interfaceId, setInterfaceId] = useState('');
-  const addresses = useApi<Address[]>(interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null);
+  const addresses = usePagedApi<Address>(interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null);
 
   const [name, setName] = useState('');
   const [status, setStatus] = useState<AssetStatus>('planned');
@@ -377,6 +377,12 @@ export default function AssetsPage() {
               ))}
             </ul>
           )}
+          <Pager
+            page={interfaces.page}
+            atFirstPage={interfaces.atFirstPage}
+            onNext={interfaces.next}
+            onPrevious={interfaces.previous}
+          />
 
           <form
             onSubmit={(event) => {
@@ -445,6 +451,12 @@ export default function AssetsPage() {
               ))}
             </ul>
           )}
+          <Pager
+            page={addresses.page}
+            atFirstPage={addresses.atFirstPage}
+            onNext={addresses.next}
+            onPrevious={addresses.previous}
+          />
 
           <form
             onSubmit={(event) => {

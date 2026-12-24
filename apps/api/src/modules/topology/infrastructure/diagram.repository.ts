@@ -127,7 +127,6 @@ export class DiagramRepository {
       values: [tenantId, options.siteId ?? null],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
-      cursorOf: (row) => ({ key: row.name, id: row.id }),
       map: toDiagram,
     });
   }
@@ -181,7 +180,6 @@ export class DiagramRepository {
       values: [tenantId, options.diagramId],
       page: options.page,
       search: { expr: 'label', value: options.search ?? null },
-      cursorOf: (row) => ({ key: String(row.page_number), id: row.id }),
       map: toNode,
     });
   }
@@ -264,7 +262,6 @@ export class DiagramRepository {
       values: [tenantId, options.diagramId],
       page: options.page,
       search: { expr: 'label', value: options.search ?? null },
-      cursorOf: (row) => ({ key: String(row.page_number), id: row.id }),
       map: toEdge,
     });
   }

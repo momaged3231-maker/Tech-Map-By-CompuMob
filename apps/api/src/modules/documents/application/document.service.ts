@@ -281,10 +281,14 @@ export class DocumentService {
     });
   }
 
-  async listLinks(context: RequestContext, documentId: string): Promise<DocumentLinkSummary[]> {
+  async listLinks(
+    context: RequestContext,
+    documentId: string,
+    page: PageQuery,
+  ): Promise<Paged<DocumentLinkSummary>> {
     assertCan(context.role, 'document', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listLinks(client, context.tenantId, documentId),
+      this.repository.listLinks(client, context.tenantId, documentId, page),
     );
   }
 }

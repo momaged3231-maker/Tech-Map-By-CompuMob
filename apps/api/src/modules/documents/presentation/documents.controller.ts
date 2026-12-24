@@ -32,6 +32,7 @@ import {
 } from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { DocumentService } from '../application/document.service';
+import { DOCUMENT_LINK_SORTS } from '../infrastructure/document.repository';
 import { DOCUMENT_SORTS } from '../infrastructure/document.repository';
 import { CreateDocumentLinkDto, ReplaceDocumentDto, UploadDocumentDto } from './dto';
 
@@ -152,9 +153,10 @@ export class DocumentsController {
   async listLinks(
     @Req() request: AuthenticatedRequest,
     @Param('documentId') documentId: string,
-  ): Promise<{ data: DocumentLinkSummary[] }> {
+    @Query() query: RawPageQuery,
+  ): Promise<Paged<DocumentLinkSummary>> {
     const context = await this.context(request);
-    return { data: await this.documents.listLinks(context, documentId) };
+    return this.documents.listLinks(context, documentId, parsePageQuery(query, DOCUMENT_LINK_SORTS));
   }
 
   @Post(':documentId/links')

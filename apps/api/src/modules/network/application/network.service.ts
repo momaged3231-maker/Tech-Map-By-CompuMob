@@ -325,10 +325,14 @@ export class NetworkService {
     }
   }
 
-  async listMembers(context: RequestContext, segmentId: string): Promise<SegmentMemberSummary[]> {
+  async listMembers(
+    context: RequestContext,
+    segmentId: string,
+    page: PageQuery,
+  ): Promise<Paged<SegmentMemberSummary>> {
     assertCan(context.role, 'network', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.listMembers(client, context.tenantId, segmentId),
+      this.repository.listMembers(client, context.tenantId, segmentId, page),
     );
   }
 

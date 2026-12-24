@@ -11,7 +11,7 @@ import {
 } from '../../../common/pagination';
 import { type RequestContext } from '../../../common/request-context';
 import { NetworkService } from '../application/network.service';
-import { SEGMENT_SORTS } from '../infrastructure/network.repository';
+import { MEMBER_SORTS, SEGMENT_SORTS } from '../infrastructure/network.repository';
 import { AddSegmentMemberDto, CreateSegmentDto, UpdateSegmentDto } from './dto';
 
 @ApiTags('networks')
@@ -83,9 +83,10 @@ export class SegmentsController {
   async listMembers(
     @Req() request: AuthenticatedRequest,
     @Param('segmentId') segmentId: string,
-  ): Promise<{ data: SegmentMemberSummary[] }> {
+    @Query() query: RawPageQuery,
+  ): Promise<Paged<SegmentMemberSummary>> {
     const context = await this.context(request);
-    return { data: await this.network.listMembers(context, segmentId) };
+    return this.network.listMembers(context, segmentId, parsePageQuery(query, MEMBER_SORTS));
   }
 
   @Post(':segmentId/members')

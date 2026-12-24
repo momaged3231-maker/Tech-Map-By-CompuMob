@@ -1,9 +1,10 @@
 import { ConflictException, ForbiddenException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import type { AuditEvent, AuditPort } from '../../../audit/audit.port';
+import { parsePageQuery } from '../../../common/pagination';
 import type { RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
-import { InterfaceRepository } from '../infrastructure/interface.repository';
+import { ADDRESS_SORTS, InterfaceRepository } from '../infrastructure/interface.repository';
 import { AddressService } from './address.service';
 
 const context: RequestContext = {
@@ -36,7 +37,10 @@ function harness() {
     },
   };
   const repository = {
-    listAddresses: jest.fn(async () => [address, { ...address, id: 'address-2', address: '2001:db8::5', family: 6 }]),
+    listAddresses: jest.fn(async () => ({
+      data: [address, { ...address, id: 'address-2', address: '2001:db8::5', family: 6 }],
+      page: { limit: 25, total: 2, nextCursor: null },
+    })),
     findInterface: jest.fn(async () => ({ id: 'interface-1' })),
     findAddress: jest.fn(async () => address),
     insertAddress: jest.fn(async () => address),
@@ -65,8 +69,9 @@ describe('AddressService (unit)', () => {
 
   it('lets one interface hold several addresses, v4 and v6', async () => {
     const { service } = harness();
-    const list = await service.list(context, 'interface-1');
-    expect(list.map((row) => row.family)).toEqual([4, 6]);
+    const list = await service.list(context, 'interface-1', parsePageQuery({}, ADDRESS_SORTS));
+    expect(list.data.map((row) => row.family)).toEqual([4, 6]);
+    expect(list.page.total).toBe(2);
   });
 
   it('records address.created with the family the database derived', async () => {

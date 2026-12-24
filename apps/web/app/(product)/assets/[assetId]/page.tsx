@@ -1,0 +1,234 @@
+'use client';
+
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import type { AddressSummary, AssetSummary, InterfaceSummary, SiteSummary } from '@techmap/contracts';
+import { useBreadcrumbs } from '@/components/app-shell';
+import { Pager } from '@/components/pager';
+import {
+  Badge,
+  Card,
+  CardHead,
+  EmptyState,
+  Kv,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+  Stat,
+  StatusPill,
+} from '@/components/ui';
+import { IconAssets } from '@/components/ui/icons';
+import { useApi, usePagedApi } from '@/lib/use-api';
+
+const day = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+/**
+ * One asset: what it is, where it is, the interfaces on it and the addresses on those.
+ *
+ * The asset is the unit a technician is sent to, so the screen leads with the tag, the site
+ * and the state, then the ports. Addresses are documented, not observed: nothing here says a
+ * device is online.
+ */
+export default function AssetDetailPage() {
+  const params = useParams<{ assetId: string }>();
+  const assetId = params?.assetId ?? '';
+
+  const asset = useApi<AssetSummary>(assetId ? `/api/v1/assets/${assetId}` : null);
+  const site = useApi<SiteSummary>(asset.data?.siteId ? `/api/v1/sites/${asset.data.siteId}` : null);
+  const interfaces = usePagedApi<InterfaceSummary>(
+    assetId ? `/api/v1/interfaces?assetId=${assetId}` : null,
+  );
+
+  const [interfaceId, setInterfaceId] = useState('');
+  const addresses = usePagedApi<AddressSummary>(
+    interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null,
+  );
+
+  const record = asset.data;
+  const interfaceRows = interfaces.data ?? [];
+  const addressRows = addresses.data ?? [];
+  const openInterface = interfaceRows.find((row) => row.id === interfaceId) ?? null;
+
+  useBreadcrumbs([
+    { label: 'Assets', href: '/assets' },
+    { label: record?.assetTag ?? 'Asset' },
+  ]);
+
+  return (
+    <>
+      <PageHeader
+        title={record?.name ?? 'Asset'}
+        subtitle={
+          record
+            ? `${record.assetTag}${record.serialNumber ? ` · serial ${record.serialNumber}` : ''}`
+            : 'Loading this asset…'
+        }
+        actions={
+          site.data ? (
+            <Link className="btn" href={`/sites/${site.data.id}`}>
+              Open site
+            </Link>
+          ) : null
+        }
+      />
+
+      <ResourceAlerts resource={asset} what="this asset" />
+
+      {record ? (
+        <div className="stat-row">
+          <Stat
+            label="State"
+            value={<StatusPill status={record.status} />}
+            hint="Documented, not observed"
+          />
+          <Stat label="Interfaces" value={interfaces.busy ? '…' : interfaceRows.length} hint="Ports recorded" />
+          <Stat label="Site" value={site.data?.name ?? '—'} hint={site.data ? 'Where it is installed' : undefined} />
+        </div>
+      ) : null}
+
+      {record ? (
+        <Card>
+          <CardHead title="Overview" />
+          <div className="card__body">
+            <Kv
+              items={[
+                { label: 'Asset tag', value: <span className="mono">{record.assetTag}</span> },
+                { label: 'Name', value: record.name },
+                { label: 'Status', value: <StatusPill status={record.status} /> },
+                { label: 'Serial number', value: <span className="mono">{record.serialNumber ?? '—'}</span> },
+                { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
+                { label: 'Added', value: day(record.createdAt) },
+                {
+                  label: 'Site',
+                  value: site.busy ? (
+                    <span className="muted">…</span>
+                  ) : site.data ? (
+                    <Link href={`/sites/${site.data.id}`}>{site.data.name}</Link>
+                  ) : (
+                    '—'
+                  ),
+                },
+                { label: 'Asset ID', value: <span className="mono muted">{record.id}</span> },
+              ]}
+            />
+            {record.notes ? <p className="page-sub" style={{ marginTop: 14 }}>{record.notes}</p> : null}
+          </div>
+        </Card>
+      ) : null}
+
+      <Card>
+        <CardHead title="Interfaces" sub="Every port documented on this asset, with its MAC." />
+        <ResourceAlerts resource={interfaces} what="the interfaces" />
+        {interfaces.busy ? (
+          <LoadingState label="Loading interfaces" rows={2} />
+        ) : interfaceRows.length === 0 ? (
+          <EmptyState icon={<IconAssets size={18} />} title="No interfaces recorded yet">
+            Interfaces are added from the assets screen, on this asset's row.
+          </EmptyState>
+        ) : (
+          <>
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Interface</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">MAC</th>
+                    <th scope="col" className="table__actions">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {interfaceRows.map((iface) => (
+                    <tr key={iface.id}>
+                      <th scope="row" data-label="Interface">
+                        {iface.name}
+                      </th>
+                      <td data-label="Kind">
+                        <Badge>{iface.kind}</Badge>
+                      </td>
+                      <td data-label="MAC" className="mono muted">
+                        {iface.macAddress ?? '—'}
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        <button
+                          type="button"
+                          className="btn btn--sm"
+                          onClick={() => setInterfaceId(iface.id === interfaceId ? '' : iface.id)}
+                        >
+                          {iface.id === interfaceId ? 'Hide addresses' : 'Addresses'}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="card__foot">
+              <Pager
+                page={interfaces.page}
+                atFirstPage={interfaces.atFirstPage}
+                onNext={interfaces.next}
+                onPrevious={interfaces.previous}
+              />
+            </div>
+          </>
+        )}
+      </Card>
+
+      {openInterface ? (
+        <Card>
+          <CardHead
+            title={`Addresses on ${openInterface.name}`}
+            sub="What the interface is configured with. Not evidence that the device is online."
+            actions={
+              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setInterfaceId('')}>
+                Close
+              </button>
+            }
+          />
+          <ResourceAlerts resource={addresses} what="the addresses" />
+          {addresses.busy ? (
+            <LoadingState label="Loading addresses" rows={2} />
+          ) : addressRows.length === 0 ? (
+            <EmptyState title="No addresses on this interface yet">
+              Add the address from the assets screen, on this interface.
+            </EmptyState>
+          ) : (
+            <div className="table-wrap">
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Address</th>
+                    <th scope="col">Family</th>
+                    <th scope="col">Primary</th>
+                    <th scope="col">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {addressRows.map((address) => (
+                    <tr key={address.id}>
+                      <th scope="row" data-label="Address" className="mono">
+                        {address.address}
+                      </th>
+                      <td data-label="Family">IPv{address.family}</td>
+                      <td data-label="Primary">
+                        {address.isPrimary ? <Badge tone="info">Primary</Badge> : '—'}
+                      </td>
+                      <td data-label="Source" className="muted">
+                        {address.provenance}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ) : null}
+    </>
+  );
+}

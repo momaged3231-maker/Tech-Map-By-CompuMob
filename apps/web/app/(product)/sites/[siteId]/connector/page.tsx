@@ -1,0 +1,270 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
+import type { SiteSummary } from '@techmap/contracts';
+import { useBreadcrumbs } from '@/components/app-shell';
+import {
+  Card,
+  CardBody,
+  CardHead,
+  Field,
+  LoadingState,
+  PageHeader,
+  ResourceAlerts,
+} from '@/components/ui';
+import { ApiConfigError, apiFetch } from '@/lib/session-client';
+import { readApiError, useApi } from '@/lib/use-api';
+
+interface Discovery {
+  allowed: boolean;
+  allowedAt: string | null;
+  subnets: string[];
+}
+
+interface IssuedCode {
+  code: string;
+  expiresAt: string;
+  siteId: string;
+}
+
+const day = (value: string) => new Date(value).toLocaleDateString();
+
+/**
+ * A site's connector panel.
+ *
+ * Three things, and no ceremony: whether the client has allowed this site to be scanned and
+ * since when, the code that lets an agent run here, and the tenant's SNMP v2c switch. The
+ * permission is one tick with a date, which is what the product owner asked for; the ranges sit
+ * beside it because an agent that does not know what it may walk cannot walk anything.
+ */
+export default function SiteConnectorPage() {
+  const params = useParams<{ siteId: string }>();
+  const siteId = params?.siteId ?? '';
+
+  const site = useApi<SiteSummary>(siteId ? `/api/v1/sites/${siteId}` : null);
+  const discovery = useApi<Discovery>(siteId ? `/api/v1/sites/${siteId}/discovery` : null);
+  const settings = useApi<{ snmpV2cAllowed: boolean }>('/api/v1/tenant/connector-settings');
+
+  useBreadcrumbs([
+    { label: 'Sites', href: '/sites' },
+    { label: site.data?.name ?? 'Site', href: `/sites/${siteId}` },
+    { label: 'Connector' },
+  ]);
+
+  const [allowed, setAllowed] = useState(false);
+  const [subnets, setSubnets] = useState('');
+  const [code, setCode] = useState<IssuedCode | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  // The form starts from what the server says, and keeps the reader's edits until saved.
+  useEffect(() => {
+    if (!discovery.data) return;
+    setAllowed(discovery.data.allowed);
+    setSubnets(discovery.data.subnets.join('\n'));
+  }, [discovery.data]);
+
+  async function call(path: string, init: RequestInit, onDone: (body: unknown) => void): Promise<void> {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await apiFetch(path, init);
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setError(problem.message ?? 'The API refused that.');
+        return;
+      }
+      onDone((await response.json().catch(() => ({}))) as unknown);
+    } catch (caught) {
+      setError(
+        caught instanceof ApiConfigError
+          ? caught.message
+          : 'The API did not answer. Try again in a moment.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const saveDiscovery = () =>
+    void call(
+      `/api/v1/sites/${siteId}/discovery`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({
+          allowed,
+          subnets: subnets
+            .split(/[\s,]+/)
+            .map((range) => range.trim())
+            .filter((range) => range.length > 0),
+        }),
+      },
+      () => {
+        setMessage(allowed ? 'This site may be scanned.' : 'Scanning is off for this site.');
+        discovery.reload();
+      },
+    );
+
+  const issueCode = () =>
+    void call(`/api/v1/sites/${siteId}/connector-codes`, { method: 'POST' }, (body) => {
+      const issued = (body as { data?: IssuedCode }).data;
+      if (issued) setCode(issued);
+    });
+
+  const setV2c = (next: boolean) =>
+    void call(
+      '/api/v1/tenant/connector-settings',
+      { method: 'PATCH', body: JSON.stringify({ snmpV2cAllowed: next }) },
+      () => {
+        setMessage(`SNMP v2c is now ${next ? 'allowed' : 'not allowed'} for this tenant.`);
+        settings.reload();
+      },
+    );
+
+  const current = discovery.data;
+
+  return (
+    <>
+      <PageHeader
+        title="Connector"
+        subtitle={`Discovery for ${site.data?.name ?? 'this site'}: whether it may be scanned, the code that lets an agent run here, and the protocol it may speak.`}
+        actions={
+          site.data ? (
+            <a className="btn" href={`/sites/${siteId}`}>
+              Open site
+            </a>
+          ) : null
+        }
+      />
+
+      {message ? (
+        <p className="toast" role="status">
+          {message}
+        </p>
+      ) : null}
+      {error ? (
+        <div className="alert alert--error" role="alert">
+          <div className="alert__body">{error}</div>
+        </div>
+      ) : null}
+
+      <Card>
+        <CardHead
+          title="Scanning this site"
+          sub={
+            current
+              ? current.allowed
+                ? `Allowed since ${day(current.allowedAt ?? '')}${current.subnets.length > 0 ? `, for ${current.subnets.join(', ')}` : ''}.`
+                : 'Not allowed. No agent will scan this site.'
+              : undefined
+          }
+        />
+        <ResourceAlerts resource={discovery} what="the site's setting" />
+        {discovery.busy ? (
+          <LoadingState label="Loading the setting" rows={2} />
+        ) : (
+          <CardBody>
+            <form
+              className="form-grid"
+              onSubmit={(event) => {
+                event.preventDefault();
+                saveDiscovery();
+              }}
+            >
+              <Field label="Consent" htmlFor="discovery-allowed" hint="The client agreed this site may be scanned.">
+                <label className="check">
+                  <input
+                    id="discovery-allowed"
+                    type="checkbox"
+                    checked={allowed}
+                    onChange={(event) => setAllowed(event.target.checked)}
+                  />
+                  Scanning is allowed
+                </label>
+              </Field>
+              <Field
+                label="Ranges the agent may walk"
+                htmlFor="discovery-subnets"
+                hint="One per line, or comma separated."
+              >
+                <textarea
+                  id="discovery-subnets"
+                  className="input"
+                  rows={3}
+                  placeholder="10.20.30.0/24"
+                  value={subnets}
+                  onChange={(event) => setSubnets(event.target.value)}
+                />
+              </Field>
+              <div className="row" style={{ alignItems: 'end' }}>
+                <button type="submit" className="btn btn--primary" disabled={busy}>
+                  {busy ? 'Saving…' : 'Save setting'}
+                </button>
+              </div>
+            </form>
+          </CardBody>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Enrollment code"
+          sub="Single use, valid 24 hours. The technician types it into the installer on the machine that runs the agent."
+          actions={
+            <button type="button" className="btn btn--primary" disabled={busy} onClick={issueCode}>
+              Issue a code
+            </button>
+          }
+        />
+        <CardBody>
+          {code ? (
+            <>
+              <p className="mono" style={{ fontSize: 20, letterSpacing: '0.08em' }}>
+                {code.code}
+              </p>
+              <p className="small muted" style={{ marginTop: 6 }}>
+                Shown once, expires {day(code.expiresAt)}. The server stores only its hash, so it
+                cannot be shown again: if it is lost, issue another.
+              </p>
+            </>
+          ) : (
+            <p className="small muted">No code issued in this session.</p>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="SNMP v2c for this tenant"
+          sub="Off by default. Most cameras and small switches speak only v2c, and without this the agent refuses to scan."
+          actions={
+            settings.busy ? null : (
+              <button
+                type="button"
+                className="btn"
+                disabled={busy}
+                onClick={() => setV2c(!(settings.data?.snmpV2cAllowed ?? false))}
+              >
+                {settings.data?.snmpV2cAllowed ? 'Turn v2c off' : 'Allow v2c'}
+              </button>
+            )
+          }
+        />
+        <ResourceAlerts resource={settings} what="the tenant settings" />
+        <CardBody>
+          <p className="small">
+            Currently <strong>{settings.data?.snmpV2cAllowed ? 'allowed' : 'not allowed'}</strong>.
+          </p>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            The community string is set on the machine that runs the agent, with{' '}
+            <code>TechMap.Connector.Service.exe snmp-config</code>, and never reaches this server.
+            If a device refuses the credentials, the fix is on that machine, not here.
+          </p>
+        </CardBody>
+      </Card>
+    </>
+  );
+}

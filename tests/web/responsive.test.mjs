@@ -53,16 +53,27 @@ test('the layout states the viewport, and leaves zoom available', () => {
 
 test('every screen renders inside <main>', () => {
   const appDir = join(WEB, 'app');
-  const screens = readdirSync(appDir).filter((name) => {
-    const page = join(appDir, name, 'page.tsx');
-    try {
-      return statSync(page).isFile();
-    } catch {
-      return false;
-    }
-  });
 
-  assert.ok(screens.length >= 10, `only found ${screens.length} screens`);
+  // Screens live either directly under app/ (the signed-out pages) or inside a route group
+  // such as (product), whose layout mounts the app shell for every route under it.
+  const pages = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name);
+      if (!statSync(full).isDirectory()) continue;
+      if (name === 'api' || name === 'auth') continue;
+      const page = join(full, 'page.tsx');
+      try {
+        if (statSync(page).isFile()) pages.push(page);
+      } catch {
+        // not a page directory
+      }
+      walk(full);
+    }
+  };
+  walk(appDir);
+
+  assert.ok(pages.length >= 10, `only found ${pages.length} screens`);
 
   // The app shell owns the one <main> landmark, so a screen that renders inside the
   // shell is still inside <main>; two nested landmarks would be a bug of its own.
@@ -73,12 +84,13 @@ test('every screen renders inside <main>', () => {
     'the app shell must render exactly one <main>',
   );
 
-  for (const screen of screens) {
-    const page = readFileSync(join(appDir, screen, 'page.tsx'), 'utf8');
+  for (const page of pages) {
+    const source = readFileSync(page, 'utf8');
+    const inGroup = page.includes('(product)');
     assert.match(
-      page,
-      /<main[\s>]|<AppShell/,
-      `${screen} does not render inside <main>`,
+      source,
+      inGroup ? /<main[\s>]|<AppShell|<>/ : /<main[\s>]|<AppShell/,
+      `${page} does not render inside <main>`,
     );
   }
 });

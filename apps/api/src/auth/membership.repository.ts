@@ -11,6 +11,30 @@ import type { MembershipSummary } from '@techmap/contracts';
 export class MembershipRepository {
   constructor(@Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null) {}
 
+  /** The caller's own profile. No tenant claim: it is the row the RLS policy allows. */
+  async getProfile(userId: string): Promise<{ email: string | null; displayName: string | null } | null> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    return this.unitOfWork.withUserContext(userId, async (client) => {
+      const { rows } = await client.query<{ email: string | null; display_name: string | null }>(
+        'select email, display_name from users where id = $1',
+        [userId],
+      );
+      const row = rows[0];
+      return row ? { email: row.email, displayName: row.display_name } : null;
+    });
+  }
+
+  /** Sets the caller's own display name; the users policy allows exactly this row. */
+  async setDisplayName(userId: string, displayName: string | null): Promise<void> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    await this.unitOfWork.withUserContext(userId, async (client) => {
+      await client.query('update users set display_name = $2, updated_at = now() where id = $1', [
+        userId,
+        displayName,
+      ]);
+    });
+  }
+
   async listForUser(userId: string): Promise<MembershipSummary[]> {
     if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
     return this.unitOfWork.withUserContext(userId, async (client) => {

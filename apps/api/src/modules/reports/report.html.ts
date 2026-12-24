@@ -26,9 +26,20 @@ function renderDocuments(documents: ReportDocument[]): string {
   return `<table><thead><tr><th>Title</th><th>Kind</th><th>File</th><th>Version</th><th>Added</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+/**
+ * The report is read by people in Cairo, so it says the time they will recognise.
+ * The stored timestamp stays UTC ISO; only the rendering is localised, and the zone
+ * is printed next to it so nobody has to guess which clock a report is on.
+ */
+const CAIRO_CLOCK = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Africa/Cairo',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+
 export function renderSiteReportHtml(report: SiteReportDocument): string {
   const summary = `${report.totals.assets} assets, ${report.totals.interfaces} interfaces, ${report.totals.addresses} addresses, ${report.totals.segments} segments, ${report.totals.connections} connections`;
-  const generated = report.generatedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC').replace(/Z$/, ' UTC');
+  const generated = `${CAIRO_CLOCK.format(new Date(report.generatedAt))} (Africa/Cairo)`;
 
   return `<!doctype html>
 <html lang="en">

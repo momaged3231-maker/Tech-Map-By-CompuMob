@@ -60,6 +60,8 @@ export interface MembershipSummary {
 export interface MeData {
   userId: string;
   email?: string;
+  /** What the person calls themselves; null until they set it. */
+  displayName: string | null;
   aal: 'aal1' | 'aal2';
   mfaRequired: boolean;
   memberships: MembershipSummary[];
@@ -357,6 +359,8 @@ export interface MemberSummary {
   id: string;
   userId: string;
   email: string;
+  /** What the person calls themselves; null until they set it. */
+  displayName: string | null;
   role: string;
   status: MembershipStatus;
   createdAt: string;

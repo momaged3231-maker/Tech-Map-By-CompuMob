@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary } from '@techmap/contracts';
 import { apiFetch } from '../../lib/session-client';
-import { readApiError, usePagedApi } from '../../lib/use-api';
+import { readApiError, useApi, usePagedApi } from '../../lib/use-api';
 import { Pager } from '../../components/pager';
 import { SearchBox } from '../../components/search-box';
 
@@ -24,7 +24,15 @@ function Status({ status }: { status: string }) {
   );
 }
 
+interface Me {
+  userId: string;
+  email?: string;
+  displayName: string | null;
+}
+
 export default function MembersPage() {
+  const me = useApi<Me>('/api/v1/me');
+  const [myName, setMyName] = useState('');
   const [memberQuery, setMemberQuery] = useState('');
   const [invitationQuery, setInvitationQuery] = useState('');
   const members = usePagedApi<MemberSummary>(`/api/v1/memberships?q=${encodeURIComponent(memberQuery)}`);
@@ -35,6 +43,31 @@ export default function MembersPage() {
   const [copied, setCopied] = useState(false);
   const inviteLink =
     typeof window === 'undefined' ? '/members' : `${window.location.origin}/members`;
+
+  useEffect(() => {
+    if (me.data?.displayName) setMyName(me.data.displayName);
+  }, [me.data?.displayName]);
+
+  async function onSaveName(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage('');
+    try {
+      const response = await apiFetch('/api/v1/me', {
+        method: 'PATCH',
+        body: JSON.stringify({ displayName: myName.trim() || null }),
+      });
+      if (response.ok) {
+        me.reload();
+        members.reload();
+        setMessage('Your name is saved. It is what the member list shows.');
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(problem.message ?? 'Could not save your name.');
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    }
+  }
 
   async function copyInviteLink() {
     try {
@@ -78,6 +111,19 @@ export default function MembersPage() {
   return (
     <main>
       <h1>Members</h1>
+
+      <form onSubmit={onSaveName}>
+        <label htmlFor="display-name">Your name</label>{' '}
+        <input
+          id="display-name"
+          value={myName}
+          onChange={(event) => setMyName(event.target.value)}
+          maxLength={120}
+          placeholder={me.data?.email ?? 'How your name appears to the team'}
+        />{' '}
+        <button type="submit">Save</button>{' '}
+        <small>Shown instead of your email in this list. Leave it empty to go back to the email.</small>
+      </form>
 
       {members.error || invitations.error ? (
         <p role="alert" style={{ color: '#b91c1c' }}>
@@ -147,7 +193,14 @@ export default function MembersPage() {
         <ul>
           {(members.data ?? []).map((member) => (
             <li key={member.id}>
-              {member.email} <Status status={member.status} />{' '}
+              {member.displayName ? (
+                <>
+                  {member.displayName} <small>{member.email}</small>
+                </>
+              ) : (
+                member.email
+              )}{' '}
+              <Status status={member.status} />{' '}
               <select
                 aria-label={`Role for ${member.email}`}
                 defaultValue={member.role}

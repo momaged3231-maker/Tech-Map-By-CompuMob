@@ -61,12 +61,25 @@ try {
   if (!spec?.info?.title?.includes('TechMap')) throw new Error('OpenAPI title missing');
   console.log('PASS openapi:', spec.info.title, spec.info.version);
 
-  await waitFor(`${webBase}/`, 'web homepage');
-  const page = await (await fetch(`${webBase}/`)).text();
-  if (!page.includes('techmap-api') || !page.includes('ok')) {
-    throw new Error('Web homepage did not render API ok status');
+  // The web server reaches the API from the server side. This used to be asserted through a
+  // line of API status printed on the front page; the front page is now the product's front
+  // door, so the same proof lives on the deployment's own status route.
+  await waitFor(`${webBase}/api/status`, 'web status route');
+  const statusRes = await fetch(`${webBase}/api/status`);
+  const status = await statusRes.json();
+  if (status?.api?.status !== 'ok' || status?.api?.service !== 'techmap-api') {
+    throw new Error(`Web status route did not report the API: ${JSON.stringify(status)}`);
   }
-  console.log('PASS web homepage renders API status (web -> api communication proven)');
+  console.log('PASS web server-side fetch of api health (web -> api communication proven)');
+
+  // A visitor without a session gets the product description and a way in, not an immediate
+  // redirect into the application. Keep the front door and sign-in link in the integration proof.
+  const root = await fetch(`${webBase}/`, { redirect: 'manual' });
+  const rootHtml = await root.text();
+  if (root.status !== 200 || !rootHtml.includes('href="/signin"') || !rootHtml.includes('Sign in')) {
+    throw new Error(`Signed-out root should render a 200 page with the Sign in link, got ${root.status}`);
+  }
+  console.log('PASS signed-out root renders the product landing page and sign-in link');
 
   // API standalone proof: kill web, API must still answer.
   web.kill();

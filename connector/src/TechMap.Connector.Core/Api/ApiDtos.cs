@@ -89,6 +89,17 @@ public sealed record RunGap(string Kind, int Count, DateTimeOffset? OldestDroppe
 
 public sealed record ObservationBatch
 {
+    /// <summary>
+    /// The run key the server filed this run under - the discovery result's own RunId.
+    ///
+    /// It is not the same thing as BatchId. BatchId identifies the batch for idempotency and
+    /// is composed from the run and the consent; the route the observations are posted to is
+    /// keyed by the run the server stored, and it stores <c>input.runId</c> from the run
+    /// report. Sending BatchId as the run key is what made every batch answer "Run not found
+    /// for this site".
+    /// </summary>
+    public string? RunId { get; init; }
+
     public required string BatchId { get; init; }
 
     public required IReadOnlyList<Observation> Observations { get; init; }

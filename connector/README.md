@@ -42,19 +42,32 @@ dotnet build src/TechMap.Connector.Tray
 The last two need Windows: the service uses DPAPI and the Windows Service host, the tray uses
 WinForms. The first two do not.
 
+## Getting the installer
+
+You do not build the MSI on a technician's machine. Every change under `connector/` runs
+`.github/workflows/connector.yml` on a Windows runner, and that workflow builds and tests the
+projects, publishes the service and the tray for win-x64 as self-contained single files, and
+packages both - with `appsettings.json` - into `TechMap.Connector.msi`, uploaded as a build
+artifact.
+
+To install it: open the latest green run of **Connector CI** in the repository's Actions tab,
+download the `TechMap.Connector.msi` artifact, and run
+`msiexec /i TechMap.Connector.msi /qn`. The installer copies the two executables to Program
+Files, registers the service and starts it, and puts the tray in the Start menu and the
+all-users Startup folder. Enrolling the machine stays a separate act, done from the tray,
+because the person with the enrollment code is standing at the machine.
+
+`installer/README.md` has the same steps written out for building it by hand.
+
 ## What is deliberately missing
 
-- **A compiled SNMP adapter.** `src/TechMap.Connector.Snmp` speaks SNMP through
-  SharpSnmpLib and is wired into the service, but it has never been compiled: it was written
-  where no .NET SDK exists. The connector CI job (`.github/workflows/connector.yml`, Windows)
-  is what turns that into a real build, and its first run is expected to find small mistakes
-  in the library calls.
-- **The installer.** Enrollment codes, service registration and the update path are described
-  in the specification, not implemented here.
-- **The server side.** `/api/v1/connector/*`, the token table, consents, runs, observations and
-  candidates are proposed in §12 of the specification and are not in this repository yet.
 - **A solution file.** Add one when the projects are real; a hand-written one with invented
   GUIDs would be a trap.
+- **A service account with a password.** `ServiceInstall` would have to take the password as a
+  property, which means a command line, which means a credential in a log. That is a decision
+  to take deliberately, not a default to slip in.
+- **Automatic updates.** The MSI upgrades in place over an older version; nothing yet checks
+  for a newer version or fetches it.
 
 ## The rules this scaffold is built around
 

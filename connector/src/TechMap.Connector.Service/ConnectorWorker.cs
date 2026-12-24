@@ -192,9 +192,19 @@ public sealed class ConnectorWorker : BackgroundService
                 else if (item.Kind == "observations")
                 {
                     var batch = JsonSerializer.Deserialize<ObservationBatch>(item.Json, Json);
-                    if (batch is not null)
+                    if (batch is not null && !string.IsNullOrEmpty(batch.RunId))
                     {
-                        await _api.SendObservationsAsync(batch.BatchId, batch, cancellationToken);
+                        // The route is keyed by the run the server stored, not by the batch id.
+                        await _api.SendObservationsAsync(batch.RunId, batch, cancellationToken);
+                    }
+                    else if (batch is not null)
+                    {
+                        // Spooled by a build that never recorded the run key: there is no run
+                        // to file it under, so it cannot ever be delivered. Say so and let the
+                        // queue move on rather than wedge behind it.
+                        _log.LogError(
+                            "Dropping observation batch {BatchId}: it carries no run id",
+                            batch.BatchId);
                     }
                 }
 

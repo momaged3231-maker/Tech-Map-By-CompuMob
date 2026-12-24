@@ -81,6 +81,9 @@ public static class Observations
 
         return new ObservationBatch
         {
+            // The server files a run under the run report's runId, and the observations route
+            // is keyed by that. BatchId stays what it is: the idempotency key for the batch.
+            RunId = result.RunId,
             BatchId = $"{result.RunId}-{consentId ?? "no-consent"}",
             Observations = observations,
         };

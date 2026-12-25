@@ -10,14 +10,23 @@
 -- Until they exist, uploads and downloads through the storage API are denied.
 
 -- 1. Bucket. public = false, 25 MiB (26214400 bytes, the same binary number the API
---    default uses), and the four types the API allowlist lists.
+--    default uses), and the eight types the API allowlist lists.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'asset-documents',
   'asset-documents',
   false,
   26214400,
-  array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+  array[
+      'application/pdf',
+    'image/png',
+    'image/jpeg',
+    'image/webp',
+    'text/plain',
+    'text/csv',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  ]
 )
 on conflict (id) do update
   set public = false,

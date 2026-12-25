@@ -345,6 +345,7 @@ public sealed class ConnectorWorker : BackgroundService
             catch (ConnectorApiException exception) when (RetryPolicy.IsRetryable((int)exception.StatusCode))
             {
                 await _spool.RecordFailureAsync(item.Id, cancellationToken);
+                ReportSendFailure(exception, item.Kind);
                 return;
             }
             catch (ConnectorApiException exception)
@@ -352,9 +353,38 @@ public sealed class ConnectorWorker : BackgroundService
                 // The server refused this item for a reason that will not change: keep it, stop
                 // sending, and let a person look. A bug must not wedge the queue silently.
                 await _spool.RecordFailureAsync(item.Id, cancellationToken);
+                ReportSendFailure(exception, item.Kind);
                 _log.LogError("Item {ItemId} refused: {Code} {Message}", item.Id, exception.Code, exception.Message);
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// A send that failed is a state, not a silence.
+    ///
+    /// Nineteen failed attempts once left the tray saying "idle" with nothing in detail, and the
+    /// only way to learn why was to read the spool file by hand. The reason belongs where the
+    /// technician already looks: status.json carries the server's own code and message, and the
+    /// tray shows it.
+    /// </summary>
+    private void ReportSendFailure(ConnectorApiException exception, string kind)
+    {
+        var detail = $"{(int)exception.StatusCode} {exception.StatusCode}: {exception.Message}";
+
+        _log.LogWarning(
+            "Could not send the {Kind}: {Detail} (server code {Code}). It stays in the spool and is retried.",
+            kind,
+            detail,
+            exception.Code);
+
+        Status.Write(
+            _settings.ResolvedDataDirectory,
+            "send-failed",
+            exception.Code ?? "SEND_FAILED",
+            _spool.Count,
+            _spool.OldestAt,
+            detail,
+            _settings.ApiBaseUrl);
     }
 }

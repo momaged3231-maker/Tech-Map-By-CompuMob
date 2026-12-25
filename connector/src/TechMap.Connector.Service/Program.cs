@@ -1,11 +1,16 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
+using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Spool;
 using TechMap.Connector.Service;
 using TechMap.Connector.Snmp;
+
+// The name the installer registers, the tray looks for, and the event log shows.
+const string ServiceName = "TechMap Connector";
 
 // Setting the SNMP credentials is a local act, done once by a technician in a console, and
 // handled before the host is built so that writing a community string never starts the
@@ -35,7 +40,24 @@ builder.Configuration.AddJsonFile(
     optional: true,
     reloadOnChange: false);
 
-builder.Services.AddWindowsService(options => options.ServiceName = "TechMap Connector");
+builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
+
+// A Windows service has no console, so the default logger writes nowhere and every sentence in
+// this code about what went wrong is discarded. The event log is the one place a technician can
+// read them. It is added only when this really is running as a service: a technician running the
+// exe in a console keeps the console output, and a machine whose event source cannot be created
+// still starts the service rather than failing to run at all.
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    try
+    {
+        builder.Logging.AddEventLog(eventLog => eventLog.SourceName = ServiceName);
+    }
+    catch (Exception exception)
+    {
+        Console.Error.WriteLine($"Could not add the event log: {exception.Message}");
+    }
+}
 
 var settings = builder.Configuration.GetSection("Connector").Get<ConnectorSettings>()
                ?? new ConnectorSettings { ApiBaseUrl = "https://invalid.example", SiteId = string.Empty };

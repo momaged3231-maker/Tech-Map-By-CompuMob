@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using TechMap.Connector.Core.Api;
+using TechMap.Connector.Core.Model;
 using TechMap.Connector.Core.Diagnostics;
 using TechMap.Connector.Core.Discovery;
 
@@ -28,7 +29,7 @@ public static class Observations
                 Kind = "device",
                 DeviceKey = device.DeviceKey,
                 ObservedAt = result.FinishedAt,
-                Fields = new Dictionary<string, string?>
+                Fields = ObservationProvenance.Apply(new Dictionary<string, string?>
                 {
                     ["sysName"] = device.SysName,
                     ["sysDescr"] = device.SysDescr,
@@ -46,7 +47,7 @@ public static class Observations
                         ? null
                         : device.AnsweredIcmp.Value ? "true" : "false",
                     ["discoveryMethod"] = DiscoveryMethodNames.Of(device.Method),
-                },
+                }, device.Values),
                 Source = new ObservationSource(
                     device.Address,
                     device.Method == DiscoveryMethod.Snmp ? "2c" : "none",

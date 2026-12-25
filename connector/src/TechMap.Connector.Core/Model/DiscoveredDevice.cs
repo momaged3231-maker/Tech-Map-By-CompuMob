@@ -57,6 +57,12 @@ public sealed record DiscoveredDevice
     /// <summary>How this device became known, so the review screen can say what the evidence is.</summary>
     public DiscoveryMethod Method { get; init; } = DiscoveryMethod.Snmp;
 
+    /// <summary>
+    /// Every value the ladder produced for this device, each still carrying the probe that
+    /// produced it. Empty for a device that only answered SNMP, which is its own kind of answer.
+    /// </summary>
+    public IReadOnlyList<ObservedValue> Values { get; init; } = Array.Empty<ObservedValue>();
+
     public IReadOnlyList<ObservedInterface> Interfaces { get; init; } = Array.Empty<ObservedInterface>();
 
     public IReadOnlyList<ObservedNeighbour> Neighbours { get; init; } = Array.Empty<ObservedNeighbour>();

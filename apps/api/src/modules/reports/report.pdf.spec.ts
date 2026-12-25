@@ -120,11 +120,10 @@ describe('renderSiteReportPdf', () => {
       name: `Switch ${index + 1}`,
     }));
     const text = asText(renderSiteReportPdf(report({ assets: many, totals: { ...report().totals, assets: 80 } })));
-    // The switch table's header is drawn once per page it runs onto, so more than one.
-    const headers = text.match(/SWITCHES/g) ?? [];
-    const tagHeaders = text.match(/TAG/g) ?? [];
-    expect(headers.length).toBe(1);
-    expect(tagHeaders.length).toBeGreaterThan(1);
+    // The section heading is written once; the table's own header row is drawn again
+    // on every page the table runs onto, which is the point of the layout.
+    expect((text.match(/Switches/g) ?? []).length).toBe(1);
+    expect((text.match(/\(TAG\) Tj/g) ?? []).length).toBeGreaterThan(1);
   });
 
   it('lays the cameras out against their recorder channels', () => {

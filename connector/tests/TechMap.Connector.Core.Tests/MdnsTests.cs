@@ -70,7 +70,7 @@ public sealed class MdnsTests
         Assert.Equal("_ipp._tcp.local", service.Service);
         Assert.Equal("FRONT DESK RECEIPT._ipp._tcp.local", service.InstanceName);
         Assert.Equal("EPSON1234.local", service.Host);
-        Assert.Equal(555, service.Port);
+        Assert.Equal(555, service.Port ?? 0);
         Assert.Equal("EPSON TM-T88VI", service.Model);
         Assert.Equal("Front Desk", service.Name);
     }
@@ -131,6 +131,6 @@ public sealed class MdnsTests
         var query = Mdns.BuildQuery(Mdns.PrinterServices);
 
         Assert.Equal(Mdns.PrinterServices.Count, (query[4] << 8) | query[5]);
-        Assert.Contains(Encoding.UTF8.GetBytes("_pdl-datastream"), query);
+        Assert.Contains("_pdl-datastream", Encoding.UTF8.GetString(query));
     }
 }

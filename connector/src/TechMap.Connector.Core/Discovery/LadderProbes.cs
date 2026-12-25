@@ -60,14 +60,21 @@ public sealed class LadderProbes
     private readonly IMulticastExchange _multicast;
     private readonly IHttpReader _http;
     private readonly IPortScanner _ports;
+    private readonly INameResolver? _names;
     private readonly TimeSpan _ceiling;
 
-    public LadderProbes(IMulticastExchange multicast, IHttpReader http, IPortScanner ports, TimeSpan? ceiling = null)
+    public LadderProbes(
+        IMulticastExchange multicast,
+        IHttpReader http,
+        IPortScanner ports,
+        TimeSpan? ceiling = null,
+        INameResolver? names = null)
     {
         _multicast = multicast;
         _http = http;
         _ports = ports;
         _ceiling = ceiling ?? DefaultCeiling;
+        _names = names;
     }
 
     public async Task<LadderAnswers> CollectAsync(
@@ -118,6 +125,22 @@ public sealed class LadderProbes
             if (title is not null)
             {
                 titles[address] = title;
+                continue;
+            }
+
+            if (_names is null)
+            {
+                continue;
+            }
+
+            // Last: the names that need no protocol at all. NetBIOS first, because a Windows
+            // machine publishes its own name there; then reverse DNS, which is a name somebody
+            // configured rather than one the device chose.
+            var netbios = await _names.NetBiosAsync(address, cancellationToken);
+            var name = netbios ?? await _names.ReverseDnsAsync(address, cancellationToken);
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                titles[address] = name!;
             }
         }
 

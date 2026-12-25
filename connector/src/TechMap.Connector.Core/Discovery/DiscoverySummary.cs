@@ -45,8 +45,9 @@ public sealed record DiscoverySummary
 
         if (printers.Count > 0)
         {
-            sentence.Append(' ').Append(printers.Count(printer => printer.Name is null)
-                ? $"{printers.Count(printer => printer.Name is null)} of them published no name."
+            var unnamedPrinters = printers.Count(printer => printer.Name is null);
+            sentence.Append(' ').Append(unnamedPrinters > 0
+                ? $"{unnamedPrinters} of them published no name."
                 : "Each one published a name.");
         }
 

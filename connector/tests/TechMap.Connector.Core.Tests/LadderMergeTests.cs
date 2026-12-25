@@ -59,7 +59,7 @@ public sealed class LadderMergeTests
 
         Assert.Null(device.Name);
         Assert.True(device.LooksLikeAPrinter);
-        Assert.Equal("Unnamed device at 10.0.0.55.", device.Sentence.Split(" A printer port")[0]);
+        Assert.StartsWith("Unnamed device at 10.0.0.55. Found by a port probe.", device.Sentence);
         Assert.Contains("nothing on the device has confirmed it is a printer", device.Sentence);
     }
 

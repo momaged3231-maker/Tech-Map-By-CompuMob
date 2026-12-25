@@ -1,3 +1,5 @@
+using TechMap.Connector.Core.Discovery;
+
 namespace TechMap.Connector.Core.Model;
 
 /// <summary>Where a value came from. The three are kept apart because they are not the same fact.</summary>

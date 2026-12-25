@@ -95,7 +95,7 @@ public sealed class LadderProbes
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (DateTime.UtcNow - started > _ceiling)
+            if (DateTime.UtcNow - started >= _ceiling)
             {
                 // Out of time. Stop asking rather than hold the run open, and count what is left
                 // so the run can say the picture is partial.

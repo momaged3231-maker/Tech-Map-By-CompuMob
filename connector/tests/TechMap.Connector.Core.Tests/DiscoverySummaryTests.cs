@@ -82,7 +82,7 @@ public sealed class DiscoverySummaryTests
         Assert.Single(summary.Printers);
         Assert.Equal(2, summary.Others);
         Assert.Equal(1, summary.Unnamed);
-        Assert.Contains("1 other device answered", summary.Sentence);
+        Assert.Contains("2 other devices answered", summary.Sentence);
         Assert.Contains("1 device stayed unnamed", summary.Sentence);
     }
 }

@@ -52,12 +52,48 @@ function startsWith(bytes: Buffer, signature: number[], offset = 0): boolean {
   return signature.every((value, index) => bytes[offset + index] === value);
 }
 
+/**
+ * Text has no signature, so it is checked for the thing that makes a file not text:
+ * a NUL byte in the opening window. A binary renamed to .csv does not pass.
+ */
+function looksLikeText(bytes: Buffer): boolean {
+  return !bytes.subarray(0, 4096).includes(0x00);
+}
+
+/**
+ * A DOCX or XLSX is a zip container. The zip header alone proves nothing (any
+ * archive starts with it), so this also requires the OOXML content-types part and
+ * the main part for that flavour. Entry names sit uncompressed in the central
+ * directory, so they are present in the bytes even when the entries are deflated.
+ * This is a name-level check: it proves the container carries the OOXML parts, not
+ * that every part inside is well formed.
+ */
+function isOoxml(bytes: Buffer, mainPart: string): boolean {
+  if (!startsWith(bytes, [0x50, 0x4b, 0x03, 0x04])) return false;
+  return (
+    bytes.includes(Buffer.from('[Content_Types].xml', 'latin1')) && bytes.includes(Buffer.from(mainPart, 'latin1'))
+  );
+}
+
 const SIGNATURES: Record<string, (bytes: Buffer) => boolean> = {
   'application/pdf': (bytes) => startsWith(bytes, [0x25, 0x50, 0x44, 0x46]),
   'image/png': (bytes) => startsWith(bytes, [0x89, 0x50, 0x4e, 0x47]),
   'image/jpeg': (bytes) => startsWith(bytes, [0xff, 0xd8, 0xff]),
   'image/webp': (bytes) => startsWith(bytes, [0x52, 0x49, 0x46, 0x46]) && startsWith(bytes, [0x57, 0x45, 0x42, 0x50], 8),
+  'text/plain': looksLikeText,
+  'text/csv': looksLikeText,
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': (bytes) => isOoxml(bytes, 'word/document.xml'),
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': (bytes) => isOoxml(bytes, 'xl/workbook.xml'),
 };
+
+/**
+ * The multipart part's content type as the browser or client declared it, without
+ * parameters and lowercased: "text/csv; charset=utf-8" and "TEXT/CSV" are the same
+ * type, and both are what a real client sends.
+ */
+export function normaliseMimeType(raw: string): string {
+  return (raw.split(';')[0] ?? '').trim().toLowerCase();
+}
 
 export function inspectUpload(candidate: UploadCandidate, policy: DocumentPolicy = documentPolicy()): UploadProblem | null {
   if (candidate.bytes.length === 0) {
@@ -69,10 +105,14 @@ export function inspectUpload(candidate: UploadCandidate, policy: DocumentPolicy
       message: `The file is larger than the ${Math.floor(policy.maxBytes / (1024 * 1024))} MiB limit`,
     };
   }
-  if (!policy.allowedMimeTypes.includes(candidate.mimeType)) {
-    return { code: 'DOCUMENT_TYPE_NOT_ALLOWED', message: `Files of type ${candidate.mimeType} are not accepted` };
+  const mimeType = normaliseMimeType(candidate.mimeType);
+  if (!policy.allowedMimeTypes.includes(mimeType)) {
+    return {
+      code: 'DOCUMENT_TYPE_NOT_ALLOWED',
+      message: `Files of type ${mimeType || 'unknown'} are not accepted. Accepted: ${policy.allowedMimeTypes.join(', ')}`,
+    };
   }
-  const check = SIGNATURES[candidate.mimeType];
+  const check = SIGNATURES[mimeType];
   if (check && !check(candidate.bytes)) {
     return { code: 'DOCUMENT_CONTENT_MISMATCH', message: 'The file content does not match its declared type' };
   }

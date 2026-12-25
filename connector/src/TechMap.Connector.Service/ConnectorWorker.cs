@@ -22,6 +22,22 @@ public sealed class ConnectorWorker : BackgroundService
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    /// <summary>How many identical refusals an item gets before it is given up on.</summary>
+    private const int AbandonAfterAttempts = 3;
+
+    /// <summary>
+    /// A refusal this item can never recover from on its own: the payload is wrong, or the run
+    /// it belongs to is not there. An authentication failure is not on this list - the data is
+    /// still good, the token is not, and dropping it would throw away a scan over a fixable
+    /// problem.
+    /// </summary>
+    private static bool IsPermanent(System.Net.HttpStatusCode status) =>
+        status is System.Net.HttpStatusCode.BadRequest
+            or System.Net.HttpStatusCode.NotFound
+            or System.Net.HttpStatusCode.Conflict
+            or System.Net.HttpStatusCode.RequestEntityTooLarge
+            or System.Net.HttpStatusCode.UnprocessableEntity;
+
     private readonly IConnectorApi _api;
     private readonly ISpoolStore _spool;
     private readonly ISnmpWalkerFactory _walkers;
@@ -386,9 +402,22 @@ public sealed class ConnectorWorker : BackgroundService
         return devices;
     }
 
-    /// <summary>Sends what the spool holds, oldest first, stopping at the first refusal.</summary>
+    /// <summary>
+    /// Sends what the spool holds, oldest first.
+    ///
+    /// It does not stop at the first refusal. It used to, and one item the server would never
+    /// accept - a batch spooled by an older build, filed under a run that does not exist -
+    /// stopped every item behind it for good: the agent kept scanning, the count kept saying
+    /// thirteen, and nothing was ever delivered. A refusal now costs that item, not the queue.
+    ///
+    /// A refusal that cannot become a success (a 4xx that is not a rate limit or a timeout) is
+    /// given up on after a few attempts and said out loud, because a permanent item that stays
+    /// in the spool is a queue that never drains.
+    /// </summary>
     private async Task FlushAsync(CancellationToken cancellationToken)
     {
+        ConnectorApiException? lastRefusal = null;
+
         foreach (var item in await _spool.PeekAsync(10, cancellationToken))
         {
             try
@@ -424,19 +453,45 @@ public sealed class ConnectorWorker : BackgroundService
             }
             catch (ConnectorApiException exception) when (RetryPolicy.IsRetryable((int)exception.StatusCode))
             {
+                // The server is having a bad moment: keep the item, keep its place, and try the
+                // next one rather than blocking everything behind it.
                 await _spool.RecordFailureAsync(item.Id, cancellationToken);
                 ReportSendFailure(exception, item.Kind);
-                return;
+                lastRefusal = exception;
             }
             catch (ConnectorApiException exception)
             {
-                // The server refused this item for a reason that will not change: keep it, stop
-                // sending, and let a person look. A bug must not wedge the queue silently.
+                // The server refused this item for a reason that will not change by waiting.
                 await _spool.RecordFailureAsync(item.Id, cancellationToken);
                 ReportSendFailure(exception, item.Kind);
-                _log.LogError("Item {ItemId} refused: {Code} {Message}", item.Id, exception.Code, exception.Message);
-                return;
+                lastRefusal = exception;
+
+                _log.LogError(
+                    "Item {ItemId} refused ({Attempts} attempts): {Code} {Message}",
+                    item.Id,
+                    item.Attempts + 1,
+                    exception.Code,
+                    exception.Message);
+
+                if (IsPermanent(exception.StatusCode) && item.Attempts + 1 >= AbandonAfterAttempts)
+                {
+                    // It has been refused the same way every time. Keeping it only stops the
+                    // queue behind it; the finding is lost either way, and the line above says
+                    // exactly what was lost and why.
+                    await _spool.RemoveAsync(item.Id, cancellationToken);
+                    _log.LogError(
+                        "Dropping item {ItemId} after {Attempts} refusals; it will never be accepted as it stands",
+                        item.Id,
+                        item.Attempts + 1);
+                }
             }
+        }
+
+        if (lastRefusal is not null)
+        {
+            // One line at the end, so the state says "the last pass could not send" once rather
+            // than once per item.
+            ReportSendFailure(lastRefusal, "spool");
         }
     }
 

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { DOCUMENT_KINDS, type DocumentKind } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
+import { RowMenu } from '@/components/ui/menu';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
@@ -375,27 +376,36 @@ export default function DocumentsPage() {
                           >
                             Download
                           </button>
-                          {scope.siteId ? (
-                            <button type="button" className="btn btn--sm" onClick={() => void onLink(document.id)}>
-                              Attach here
+                          <RowMenu label={`More actions for ${document.title}`}>
+                            {scope.siteId ? (
+                              <button type="button" onClick={() => void onLink(document.id)}>
+                                Attach to this site
+                              </button>
+                            ) : null}
+                            <button
+                              type="button"
+                              onClick={() => window.document.getElementById(`replace-${document.id}`)?.click()}
+                            >
+                              New version…
                             </button>
-                          ) : null}
-                          <label className="btn btn--sm" style={{ cursor: 'pointer' }}>
-                            New version
-                            <input
-                              type="file"
-                              style={{ display: 'none' }}
-                              aria-label={`Replace ${document.title}`}
-                              onChange={(event) => {
-                                const chosen = event.target.files?.[0] ?? null;
-                                void onReplace(document.id, chosen);
-                                event.target.value = '';
-                              }}
-                            />
-                          </label>
-                          <button type="button" className="btn btn--sm" onClick={() => void onDelete(document.id)}>
-                            Delete
-                          </button>
+                            <button type="button" className="menu__danger" onClick={() => void onDelete(document.id)}>
+                              Delete
+                            </button>
+                          </RowMenu>
+                          {/* Outside the menu on purpose: closing the menu unmounts it, and a
+                              file picker opened from an unmounting element is a picker that
+                              sometimes never appears. */}
+                          <input
+                            id={`replace-${document.id}`}
+                            type="file"
+                            style={{ display: 'none' }}
+                            aria-label={`Replace ${document.title}`}
+                            onChange={(event) => {
+                              const chosen = event.target.files?.[0] ?? null;
+                              void onReplace(document.id, chosen);
+                              event.target.value = '';
+                            }}
+                          />
                         </span>
                       </td>
                     </tr>

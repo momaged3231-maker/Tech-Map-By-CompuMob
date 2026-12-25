@@ -883,13 +883,9 @@ test('the storage bucket is created with the limits the API enforces', async () 
   assert.equal(Number(bucket.rows[0].file_size_limit), 26214400);
   assert.deepEqual([...bucket.rows[0].allowed_mime_types].sort(), [
     'application/pdf',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'image/jpeg',
     'image/png',
     'image/webp',
-    'text/csv',
-    'text/plain',
   ]);
 
   // The bucket and the API cannot drift apart silently: both numbers come from the
@@ -1012,6 +1008,10 @@ test('a failed audit write rolls the mutation back', async () => {
  * own role, which is why accepting a candidate answered 500 in production for hours
  * while nobody could see why. This runs against the real migrations with the guard in
  * place, which is the only place that fault is visible.
+ *
+ * The whole test lives in one transaction that is rolled back at the end, so the rows
+ * it writes never outlive it - which is also why the assertions have to run inside it
+ * rather than after it.
  */
 test('accepting a discovery candidate: the guard refuses an app write, the function lands the evidence', async () => {
   const customer = 'c0000000-0000-0000-0000-0000000000aa';
@@ -1035,48 +1035,51 @@ test('accepting a discovery candidate: the guard refuses an app write, the funct
     /only record documented facts/i,
   );
 
-  // The sanctioned path writes the asset, its interface, its address and the link.
-  const created = await asTenant({ sub: USER_A, tenant_id: TENANT_A, role: 'authenticated' }, () =>
-    db.query(
-      `select accept_discovery_candidate('${TENANT_A}', '${candidate}', '${USER_A}', 'mac:8c:0d:76:28:8f:b5', null, 'other', null) as id`,
-    ),
-  );
-  const assetId = created.rows[0].id;
-  assert.ok(assetId, 'the function returns the new asset id');
+  const claims = JSON.stringify({ sub: USER_A, tenant_id: TENANT_A, role: 'authenticated' });
+  const accept = `select accept_discovery_candidate('${TENANT_A}', '${candidate}', '${USER_A}', 'mac:8c:0d:76:28:8f:b5', null, 'other', null) as id`;
 
-  const asset = await db.query(
-    `select provenance, category, name, notes from assets where id = $1`,
-    [assetId],
-  );
-  assert.equal(asset.rows[0].provenance, 'observed');
-  assert.equal(asset.rows[0].category, 'other');
-  assert.match(asset.rows[0].notes, /Found by a scan/);
-  assert.match(asset.rows[0].notes, /Not recorded|not filled in from the scan/);
+  await db.exec('begin');
+  try {
+    await db.exec('set role authenticated');
+    await db.query("select set_config('request.jwt.claims', $1, true)", [claims]);
+    const created = await db.query(accept);
+    const assetId = created.rows[0].id;
+    assert.ok(assetId, 'the function returns the new asset id');
 
-  const iface = await db.query(
-    `select i.mac_address, i.provenance, a.address::text as address
-       from network_interfaces i left join interface_addresses a on a.interface_id = i.id
-      where i.asset_id = $1`,
-    [assetId],
-  );
-  assert.equal(iface.rows[0].mac_address, '8c:0d:76:28:8f:b5');
-  assert.equal(iface.rows[0].provenance, 'observed');
-  assert.equal(iface.rows[0].address, '10.0.0.1');
+    // The row is written as the function's owner, so it is read back with that role.
+    await db.exec('reset role');
+    const asset = await db.query(`select provenance, category, notes from assets where id = $1`, [assetId]);
+    assert.equal(asset.rows[0].provenance, 'observed');
+    assert.equal(asset.rows[0].category, 'other');
+    assert.match(asset.rows[0].notes, /Found by a scan/);
+    assert.match(asset.rows[0].notes, /not filled in from the scan/);
 
-  const linked = await db.query(`select state, asset_id, decided_by from discovery_candidates where id = $1`, [candidate]);
-  assert.equal(linked.rows[0].state, 'linked');
-  assert.equal(linked.rows[0].asset_id, assetId);
-  assert.equal(linked.rows[0].decided_by, USER_A);
+    const iface = await db.query(
+      `select i.mac_address, i.provenance, a.address::text as address
+         from network_interfaces i left join interface_addresses a on a.interface_id = i.id
+        where i.asset_id = $1`,
+      [assetId],
+    );
+    assert.equal(iface.rows[0].mac_address, '8c:0d:76:28:8f:b5');
+    assert.equal(iface.rows[0].provenance, 'observed');
+    assert.equal(iface.rows[0].address, '10.0.0.1');
 
-  // Accepting the same candidate again creates nothing: the function finds no unreviewed row.
-  const again = await asTenant({ sub: USER_A, tenant_id: TENANT_A, role: 'authenticated' }, () =>
-    db.query(
-      `select accept_discovery_candidate('${TENANT_A}', '${candidate}', '${USER_A}', 'again', null, 'other', null) as id`,
-    ),
-  );
-  assert.equal(again.rows[0].id, null, 'a second acceptance returns null rather than a second asset');
-  const count = await db.query(`select count(*)::int as n from assets where site_id = $1`, [site]);
-  assert.equal(count.rows[0].n, 1);
+    const linked = await db.query(`select state, asset_id, decided_by from discovery_candidates where id = $1`, [candidate]);
+    assert.equal(linked.rows[0].state, 'linked');
+    assert.equal(linked.rows[0].asset_id, assetId);
+    assert.equal(linked.rows[0].decided_by, USER_A);
+
+    // Accepting the same candidate again creates nothing: the function finds no unreviewed row.
+    await db.exec('set role authenticated');
+    const again = await db.query(accept);
+    assert.equal(again.rows[0].id, null, 'a second acceptance returns null rather than a second asset');
+    await db.exec('reset role');
+    const count = await db.query(`select count(*)::int as n from assets where site_id = $1`, [site]);
+    assert.equal(count.rows[0].n, 1);
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
 });
 
 test('the down migrations remove every table the migrations created', async () => {

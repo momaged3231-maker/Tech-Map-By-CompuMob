@@ -1,4 +1,5 @@
 using TechMap.Connector.Core.Api;
+using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Model;
 using Xunit;
 

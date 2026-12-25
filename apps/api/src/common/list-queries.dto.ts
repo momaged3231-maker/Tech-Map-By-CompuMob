@@ -1,4 +1,5 @@
 import { IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength } from 'class-validator';
+import { ASSET_CATEGORIES, type AssetCategory } from '@techmap/contracts';
 
 /**
  * List queries as classes, so the global ValidationPipe can see them.
@@ -78,6 +79,10 @@ export class ListAssetsQueryDto extends ArchivablePageQueryDto {
   @IsOptional()
   @IsUUID(undefined, { message: 'siteId must be a UUID.' })
   siteId?: string;
+
+  @IsOptional()
+  @IsIn(ASSET_CATEGORIES)
+  category?: AssetCategory;
 }
 
 export class ListInterfacesQueryDto extends PageQueryDto {

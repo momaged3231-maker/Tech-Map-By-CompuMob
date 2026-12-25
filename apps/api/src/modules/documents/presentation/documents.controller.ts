@@ -14,6 +14,7 @@ import { parsePageQuery, searchTerm, type Paged } from '../../../common/paginati
 import { ListDocumentsQueryDto, ListDocumentLinksQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { DocumentService } from '../application/document.service';
+import { normaliseMimeType } from '../application/upload-policy';
 import { DOCUMENT_LINK_SORTS } from '../infrastructure/document.repository';
 import { DOCUMENT_SORTS } from '../infrastructure/document.repository';
 import { CreateDocumentLinkDto, ReplaceDocumentDto, UploadDocumentDto } from './dto';
@@ -73,7 +74,7 @@ export class DocumentsController {
         title: body.title.trim(),
         kind: body.kind ?? 'other',
         filename: file.originalname,
-        mimeType: file.mimetype,
+        mimeType: normaliseMimeType(file.mimetype),
         bytes: file.buffer,
       }),
     };
@@ -95,7 +96,7 @@ export class DocumentsController {
     return {
       data: await this.documents.replace(context, documentId, {
         filename: file.originalname,
-        mimeType: file.mimetype,
+        mimeType: normaliseMimeType(file.mimetype),
         bytes: file.buffer,
         title: body.title,
         kind: body.kind,

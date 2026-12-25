@@ -38,6 +38,31 @@ interface DocumentRow {
   isCurrent: boolean;
 }
 
+/**
+ * The types the API accepts, mirrored into the file picker so a file the server would
+ * refuse is refused before the upload starts. Keep it in step with
+ * DOCUMENT_ALLOWED_MIME_TYPES in packages/contracts.
+ */
+const DOCUMENT_ACCEPT = [
+  '.pdf',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.webp',
+  '.txt',
+  '.csv',
+  '.docx',
+  '.xlsx',
+  'application/pdf',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'text/plain',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+].join(',');
+
 const size = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -220,7 +245,7 @@ export default function DocumentsPage() {
 
       {uploading ? (
         <Card>
-          <CardHead title="Upload a document" sub="Up to 25 MiB: PDF, PNG, JPEG, WebP, text, CSV, DOCX or XLSX." />
+          <CardHead title="Upload a document" sub="Up to 25 MiB: PDF, PNG, JPEG, WebP, TXT, CSV, DOCX or XLSX." />
           <CardBody>
             <form onSubmit={onUpload} className="form-grid">
               <Field label="File" htmlFor="document-file">
@@ -228,6 +253,7 @@ export default function DocumentsPage() {
                   id="document-file"
                   className="input"
                   type="file"
+                  accept={DOCUMENT_ACCEPT}
                   onChange={(event) => {
                     const chosen = event.target.files?.[0] ?? null;
                     setFile(chosen);
@@ -398,6 +424,7 @@ export default function DocumentsPage() {
                           <input
                             id={`replace-${document.id}`}
                             type="file"
+                            accept={DOCUMENT_ACCEPT}
                             style={{ display: 'none' }}
                             aria-label={`Replace ${document.title}`}
                             onChange={(event) => {

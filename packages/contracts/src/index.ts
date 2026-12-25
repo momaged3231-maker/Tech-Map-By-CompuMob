@@ -191,8 +191,10 @@ export const DOCUMENT_KINDS: readonly DocumentKind[] = ['drawing', 'photo', 'man
 export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
 
 /**
- * The source of truth for what may be uploaded. The storage bucket in
- * migration 20261223180000 must list exactly these types; adding one here without
+ * The source of truth for what may be uploaded. The office formats are here because
+ * a site handover usually arrives as a DOCX delivery note or an XLSX cable schedule,
+ * not as a photograph. The storage bucket in
+ * migrations 20261223180000 and 20261225190000 must list exactly these types; adding one here without
  * adding it there means the API accepts a file the bucket then refuses.
  */
 export const DOCUMENT_ALLOWED_MIME_TYPES: readonly string[] = [
@@ -200,6 +202,10 @@ export const DOCUMENT_ALLOWED_MIME_TYPES: readonly string[] = [
   'image/png',
   'image/jpeg',
   'image/webp',
+  'text/plain',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
 
 export interface DocumentSummary {

@@ -17,7 +17,7 @@
 -- in packages/contracts is 26214400, which is 25 MiB, not 25 MB (25000000): the API
 -- measures bytes and its message says MiB, so a decimal limit would silently refuse
 -- the last 1.2 MB of what the API accepts. `DOCUMENT_ALLOWED_MIME_TYPES` lists the
--- four types below. Change the contract first, then this file, then redeploy the API;
+-- eight types below. Change the contract first, then this file, then redeploy the API;
 -- the migration suite compares the two and fails if they drift.
 --
 -- Idempotent: the bucket is upserted on its id. Guarded so it is a no-op in an
@@ -36,7 +36,16 @@ begin
     'asset-documents',
     false,
     26214400,
-    array['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+    array[
+          'application/pdf',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'text/plain',
+      'text/csv',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ]
   )
   on conflict (id) do update
     set public = false,

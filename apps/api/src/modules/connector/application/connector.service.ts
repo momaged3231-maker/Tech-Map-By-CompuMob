@@ -673,6 +673,8 @@ export function toDeviceClaim(observation: ObservationInput): DeviceClaim {
     sysDescr: text(fields.sysDescr),
     vendor: text(fields.vendor),
     model: text(fields.model),
+    name: text(fields.name),
+    evidence: text(fields.evidence),
     address: text(observation.source.address),
   };
 }

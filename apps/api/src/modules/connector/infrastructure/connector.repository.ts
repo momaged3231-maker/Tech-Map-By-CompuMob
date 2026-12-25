@@ -13,6 +13,10 @@ export interface CandidateReview {
     sysDescr: string | null;
     vendor: string | null;
     model: string | null;
+    /** The name the device gave itself, when a probe got one. */
+    name: string | null;
+    /** Every value the ladder found with where it came from, as one line. */
+    evidence: string | null;
     lastAddress: string | null;
     firstSeenAt: string;
     lastSeenAt: string;
@@ -35,6 +39,8 @@ interface CandidateReviewRow {
   sys_descr: string | null;
   vendor: string | null;
   model: string | null;
+  name: string | null;
+  evidence: string | null;
   last_address: string | null;
   first_seen_at: Date;
   last_seen_at: Date;
@@ -80,6 +86,10 @@ export interface DeviceClaim {
   sysDescr: string | null;
   vendor: string | null;
   model: string | null;
+  /** The name the device gave itself. Null when no probe got one. */
+  name: string | null;
+  /** The evidence line the agent sent: each value with the probe that produced it. */
+  evidence: string | null;
   address: string | null;
 }
 
@@ -390,7 +400,7 @@ export class ConnectorRepository {
   ): Promise<CandidateReview[]> {
     const { rows } = await client.query<CandidateReviewRow>(
       `select c.id, c.device_key, c.asset_tag, c.serial_number, c.mac_address, c.sys_name, c.sys_descr,
-              c.vendor, c.model, host(c.last_address) as last_address,
+              c.vendor, c.model, c.name, c.evidence, host(c.last_address) as last_address,
               c.first_seen_at, c.last_seen_at, c.observation_count,
               s.asset_id as suggested_asset_id, s.reason as suggested_reason,
               a.asset_tag as documented_tag, a.name as documented_name,
@@ -439,6 +449,8 @@ export class ConnectorRepository {
         sysDescr: row.sys_descr,
         vendor: row.vendor,
         model: row.model,
+        name: row.name,
+        evidence: row.evidence,
         lastAddress: row.last_address,
         firstSeenAt: row.first_seen_at.toISOString(),
         lastSeenAt: row.last_seen_at.toISOString(),
@@ -654,8 +666,8 @@ export class ConnectorRepository {
       const { rows } = await client.query<{ id: string }>(
         `insert into discovery_candidates
            (tenant_id, site_id, device_key, asset_tag, serial_number, mac_address, sys_name, sys_descr,
-            vendor, model, last_address, last_seen_at, observation_count, last_run_id)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), 1, $12)
+            vendor, model, name, evidence, last_address, last_seen_at, observation_count, last_run_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, now(), 1, $14)
          on conflict (site_id, device_key) do update set
            asset_tag = coalesce(excluded.asset_tag, discovery_candidates.asset_tag),
            serial_number = coalesce(excluded.serial_number, discovery_candidates.serial_number),
@@ -664,6 +676,8 @@ export class ConnectorRepository {
            sys_descr = coalesce(excluded.sys_descr, discovery_candidates.sys_descr),
            vendor = coalesce(excluded.vendor, discovery_candidates.vendor),
            model = coalesce(excluded.model, discovery_candidates.model),
+           name = coalesce(excluded.name, discovery_candidates.name),
+           evidence = coalesce(excluded.evidence, discovery_candidates.evidence),
            last_address = coalesce(excluded.last_address, discovery_candidates.last_address),
            last_seen_at = now(),
            observation_count = discovery_candidates.observation_count + 1,
@@ -680,6 +694,8 @@ export class ConnectorRepository {
           claim.sysDescr,
           claim.vendor,
           claim.model,
+          claim.name,
+          claim.evidence,
           claim.address,
           input.runId,
         ],

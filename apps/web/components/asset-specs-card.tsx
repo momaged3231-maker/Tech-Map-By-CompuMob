@@ -9,7 +9,8 @@ import {
 } from '@techmap/contracts';
 import { Badge, Card, CardHead, Field, Kv, ResourceAlerts } from '@/components/ui';
 import { categoryLabel, specText } from '@/lib/asset-category';
-import { apiFetch, readApiError, useApi } from '@/lib/use-api';
+import { apiFetch } from '@/lib/session-client';
+import { readApiError, useApi } from '@/lib/use-api';
 
 /**
  * The per-category fields of one asset: what a camera, a recorder or a switch is

@@ -52,6 +52,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _scanRequesting;
     private DateTimeOffset _logReadAt = DateTimeOffset.MinValue;
     private bool _logReading;
+    private string _apiDraft = string.Empty;
+    private string _intervalDraft = "60";
+    private bool _snmpEnabled;
+    private bool _settingsBusy;
+    private bool _settingsSeeded;
+    private string _scanEveryText = string.Empty;
     private System.Windows.Media.Brush _stateBrush = System.Windows.Media.Brushes.Gray;
     private System.Windows.Media.Brush _stateInk = System.Windows.Media.Brushes.White;
     private System.Windows.Media.Brush _serviceBrush = System.Windows.Media.Brushes.Transparent;
@@ -122,6 +128,31 @@ public sealed class MainViewModel : INotifyPropertyChanged
     /// are current; a sentence when it is not, because then they are the last thing it said.
     /// </summary>
     public string ReportText { get => _reportText; private set => Set(ref _reportText, value); }
+
+    /// <summary>The address as it is being typed, not as it is saved.</summary>
+    public string ApiDraft { get => _apiDraft; set => Set(ref _apiDraft, value); }
+
+    /// <summary>The scan interval as it is being typed.</summary>
+    public string IntervalDraft { get => _intervalDraft; set => Set(ref _intervalDraft, value); }
+
+    public bool SnmpEnabled { get => _snmpEnabled; set => Set(ref _snmpEnabled, value); }
+
+    public bool SettingsBusy
+    {
+        get => _settingsBusy;
+        set
+        {
+            if (Set(ref _settingsBusy, value))
+            {
+                OnPropertyChanged(nameof(SettingsEnabled));
+            }
+        }
+    }
+
+    public bool SettingsEnabled => !SettingsBusy;
+
+    /// <summary>"every 60 min", shown beside the ranges so the interval is not a file to go and read.</summary>
+    public string ScanEveryText { get => _scanEveryText; private set => Set(ref _scanEveryText, value); }
 
     public string LastScanWhen { get => _lastScanWhen; private set => Set(ref _lastScanWhen, value); }
 
@@ -262,7 +293,21 @@ public sealed class MainViewModel : INotifyPropertyChanged
             SetState(ConnectorState.Describe(status.State), tone, status.Detail ?? string.Empty);
         }
 
-        SiteText = lastScan?.Subnets.Count > 0 ? string.Join(", ", lastScan.Subnets) : "no ranges reported yet";
+        var interval = SettingsWriter.ReadScanIntervalMinutes();
+        ScanEveryText = interval is null ? string.Empty : $"every {interval} min";
+
+        SiteText = (lastScan?.Subnets.Count > 0 ? string.Join(", ", lastScan.Subnets) : "no ranges reported yet") +
+                   (ScanEveryText.Length > 0 ? $"  ·  {ScanEveryText}" : string.Empty);
+
+        // The form is filled from what is on disk once, so a refresh every five seconds cannot
+        // overwrite what somebody is in the middle of typing.
+        if (!_settingsSeeded)
+        {
+            _settingsSeeded = true;
+            ApiDraft = ReadConfiguredApiAddress() ?? string.Empty;
+            IntervalDraft = (interval ?? 60).ToString();
+            SnmpEnabled = File.Exists(Path.Combine(SettingsWriter.DataDirectory, "snmp.json"));
+        }
 
         if (lastScan is null)
         {
@@ -354,6 +399,33 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private static System.Windows.Media.Brush Resource(string key) =>
         System.Windows.Application.Current?.TryFindResource(key) as System.Windows.Media.Brush
         ?? System.Windows.Media.Brushes.Gray;
+
+    /// <summary>
+    /// The address the machine is configured to use, from the file the service reads last.
+    /// The status file carries it too, but only after a run; this is what the form shows before
+    /// the agent has ever reported.
+    /// </summary>
+    private static string? ReadConfiguredApiAddress()
+    {
+        try
+        {
+            var json = SettingsWriter.ReadExistingSettings();
+            if (json is null)
+            {
+                return null;
+            }
+
+            using var document = System.Text.Json.JsonDocument.Parse(json);
+            return document.RootElement.TryGetProperty("Connector", out var connector) &&
+                   connector.TryGetProperty("ApiBaseUrl", out var address)
+                ? address.GetString()
+                : null;
+        }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     private static ServiceState ReadServiceState()
     {

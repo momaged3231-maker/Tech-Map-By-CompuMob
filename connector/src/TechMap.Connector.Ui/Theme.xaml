@@ -1,0 +1,246 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!--
+    The TechMap visual system, in WPF.
+
+    These are the same tokens as apps/web/app/globals.css: the same ink frame, the same light
+    canvas, one accent for anything interactive, green/amber/red only for meaning, one 4px
+    spacing grid, tabular numerals for counts and monospace for addresses. The connector window
+    is part of the product, not a utility that happens to talk to it.
+  -->
+
+  <!-- Frame -->
+  <SolidColorBrush x:Key="Ink900Brush" Color="#080E1A" />
+  <SolidColorBrush x:Key="Ink800Brush" Color="#0B1220" />
+  <SolidColorBrush x:Key="Ink700Brush" Color="#111A2B" />
+  <SolidColorBrush x:Key="InkLineBrush" Color="#1F2A3C" />
+  <SolidColorBrush x:Key="InkTextBrush" Color="#AEB8C9" />
+  <SolidColorBrush x:Key="InkTextStrongBrush" Color="#F2F5FA" />
+  <SolidColorBrush x:Key="InkTextDimBrush" Color="#6D7A90" />
+
+  <!-- Work surface -->
+  <SolidColorBrush x:Key="CanvasBrush" Color="#F4F6FA" />
+  <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+  <SolidColorBrush x:Key="Surface2Brush" Color="#F8FAFC" />
+  <SolidColorBrush x:Key="Surface3Brush" Color="#EEF2F7" />
+  <SolidColorBrush x:Key="LineBrush" Color="#E4E8EF" />
+  <SolidColorBrush x:Key="LineStrongBrush" Color="#D3DAE4" />
+  <SolidColorBrush x:Key="RowLineBrush" Color="#EEF1F6" />
+
+  <!-- Ink on light -->
+  <SolidColorBrush x:Key="TextBrush" Color="#0D1521" />
+  <SolidColorBrush x:Key="Text2Brush" Color="#46536A" />
+  <SolidColorBrush x:Key="Text3Brush" Color="#6B7889" />
+
+  <!-- Accent and meaning -->
+  <SolidColorBrush x:Key="AccentBrush" Color="#2F6BFF" />
+  <SolidColorBrush x:Key="AccentHoverBrush" Color="#2459D8" />
+  <SolidColorBrush x:Key="AccentSoftBrush" Color="#E9F0FF" />
+  <SolidColorBrush x:Key="SuccessBrush" Color="#0F7A4F" />
+  <SolidColorBrush x:Key="SuccessSoftBrush" Color="#E6F6EE" />
+  <SolidColorBrush x:Key="WarningBrush" Color="#9A5B00" />
+  <SolidColorBrush x:Key="WarningSoftBrush" Color="#FDF2E0" />
+  <SolidColorBrush x:Key="DangerBrush" Color="#B3261E" />
+  <SolidColorBrush x:Key="DangerSoftBrush" Color="#FDECEC" />
+  <SolidColorBrush x:Key="InfoBrush" Color="#1D4ED8" />
+  <SolidColorBrush x:Key="InfoSoftBrush" Color="#E8F0FF" />
+
+  <LinearGradientBrush x:Key="BrandMarkBrush" StartPoint="0,0" EndPoint="1,1">
+    <GradientStop Color="#3D7BFF" Offset="0" />
+    <GradientStop Color="#1B45B8" Offset="1" />
+  </LinearGradientBrush>
+
+  <FontFamily x:Key="SansFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
+
+  <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+
+  <!-- Text -->
+
+  <Style x:Key="Title" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+
+  <Style x:Key="CardTitle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="13.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+
+  <Style x:Key="CardSub" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource Text3Brush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style x:Key="Body" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+
+  <Style x:Key="Muted" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{StaticResource Text3Brush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <Style x:Key="SectionLabel" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Text3Brush}" />
+  </Style>
+
+  <Style x:Key="Mono" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+
+  <Style x:Key="StatValue" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="26" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+  </Style>
+
+  <!-- Surfaces -->
+
+  <Style x:Key="Card" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="CardHead" TargetType="Border">
+    <Setter Property="Padding" Value="16,13" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+
+  <Style x:Key="CardBody" TargetType="Border">
+    <Setter Property="Padding" Value="16" />
+  </Style>
+
+  <!-- Badges: the same pills as the web app. -->
+
+  <Style x:Key="Badge" TargetType="Border">
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="Background" Value="{StaticResource Surface3Brush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="BadgeText" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource Text2Brush}" />
+  </Style>
+
+  <!-- Buttons -->
+
+  <Style x:Key="PrimaryButton" TargetType="Button">
+    <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="8"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource AccentHoverBrush}" />
+              <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource AccentHoverBrush}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="SecondaryButton" TargetType="Button">
+    <Setter Property="Background" Value="{StaticResource SurfaceBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+    <Setter Property="BorderBrush" Value="{StaticResource LineStrongBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="Padding" Value="14,0" />
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="Button">
+          <Border x:Name="Bd"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="8"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{StaticResource Surface2Brush}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Bd" Property="Opacity" Value="0.55" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="LinkButton" TargetType="Button" BasedOn="{StaticResource SecondaryButton}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{StaticResource InkLineBrush}" />
+    <Setter Property="Foreground" Value="{StaticResource InkTextStrongBrush}" />
+  </Style>
+
+  <!-- The dark rail: the same frame the web app uses, so the window reads as part of it. -->
+
+  <Style x:Key="RailLabel" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="10.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{StaticResource InkTextDimBrush}" />
+  </Style>
+
+  <Style x:Key="RailValue" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{StaticResource InkTextStrongBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+</ResourceDictionary>

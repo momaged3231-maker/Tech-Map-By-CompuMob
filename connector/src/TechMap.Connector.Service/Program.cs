@@ -85,6 +85,8 @@ builder.Services.AddSingleton(sp =>
     return new ConnectorApiClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, settings, _ => Task.FromResult(tokens.Read()));
 });
 builder.Services.AddSingleton<IConnectorApi>(sp => sp.GetRequiredService<ConnectorApiClient>());
+builder.Services.AddSingleton<ConnectorRuntime>();
+builder.Services.AddHostedService<ControlPipeServer>();
 builder.Services.AddHostedService<ConnectorWorker>();
 
 var host = builder.Build();

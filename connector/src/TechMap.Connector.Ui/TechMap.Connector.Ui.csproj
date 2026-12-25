@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>TechMap.Connector.Ui</RootNamespace>
+    <AssemblyName>TechMap.Connector.Ui</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- The window is the control surface, not the scanner: it never needs elevation to look
+         at the agent or to ask for a scan. Starting and stopping the service asks Windows. -->
+    <ApplicationIcon />
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The window and the service share the state documents and the pipe name, so they
+         cannot drift apart. -->
+    <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="8.0.0" />
+  </ItemGroup>
+</Project>

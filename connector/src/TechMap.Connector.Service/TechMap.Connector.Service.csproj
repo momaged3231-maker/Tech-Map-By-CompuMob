@@ -13,4 +13,17 @@
     <ProjectReference Include="..\TechMap.Connector.Core\TechMap.Connector.Core.csproj" />
     <ProjectReference Include="..\TechMap.Connector.Snmp\TechMap.Connector.Snmp.csproj" />
   </ItemGroup>
+
+  <!--
+    The window ships beside the service, and it is published from here rather than from a
+    separate step in the workflow: the installer payload is then complete with the one publish
+    command CI already runs, and a missing window cannot reach a technician as a silently
+    smaller package.
+  -->
+  <Target Name="PublishConnectorWindow" AfterTargets="Publish">
+    <MSBuild
+        Projects="..\TechMap.Connector.Ui\TechMap.Connector.Ui.csproj"
+        Targets="Publish"
+        Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishSingleFile=$(PublishSingleFile);IncludeNativeLibrariesForSelfExtract=$(IncludeNativeLibrariesForSelfExtract);DebugType=$(DebugType);PublishDir=$(PublishDir)" />
+  </Target>
 </Project>

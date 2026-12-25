@@ -1,0 +1,228 @@
+<Window x:Class="TechMap.Connector.Ui.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TechMap Connector"
+        Width="1020" Height="700" MinWidth="880" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource CanvasBrush}"
+        FontFamily="{StaticResource SansFont}"
+        TextOptions.TextFormattingMode="Display"
+        UseLayoutRounding="True">
+
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="236" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- The frame: the same dark ink the web app uses, so the window reads as part of it. -->
+    <Border Grid.Column="0" Background="{StaticResource Ink800Brush}">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Padding="16,16,16,14" BorderBrush="{StaticResource InkLineBrush}" BorderThickness="0,0,0,1">
+          <StackPanel Orientation="Horizontal">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{StaticResource BrandMarkBrush}" VerticalAlignment="Center">
+              <TextBlock Text="T" Foreground="White" FontSize="15" FontWeight="Bold"
+                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+              <TextBlock Text="TechMap" Foreground="{StaticResource InkTextStrongBrush}" FontSize="14" FontWeight="SemiBold" />
+              <TextBlock Text="by Compu Mob" Foreground="{StaticResource InkTextDimBrush}" FontSize="11" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="16,18,16,0">
+          <TextBlock Text="AGENT" Style="{StaticResource RailLabel}" Margin="0,0,0,6" />
+          <Border CornerRadius="999" Padding="9,3" Background="{Binding StateBrush}" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding StateText}" Foreground="{Binding StateInk}" FontSize="11.5" FontWeight="SemiBold" />
+          </Border>
+
+          <TextBlock Text="WINDOWS SERVICE" Style="{StaticResource RailLabel}" Margin="0,18,0,4" />
+          <TextBlock Text="{Binding ServiceText}" Style="{StaticResource RailValue}" />
+
+          <TextBlock Text="API" Style="{StaticResource RailLabel}" Margin="0,16,0,4" />
+          <TextBlock Text="{Binding ApiText}" Style="{StaticResource RailValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" />
+
+          <TextBlock Text="RANGES" Style="{StaticResource RailLabel}" Margin="0,16,0,4" />
+          <TextBlock Text="{Binding SiteText}" Style="{StaticResource RailValue}" FontFamily="{StaticResource MonoFont}" FontSize="11.5" />
+
+          <TextBlock Text="SPOOL" Style="{StaticResource RailLabel}" Margin="0,16,0,4" />
+          <TextBlock Text="{Binding SpoolText}" Style="{StaticResource RailValue}" FontSize="11.5" Foreground="{StaticResource InkTextBrush}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="2" Margin="16,0,16,16">
+          <Button Content="Open the connector panel" Style="{StaticResource LinkButton}" Click="OnOpenPanel" HorizontalAlignment="Stretch" />
+          <Button Content="Open the data folder" Style="{StaticResource LinkButton}" Click="OnOpenDataFolder" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- The work surface. -->
+    <Grid Grid.Column="1" Margin="24,20,24,16">
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <Grid Grid.Row="0" Margin="0,0,0,16">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <StackPanel Grid.Column="0">
+          <TextBlock Text="Connector" Style="{StaticResource Title}" />
+          <TextBlock Style="{StaticResource CardSub}" Margin="0,4,0,0">
+            <Run Text="Discovery on this machine. It finds devices by ping and ARP, and reads SNMP where a device answers it." />
+          </TextBlock>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="RefreshButton" Content="Refresh" Style="{StaticResource SecondaryButton}" Click="OnRefresh" />
+          <Button x:Name="ScanButton" Content="Scan now" Style="{StaticResource PrimaryButton}" Click="OnScanNow" Margin="8,0,0,0" />
+        </StackPanel>
+      </Grid>
+
+      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+
+          <!-- Last scan -->
+          <Border Style="{StaticResource Card}">
+            <StackPanel>
+              <Border Style="{StaticResource CardHead}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="Last scan" Style="{StaticResource CardTitle}" />
+                    <TextBlock Text="{Binding LastScanLine}" Style="{StaticResource CardSub}" Margin="0,2,0,0" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding LastScanWhen}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+
+              <Border Style="{StaticResource CardBody}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+
+                  <StackPanel Grid.Column="0">
+                    <TextBlock Text="HOSTS PROBED" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Text="{Binding Probed}" Style="{StaticResource StatValue}" Margin="0,2,0,0" />
+                    <TextBlock Text="addresses pinged" Style="{StaticResource Muted}" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="ANSWERED" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Text="{Binding Responding}" Style="{StaticResource StatValue}" Margin="0,2,0,0" />
+                    <TextBlock Text="replied to the ping" Style="{StaticResource Muted}" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Column="2">
+                    <TextBlock Text="DEVICES FOUND" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Text="{Binding Found}" Style="{StaticResource StatValue}" Margin="0,2,0,0" />
+                    <TextBlock Text="reported to TechMap" Style="{StaticResource Muted}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Devices -->
+          <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+            <StackPanel>
+              <Border Style="{StaticResource CardHead}">
+                <TextBlock Text="Devices this scan found" Style="{StaticResource CardTitle}" />
+              </Border>
+
+              <Border Style="{StaticResource CardBody}" Padding="0">
+                <StackPanel>
+                  <Border Background="{StaticResource Surface2Brush}" Padding="16,9" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="170" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="130" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Text="ADDRESS" Style="{StaticResource SectionLabel}" />
+                      <TextBlock Grid.Column="1" Text="MAC" Style="{StaticResource SectionLabel}" />
+                      <TextBlock Grid.Column="2" Text="NAME" Style="{StaticResource SectionLabel}" />
+                      <TextBlock Grid.Column="3" Text="FOUND BY" Style="{StaticResource SectionLabel}" />
+                    </Grid>
+                  </Border>
+
+                  <ItemsControl ItemsSource="{Binding Devices}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Padding="16,11" BorderBrush="{StaticResource RowLineBrush}" BorderThickness="0,0,0,1">
+                          <Grid>
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="140" />
+                              <ColumnDefinition Width="170" />
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="130" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding Address}" Style="{StaticResource Mono}" />
+                            <TextBlock Grid.Column="1" Text="{Binding Mac}" Style="{StaticResource Mono}" Foreground="{StaticResource Text2Brush}" />
+                            <TextBlock Grid.Column="2" Text="{Binding Name}" Style="{StaticResource Body}" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3" Text="{Binding FoundBy}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+
+                  <Border Padding="16,22" Visibility="{Binding ShowEmpty, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                      <TextBlock Text="Nothing found on these ranges" Style="{StaticResource CardTitle}" />
+                      <TextBlock Text="{Binding EmptyText}" Style="{StaticResource Muted}" Margin="0,6,0,0" MaxWidth="620" HorizontalAlignment="Left" />
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Log -->
+          <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+            <StackPanel>
+              <Border Style="{StaticResource CardHead}">
+                <StackPanel>
+                  <TextBlock Text="What the agent said" Style="{StaticResource CardTitle}" />
+                  <TextBlock Text="The service has no console; these are its lines from the Windows event log." Style="{StaticResource CardSub}" Margin="0,2,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource CardBody}" Padding="0">
+                <TextBox Text="{Binding LogText, Mode=OneWay}"
+                         IsReadOnly="True" BorderThickness="0" Background="{StaticResource Surface2Brush}"
+                         FontFamily="{StaticResource MonoFont}" FontSize="11.5"
+                         Foreground="{StaticResource Text2Brush}"
+                         Padding="16,12" Height="150"
+                         VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                         TextWrapping="NoWrap" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <TextBlock Style="{StaticResource Muted}" Margin="2,14,2,4"
+                     Text="Nothing on this screen is marked online or offline: a scan is evidence, not a live status. IPv6 ranges are not swept, and a device that blocks ICMP and is absent from this machine's ARP cache is not found at all." />
+        </StackPanel>
+      </ScrollViewer>
+
+      <TextBlock Grid.Row="2" Text="{Binding StateDetail}" Style="{StaticResource Muted}" Margin="2,10,2,0" />
+    </Grid>
+  </Grid>
+</Window>

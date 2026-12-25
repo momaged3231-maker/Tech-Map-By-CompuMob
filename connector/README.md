@@ -77,6 +77,23 @@ is the other half - the tray reads it, and it says what the agent last did and w
 Control Manager's own entries (7000, 7001, 7031, 7034) are where a service that failed before it
 could log anything shows up.
 
+### The connector window
+
+The Start menu entry opens `TechMap.Connector.Ui.exe`: one window that shows what the agent
+found and lets a person act on it, so nothing has to be read out of a console or a JSON file.
+
+- The dark rail carries the state: whether the agent is enrolled, whether the service is
+  running, the API address, the ranges it may scan, and what is waiting in the spool.
+- The last scan, with the addresses probed, the ones that answered, and the devices reported.
+- The device list: address, MAC, name, and how each was found (SNMP, ping, ARP cache, or both).
+- The agent's own log lines, read from the Windows event log.
+- **Scan now**, which asks the running service over a named pipe rather than restarting it.
+
+The window holds no state of its own: everything is read from `status.json`, `last-scan.json`
+and Windows every five seconds, so closing it changes nothing and reopening it cannot show a
+stale claim. It runs unelevated - the pipe's only verb is "scan", so looking at the agent and
+asking for a scan need no administrator rights.
+
 ### What a scan does
 
 1. **Ping and ARP first.** Every address in the site's consented ranges is probed with an ICMP

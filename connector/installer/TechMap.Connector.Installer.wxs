@@ -86,21 +86,29 @@
           <File Id="TrayExe" Source="connector\installer\payload\TechMap.Connector.Tray.exe" KeyPath="yes" />
         </Component>
 
+        <!-- The window: the control surface. It holds no state of its own, so it can be
+             opened and closed at any time without disturbing the agent. -->
+        <Component Id="UiBinary" Guid="7c1d3a58-4b62-4f90-8e27-5a9c6b1f0d38">
+          <File Id="UiExe" Source="connector\installer\payload\TechMap.Connector.Ui.exe" KeyPath="yes" />
+        </Component>
+
         <Component Id="ShippedSettings" Guid="c0d58a37-9e41-4b62-8f70-1a3c6e9d2b58">
           <File Id="AppSettings" Source="connector\installer\payload\appsettings.json" KeyPath="yes" />
         </Component>
       </Directory>
     </StandardDirectory>
 
-    <!-- Start menu: one entry, the tray. The panel is the web app, not a local window. -->
+    <!-- Start menu: one entry, the window. It is what a technician opens to see what the
+         agent found and to press Scan now; the tray stays in the notification area for the
+         one-glance state. -->
     <StandardDirectory Id="ProgramMenuFolder">
       <Directory Id="ConnectorMenuFolder" Name="TechMap Connector">
         <Component Id="StartMenuShortcut" Guid="d4a7f261-8b39-4c05-9e72-5f1a8c3b6d04">
           <Shortcut
-              Id="TrayStartMenuShortcut"
+              Id="UiStartMenuShortcut"
               Name="TechMap Connector"
-              Description="What the connector is doing, and the way to enrol this machine."
-              Target="[INSTALLFOLDER]TechMap.Connector.Tray.exe"
+              Description="What the connector found, and the way to scan now or enrol this machine."
+              Target="[INSTALLFOLDER]TechMap.Connector.Ui.exe"
               WorkingDirectory="INSTALLFOLDER" />
           <RemoveFolder Id="RemoveConnectorMenuFolder" On="uninstall" />
           <!-- HKMU is HKLM for this per-machine package; the keypath keeps the component whole. -->
@@ -131,6 +139,7 @@
     <Feature Id="Connector" Title="TechMap Connector" Level="1">
       <ComponentRef Id="ServiceBinary" />
       <ComponentRef Id="TrayBinary" />
+      <ComponentRef Id="UiBinary" />
       <ComponentRef Id="ShippedSettings" />
       <ComponentRef Id="StartMenuShortcut" />
       <ComponentRef Id="StartupEntry" />

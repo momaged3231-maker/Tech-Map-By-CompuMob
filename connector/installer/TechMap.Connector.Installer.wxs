@@ -28,17 +28,37 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
+  <!--
+    The version CI stamps into this build. It is overridable so every build can carry its own
+    number: two builds both called 1.0.0 are indistinguishable in Add or Remove Programs, and a
+    technician who cannot tell which one he installed cannot tell whether the fix is in it.
+  -->
+  <?ifndef ProductVersion ?>
+  <?define ProductVersion = "1.0.0" ?>
+  <?endif ?>
+
   <Package
       Name="TechMap Connector"
       Manufacturer="CompuMob"
-      Version="1.0.0"
+      Version="$(var.ProductVersion)"
       UpgradeCode="3f4c9a12-7b2e-4d58-9c61-0a5e8d2b7c93"
       Scope="perMachine"
       Compressed="yes">
 
     <SummaryInformation Description="TechMap Connector: discovers this site's devices and reports them to TechMap." />
 
-    <MajorUpgrade DowngradeErrorMessage="A newer version of the TechMap Connector is already installed." />
+    <!--
+      AllowSameVersionUpgrades: without it, installing a build with the same version number as
+      the one already there does not replace it. Every build used to be 1.0.0, so installing a
+      new build over an old one was a same-version install, which Windows treats as a repair of
+      the copy that is already there - the binaries can stay as they were while the person who
+      ran it believes the fix is installed. With this, the old product is removed and the new
+      one takes its place in the same upgrade, and the service is stopped and restarted as part
+      of it.
+    -->
+    <MajorUpgrade
+        AllowSameVersionUpgrades="yes"
+        DowngradeErrorMessage="A newer version of the TechMap Connector is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
     <!--

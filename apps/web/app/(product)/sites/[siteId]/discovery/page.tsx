@@ -30,6 +30,10 @@ interface Candidate {
     sysDescr: string | null;
     vendor: string | null;
     model: string | null;
+    /** The name the device gave itself, when a probe got one. */
+    name: string | null;
+    /** Every fact the scan found with where it came from, as the agent wrote it. */
+    evidence: string | null;
     lastAddress: string | null;
     firstSeenAt: string;
     lastSeenAt: string;
@@ -176,7 +180,7 @@ export default function DiscoveryReviewPage() {
                   <li key={candidate.id} className="review-item">
                     <div className="review-head">
                       <p className="review-title">
-                        {seen.sysName ?? seen.macAddress ?? candidate.deviceKey}
+                        {seen.name ?? seen.sysName ?? seen.macAddress ?? candidate.deviceKey}
                       </p>
                       <Badge tone="muted">
                         seen {seen.observationCount} {seen.observationCount === 1 ? 'time' : 'times'}
@@ -193,6 +197,11 @@ export default function DiscoveryReviewPage() {
                     <p className="review-seen">
                       First seen {when(seen.firstSeenAt)}, last seen {when(seen.lastSeenAt)}.
                     </p>
+                    {seen.evidence ? (
+                      <p className="review-seen">
+                        What the scan saw, and where each fact came from: {seen.evidence}.
+                      </p>
+                    ) : null}
 
                     {suggestion ? (
                       <p className="review-suggestion">

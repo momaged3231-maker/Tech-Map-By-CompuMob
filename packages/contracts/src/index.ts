@@ -330,6 +330,13 @@ export interface ConnectionEndpointSummary {
   position: number;
   interfaceId: string | null;
   assetId: string | null;
+  /**
+   * The names behind those ids, resolved by the server so a list can print "SW-01 Gi1/0/12"
+   * instead of "interface 1a2b3c4d". Null when the row points at something deleted.
+   */
+  assetTag?: string | null;
+  assetName?: string | null;
+  interfaceName?: string | null;
 }
 
 export interface ConnectionSummary {

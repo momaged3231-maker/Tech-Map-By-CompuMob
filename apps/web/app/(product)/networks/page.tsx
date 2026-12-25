@@ -25,6 +25,7 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { IconNetworks, IconPlus } from '@/components/ui/icons';
+import { RowMenu } from '@/components/ui/menu';
 
 interface Asset {
   id: string;
@@ -381,13 +382,15 @@ export default function NetworksPage() {
                           >
                             Segments
                           </button>
-                          <ArchiveButton
-                            resource="network"
-                            id={network.id}
-                            archivedAt={network.archivedAt}
-                            onDone={() => networks.reload()}
-                            onError={setMessage}
-                          />
+                          <RowMenu label={`More actions for network ${network.name}`}>
+                            <ArchiveButton
+                              resource="network"
+                              id={network.id}
+                              archivedAt={network.archivedAt}
+                              onDone={() => networks.reload()}
+                              onError={setMessage}
+                            />
+                          </RowMenu>
                         </span>
                       </td>
                     </tr>
@@ -569,7 +572,7 @@ export default function NetworksPage() {
                         <td data-label="Actions" className="table__actions">
                           <button
                             type="button"
-                            className="btn btn--sm"
+                            className="btn btn--sm btn--primary"
                             onClick={() => {
                               setSegmentId(segment.id);
                               setMemberAssetId('');

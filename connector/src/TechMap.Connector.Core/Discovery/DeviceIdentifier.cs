@@ -22,6 +22,28 @@ public static class DeviceIdentifier
         "1.3.6.1.2.1.1.3.0",   // sysUpTime
     };
 
+    /// <summary>
+    /// A device the sweep found and SNMP could not identify: an address, and its MAC when the
+    /// ARP cache knew it. This is the point of the sweep - a phone, a printer or a router that
+    /// has never spoken SNMP is still a device on this network.
+    /// </summary>
+    public static DiscoveredDevice FromSweep(SweepCandidate candidate)
+    {
+        var mac = string.IsNullOrWhiteSpace(candidate.Mac) ? null : candidate.Mac;
+
+        return new DiscoveredDevice
+        {
+            DeviceKey = mac is null ? $"addr:{candidate.Address}" : $"mac:{mac}",
+            Confidence = mac is null ? IdentityConfidence.AddressOnly : IdentityConfidence.Mac,
+            Address = candidate.Address,
+            Mac = mac,
+            AnsweredIcmp = candidate.AnsweredIcmp,
+            Method = candidate.AnsweredIcmp
+                ? (mac is null ? DiscoveryMethod.Icmp : DiscoveryMethod.IcmpAndArp)
+                : DiscoveryMethod.Arp,
+        };
+    }
+
     public static DiscoveredDevice Identify(
         string address,
         IReadOnlyDictionary<string, string> scalars,
@@ -60,6 +82,8 @@ public static class DeviceIdentifier
             ChassisSerial = serial,
             Vendor = VendorFrom(sysObjectId),
             Model = ModelFrom(sysDescr),
+            Mac = mac,
+            Method = DiscoveryMethod.Snmp,
             Interfaces = interfaces,
             Neighbours = neighbours,
         };

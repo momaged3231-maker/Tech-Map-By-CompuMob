@@ -1,3 +1,5 @@
+using TechMap.Connector.Core.Discovery;
+
 namespace TechMap.Connector.Core.Model;
 
 /// <summary>How sure the agent is that it knows which device this is.</summary>
@@ -45,6 +47,15 @@ public sealed record DiscoveredDevice
     public string? Vendor { get; init; }
 
     public string? Model { get; init; }
+
+    /// <summary>The MAC the sweep found, when the ARP cache or an interface named one.</summary>
+    public string? Mac { get; init; }
+
+    /// <summary>Whether the address answered an ICMP echo. Null when no sweep ran.</summary>
+    public bool? AnsweredIcmp { get; init; }
+
+    /// <summary>How this device became known, so the review screen can say what the evidence is.</summary>
+    public DiscoveryMethod Method { get; init; } = DiscoveryMethod.Snmp;
 
     public IReadOnlyList<ObservedInterface> Interfaces { get; init; } = Array.Empty<ObservedInterface>();
 

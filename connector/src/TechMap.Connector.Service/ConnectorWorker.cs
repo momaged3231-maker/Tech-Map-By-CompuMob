@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Discovery;
+using TechMap.Connector.Core.Model;
 using TechMap.Connector.Core.Spool;
 
 namespace TechMap.Connector.Service;
@@ -80,6 +81,22 @@ public sealed class ConnectorWorker : BackgroundService
                 _log.LogWarning("API refused: {Code} {Message}", exception.Code, exception.Message);
                 Status.Write(_settings.ResolvedDataDirectory, "stopped", exception.Code, _spool.Count, _spool.OldestAt);
             }
+            catch (Exception exception)
+            {
+                // A background service that lets an exception out stops the whole host, and a
+                // service that has stopped looks exactly like a broken install. Anything
+                // unexpected is said in the log and in the status file, and the loop keeps its
+                // cadence instead of taking the process down with it.
+                _log.LogError(exception, "The connector loop failed; it will try again on the next pass.");
+                Status.Write(
+                    _settings.ResolvedDataDirectory,
+                    "stopped",
+                    "LOOP_FAILED",
+                    _spool.Count,
+                    _spool.OldestAt,
+                    exception.Message,
+                    _settings.ApiBaseUrl);
+            }
 
             await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
         }
@@ -105,6 +122,26 @@ public sealed class ConnectorWorker : BackgroundService
         }
     }
 
+    /// <summary>
+    /// The SNMP credentials, or null when this machine has none yet. SNMP is enrichment, so a
+    /// machine without a community string still sweeps and still reports what it found; the
+    /// absence is a log line, not a state.
+    /// </summary>
+    private async Task<SnmpCredentials?> LoadCredentialsAsync()
+    {
+        try
+        {
+            return await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or IOException or JsonException or UnauthorizedAccessException)
+        {
+            _log.LogInformation(
+                "No usable SNMP credentials ({Message}); this run sweeps without SNMP.",
+                exception.Message);
+            return null;
+        }
+    }
+
     private async Task ScanAsync(CancellationToken cancellationToken)
     {
         var handshake = await _api.HandshakeAsync(
@@ -127,26 +164,71 @@ public sealed class ConnectorWorker : BackgroundService
             return;
         }
 
-        var credentials = await SnmpCredentialsProvider.LoadAsync(_settings.ResolvedDataDirectory);
-        if (string.Equals(credentials.Version, "2c", StringComparison.OrdinalIgnoreCase) && !handshake.SnmpV2cAllowed)
+        // SNMP is enrichment, not a precondition. No community string on this machine, or v2c
+        // turned off for the tenant, means the walk is skipped - the sweep still runs and the
+        // devices it finds are still reported. `snmp-config` is a thing a person sets once, and
+        // its absence must not look like a broken install.
+        var credentials = await LoadCredentialsAsync();
+        if (credentials is not null &&
+            string.Equals(credentials.Version, "2c", StringComparison.OrdinalIgnoreCase) &&
+            !handshake.SnmpV2cAllowed)
         {
             // v2c is off unless an admin turned it on for this tenant (D7). Refusing here means
             // the customer's setting is respected by the agent that holds the credential, not
             // only by the server that never sees it.
-            _log.LogWarning("SNMP v2c is not allowed for this tenant; not scanning.");
-            Status.Write(_settings.ResolvedDataDirectory, "v2c-not-allowed", "SNMP_V2C_NOT_ALLOWED", _spool.Count, _spool.OldestAt);
-            return;
+            _log.LogWarning("SNMP v2c is not allowed for this tenant; sweeping without SNMP.");
+            credentials = null;
         }
 
         var scope = SubnetScope.Parse(handshake.Consent.Subnets);
-        var walker = _walkers.Create(credentials);
-        var run = new DiscoveryRun(scope, walker, new SystemClock());
         var runId = Guid.NewGuid().ToString("D");
+        var startedAt = DateTimeOffset.UtcNow;
 
         Status.Write(_settings.ResolvedDataDirectory, "scanning", null, _spool.Count, _spool.OldestAt);
 
         var targets = scope.Hosts().Select(address => address.ToString()).ToList();
-        var result = await run.ExecuteAsync(targets, runId, cancellationToken);
+
+        // Ping and ARP first: a phone, a printer or a router that has never spoken SNMP is
+        // still a device on this network, and it belongs on the list of what was found.
+        var sweep = await new HostSweep(
+                scope,
+                new WindowsSweeper(),
+                _settings.MaxConcurrentDevices,
+                _settings.MaxPacketsPerSecond)
+            .ExecuteAsync(targets, cancellationToken);
+
+        // The walk then runs only against addresses that answered, to add the name, the
+        // interfaces, the addresses, the neighbours and the serial number.
+        var walked = new List<DiscoveredDevice>();
+        var refusals = new List<DiscoveryRefusal>();
+        var errors = 0;
+
+        if (credentials is not null)
+        {
+            var run = new DiscoveryRun(scope, _walkers.Create(credentials), new SystemClock());
+            var answered = sweep.Candidates.Where(candidate => candidate.AnsweredIcmp)
+                .Select(candidate => candidate.Address)
+                .ToList();
+
+            var snmp = await run.ExecuteAsync(answered, runId, cancellationToken);
+            walked.AddRange(snmp.Devices);
+            refusals.AddRange(snmp.Refusals);
+            errors = snmp.Errors;
+        }
+
+        var devices = Merge(sweep, walked);
+
+        var result = new DiscoveryRunResult
+        {
+            RunId = runId,
+            StartedAt = startedAt,
+            FinishedAt = DateTimeOffset.UtcNow,
+            Devices = devices,
+            HostsProbed = sweep.Probed,
+            HostsResponding = devices.Count,
+            Errors = errors,
+            Refusals = refusals,
+        };
 
         var report = new RunReport
         {
@@ -156,7 +238,9 @@ public sealed class ConnectorWorker : BackgroundService
             AgentVersion = _agentVersion,
             ConsentId = handshake.Consent.Id,
             Subnets = handshake.Consent.Subnets,
-            Stats = new RunStats(result.HostsProbed, result.HostsResponding, result.Devices.Count, result.Errors),
+            // Probed and responding are the ping pass; identified is everything reported,
+            // including the devices only the ARP cache knew, which is the point of the sweep.
+            Stats = new RunStats(sweep.Probed, sweep.AnsweredIcmp, result.Devices.Count, result.Errors),
             Gaps = (await _spool.DrainGapsAsync(cancellationToken))
                 .Select(gap => new RunGap("spool_dropped", gap.Count, gap.OldestDroppedAt))
                 .ToList(),
@@ -172,6 +256,54 @@ public sealed class ConnectorWorker : BackgroundService
 
         Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
         Status.WriteLastRun(_settings.ResolvedDataDirectory, result.FinishedAt);
+    }
+
+    /// <summary>
+    /// What the sweep found, enriched where SNMP could name it.
+    ///
+    /// One row per address. A device that answered SNMP keeps the identity SNMP gave it and
+    /// gains the MAC and the ICMP answer; a device that only answered ICMP, or that only the
+    /// ARP cache knew, is reported as itself.
+    /// </summary>
+    private static IReadOnlyList<DiscoveredDevice> Merge(SweepResult sweep, IReadOnlyList<DiscoveredDevice> walked)
+    {
+        var byAddress = new Dictionary<string, DiscoveredDevice>(StringComparer.Ordinal);
+        foreach (var device in walked)
+        {
+            byAddress[device.Address] = device;
+        }
+
+        var devices = new List<DiscoveredDevice>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var candidate in sweep.Candidates)
+        {
+            if (byAddress.TryGetValue(candidate.Address, out var enriched))
+            {
+                devices.Add(enriched with
+                {
+                    Mac = enriched.Mac ?? candidate.Mac,
+                    AnsweredIcmp = candidate.AnsweredIcmp,
+                });
+            }
+            else
+            {
+                devices.Add(DeviceIdentifier.FromSweep(candidate));
+            }
+
+            seen.Add(candidate.Address);
+        }
+
+        foreach (var device in walked)
+        {
+            // An address that answered SNMP without answering ICMP still belongs on the list.
+            if (seen.Add(device.Address))
+            {
+                devices.Add(device);
+            }
+        }
+
+        return devices;
     }
 
     /// <summary>Sends what the spool holds, oldest first, stopping at the first refusal.</summary>

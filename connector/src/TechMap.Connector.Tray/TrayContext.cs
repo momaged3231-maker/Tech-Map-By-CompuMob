@@ -78,7 +78,9 @@ public sealed class TrayContext : ApplicationContext
         }
 
         _last = snapshot;
-        _why.Visible = false;
+        // Anything else that carries a reason - a scan that could not run, an API refusal - has
+        // one too, and the tooltip has no room for it.
+        _why.Visible = !string.IsNullOrWhiteSpace(snapshot.Code) || !string.IsNullOrWhiteSpace(snapshot.Detail);
 
         var offline = snapshot.SpoolDepth > 0
             ? $", {snapshot.SpoolDepth} waiting{(snapshot.OldestSpooledAt is null ? "" : $" since {snapshot.OldestSpooledAt:ddd HH:mm}")}"
@@ -95,6 +97,7 @@ public sealed class TrayContext : ApplicationContext
         "enrolled" => "enrolled, no run yet",
         "scanning" => "scanning now",
         "no-consent" => "not allowed to scan this site",
+        "no-credentials" => "SNMP credentials are not set",
         "stopped" => "stopped: needs attention",
         _ => "idle",
     };
@@ -163,7 +166,26 @@ public sealed class TrayContext : ApplicationContext
         var snapshot = _last ?? Read();
         if (snapshot is null) return;
 
-        var lines = new List<string> { EnrollOutcome.Describe(snapshot.Code, null, snapshot.ApiBaseUrl) };
+        var lines = new List<string>();
+        if (string.Equals(snapshot.State, "no-credentials", StringComparison.OrdinalIgnoreCase))
+        {
+            // The one failure with no server in it: the community string lives on this machine
+            // only, so the sentence has to say where to type it.
+            lines.Add("This machine has no SNMP community string, so a scan still sweeps the network but cannot name what it finds beyond an address and a MAC.");
+            lines.Add(string.Empty);
+            lines.Add("Set it once, as an administrator, and the next scan will use it:");
+            lines.Add(@"& 'C:\Program Files\TechMap Connector\TechMap.Connector.Service.exe' snmp-config");
+        }
+        else if (string.Equals(snapshot.State, "not-enrolled", StringComparison.OrdinalIgnoreCase))
+        {
+            lines.Add(EnrollOutcome.Describe(snapshot.Code, null, snapshot.ApiBaseUrl));
+        }
+        else
+        {
+            // A state with a reason: say the state in words, then the reason below it.
+            lines.Add($"The connector is {Describe(snapshot.State)}.");
+        }
+
         if (!string.IsNullOrWhiteSpace(snapshot.ApiBaseUrl))
         {
             lines.Add(string.Empty);
@@ -172,7 +194,7 @@ public sealed class TrayContext : ApplicationContext
 
         if (!string.IsNullOrWhiteSpace(snapshot.Detail))
         {
-            lines.Add($"The server said: {snapshot.Detail}");
+            lines.Add($"Detail: {snapshot.Detail}");
         }
 
         if (snapshot.UpdatedAt != default)

@@ -130,7 +130,7 @@ export default function SiteConnectorPage() {
     <>
       <PageHeader
         title="Connector"
-        subtitle={`Discovery for ${site.data?.name ?? 'this site'}: whether it may be scanned, the code that lets an agent run here, and the protocol it may speak.`}
+        subtitle={`Discovery for ${site.data?.name ?? 'this site'}: whether it may be scanned, the code that lets an agent run here, and what the agent is allowed to speak.`}
         actions={
           site.data ? (
             <a className="btn" href={`/sites/${siteId}`}>
@@ -239,7 +239,7 @@ export default function SiteConnectorPage() {
       <Card>
         <CardHead
           title="SNMP v2c for this tenant"
-          sub="Off by default. Most cameras and small switches speak only v2c, and without this the agent refuses to scan."
+          sub="Off by default. Most cameras and small switches speak only v2c, and without it the agent sweeps but does not read those devices."
           actions={
             settings.busy ? null : (
               <button
@@ -262,6 +262,16 @@ export default function SiteConnectorPage() {
             The community string is set on the machine that runs the agent, with{' '}
             <code>TechMap.Connector.Service.exe snmp-config</code>, and never reaches this server.
             If a device refuses the credentials, the fix is on that machine, not here.
+          </p>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            What a scan does: it pings every address in the ranges above, reads the machine&apos;s
+            own ARP table, and reports what answered as candidates. SNMP is then used to name a
+            device that answered - its name, interfaces, addresses, neighbours and serial
+            number - so a device that does not speak SNMP is still found, just with less detail.
+          </p>
+          <p className="small muted" style={{ marginTop: 8 }}>
+            What it cannot do: it marks nothing online or offline, it does not scan IPv6 ranges,
+            and a device that blocks ICMP and is not in the ARP cache is not found at all.
           </p>
         </CardBody>
       </Card>

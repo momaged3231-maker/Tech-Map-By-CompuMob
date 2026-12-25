@@ -36,8 +36,21 @@ public static class Observations
                     ["vendor"] = device.Vendor,
                     ["model"] = device.Model,
                     ["confidence"] = device.Confidence.ToString(),
+                    // The evidence behind the claim: which address, which MAC, whether the
+                    // device answered a ping, and how the agent came to know it at all. A
+                    // device found only in the ARP cache is a different claim from one that
+                    // answered SNMP, and the review screen has to be able to say which.
+                    ["mac"] = device.Mac,
+                    ["answeredIcmp"] = device.AnsweredIcmp is null
+                        ? null
+                        : device.AnsweredIcmp.Value ? "true" : "false",
+                    ["discoveryMethod"] = MethodName(device.Method),
                 },
-                Source = new ObservationSource(device.Address, "2c", device.SysObjectId),
+                Source = new ObservationSource(
+                    device.Address,
+                    device.Method == DiscoveryMethod.Snmp ? "2c" : "none",
+                    device.SysObjectId,
+                    MethodName(device.Method)),
             });
 
             foreach (var iface in device.Interfaces)
@@ -88,6 +101,14 @@ public static class Observations
             Observations = observations,
         };
     }
+
+    private static string MethodName(DiscoveryMethod method) => method switch
+    {
+        DiscoveryMethod.Arp => "arp",
+        DiscoveryMethod.Icmp => "icmp",
+        DiscoveryMethod.IcmpAndArp => "icmp+arp",
+        _ => "snmp",
+    };
 
     private static string Key(string runId, string deviceKey, string kind, string field)
     {

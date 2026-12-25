@@ -24,6 +24,12 @@ public sealed record LadderAnswers
     public IReadOnlyDictionary<string, string> Titles { get; init; } = new Dictionary<string, string>();
 
     /// <summary>
+    /// The MAC the sweep found at each address, so a vendor can be read from the registry for a
+    /// device that answered nothing else. Empty when no sweep ran or no MAC was seen.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> MacsByAddress { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
     /// True when the ladder stopped because it ran out of its time budget. The addresses it did
     /// not ask are a gap in the picture, and a gap that is not recorded reads as a complete scan.
     /// </summary>
@@ -180,7 +186,11 @@ public static class LadderMerge
 
         foreach (var (address, ports) in answers.OpenPorts)
         {
-            var evidence = PortProbe.Inspect(ports, null);
+            // The vendor comes from the registry through the MAC the sweep saw, and only when
+            // there is one: an address with no MAC gets a port probe with no vendor on it, which
+            // is the honest sentence rather than a blank where a maker would go.
+            var vendor = answers.MacsByAddress.TryGetValue(address, out var mac) ? MacVendor.Lookup(mac) : null;
+            var evidence = PortProbe.Inspect(ports, vendor);
             foreach (var value in evidence.Values)
             {
                 Add(address, value);
@@ -190,6 +200,15 @@ public static class LadderMerge
         var devices = new List<LadderDevice>();
         foreach (var (address, values) in byAddress)
         {
+            if (answers.MacsByAddress.TryGetValue(address, out var addressMac) &&
+                !values.Any(value => value.Field == "vendor") &&
+                MacVendor.Value(addressMac) is { } vendorValue)
+            {
+                // Even a device that answered nothing but a port has a maker in its MAC, and the
+                // registry can say who that is without the device saying anything.
+                values.Add(vendorValue);
+            }
+
             devices.Add(new LadderDevice
             {
                 Address = address,

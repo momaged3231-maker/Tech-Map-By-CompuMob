@@ -22,6 +22,15 @@ public sealed record LadderAnswers
 
     /// <summary>The page title each address served, when it served one.</summary>
     public IReadOnlyDictionary<string, string> Titles { get; init; } = new Dictionary<string, string>();
+
+    /// <summary>
+    /// True when the ladder stopped because it ran out of its time budget. The addresses it did
+    /// not ask are a gap in the picture, and a gap that is not recorded reads as a complete scan.
+    /// </summary>
+    public bool CeilingReached { get; init; }
+
+    /// <summary>How many addresses were left unasked when the ceiling was reached.</summary>
+    public int AddressesNotAsked { get; init; }
 }
 
 /// <summary>

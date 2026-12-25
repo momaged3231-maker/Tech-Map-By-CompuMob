@@ -19,6 +19,9 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { IconAssets } from '@/components/ui/icons';
+import { AssetRecorderCard, AssetSpecsCard } from '@/components/asset-specs-card';
+import { NvrChannelGrid } from '@/components/nvr-channel-grid';
+import { categoryLabel } from '@/lib/asset-category';
 import { useApi, usePagedApi } from '@/lib/use-api';
 
 const day = (value: string) =>
@@ -96,6 +99,7 @@ export default function AssetDetailPage() {
               items={[
                 { label: 'Asset tag', value: <span className="mono">{record.assetTag}</span> },
                 { label: 'Name', value: record.name },
+                { label: 'Type', value: <Badge tone={record.category === 'other' ? 'muted' : 'info'}>{categoryLabel(record.category)}</Badge> },
                 { label: 'Status', value: <StatusPill status={record.status} /> },
                 { label: 'Serial number', value: <span className="mono">{record.serialNumber ?? '—'}</span> },
                 { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
@@ -117,6 +121,12 @@ export default function AssetDetailPage() {
           </div>
         </Card>
       ) : null}
+
+      {record ? <AssetSpecsCard asset={record} onSaved={() => asset.reload()} /> : null}
+
+      {record?.category === 'nvr' ? <NvrChannelGrid nvr={record} /> : null}
+
+      {record?.category === 'camera' ? <AssetRecorderCard asset={record} /> : null}
 
       <Card>
         <CardHead title="Interfaces" sub="Every port documented on this asset, with its MAC." />

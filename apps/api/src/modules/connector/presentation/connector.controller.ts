@@ -161,6 +161,16 @@ export class ConnectorAdminController {
     return { data: await this.connector.siteDiscovery(context, siteId) };
   }
 
+  @Get(':siteId/connector-state')
+  @ApiOperation({ summary: 'What the connector last reported for this site, and whether it is well' })
+  async connectorState(
+    @Req() request: AuthenticatedRequest,
+    @Param('siteId', new ParseUUIDPipe()) siteId: string,
+  ): Promise<{ data: Awaited<ReturnType<ConnectorService['connectorState']>> }> {
+    const context = await this.contextFactory.fromRequest(request);
+    return { data: await this.connector.connectorState(context, siteId) };
+  }
+
   @Patch(':siteId/discovery')
   @ApiOperation({ summary: 'Allow or stop scanning this site (owner or admin)' })
   async writeDiscovery(

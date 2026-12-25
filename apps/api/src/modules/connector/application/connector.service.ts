@@ -302,6 +302,47 @@ export class ConnectorService {
   }
 
   /** The agent's own state, once every fifteen minutes, so the panel can show it. */
+  /**
+   * What the connector last reported, for the screen a technician already opens.
+   *
+   * A connector that has been failing for hours used to look exactly like one that is
+   * healthy, because nothing served its own report back. This does, with the sentence the
+   * agent sent and the time we received it, so "stale" is visible as a fact.
+   */
+  async connectorState(
+    context: RequestContext,
+    siteId: string,
+  ): Promise<{
+    lastHeartbeat: {
+      state: string;
+      spoolDepth: number;
+      oldestSpooledAt: string | null;
+      lastRunAt: string | null;
+      lastErrorCode: string | null;
+      lastErrorMessage: string | null;
+      agentVersion: string;
+      receivedAt: string;
+    } | null;
+  }> {
+    assertCan(context.role, 'asset', 'read');
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const beat = await this.repository.latestHeartbeat(client, context.tenantId, siteId);
+      if (!beat) return { lastHeartbeat: null };
+      return {
+        lastHeartbeat: {
+          state: beat.state,
+          spoolDepth: beat.spoolDepth,
+          oldestSpooledAt: beat.oldestSpooledAt ? beat.oldestSpooledAt.toISOString() : null,
+          lastRunAt: beat.lastRunAt ? beat.lastRunAt.toISOString() : null,
+          lastErrorCode: beat.lastErrorCode,
+          lastErrorMessage: beat.lastErrorMessage,
+          agentVersion: beat.agentVersion,
+          receivedAt: beat.receivedAt.toISOString(),
+        },
+      };
+    });
+  }
+
   async heartbeat(
     connector: ConnectorContext,
     input: {

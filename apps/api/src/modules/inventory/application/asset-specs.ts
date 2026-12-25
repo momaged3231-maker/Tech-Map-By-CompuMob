@@ -53,6 +53,8 @@ export function validateSpecs(category: AssetCategory, input: unknown): AssetSpe
       continue;
     }
     const text = String(value).trim();
+    // A field of spaces is a field nobody filled in, not a value of two spaces.
+    if (text === '') continue;
     if (text.length > 200) throw rejected(`${field.label} is too long`);
     specs[key] = text;
   }

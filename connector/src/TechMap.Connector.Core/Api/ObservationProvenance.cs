@@ -1,3 +1,4 @@
+using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Model;
 
 namespace TechMap.Connector.Core.Api;

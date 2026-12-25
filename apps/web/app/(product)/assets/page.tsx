@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ASSET_CATEGORIES,
+  ASSET_SPEC_FIELDS,
   ASSET_STATUSES,
   INTERFACE_KINDS,
   type AssetCategory,
@@ -141,6 +142,9 @@ export default function AssetsPage() {
   const [name, setName] = useState('');
   const [status, setStatus] = useState<AssetStatus>('planned');
   const [newCategory, setNewCategory] = useState<AssetCategory>('other');
+  // The fields of the chosen type, as typed. Blank means "not recorded", which is a
+  // real state on an as-built, so nothing here is required.
+  const [newSpecs, setNewSpecs] = useState<Record<string, string>>({});
   const [manufacturerId, setManufacturerId] = useState('');
   const [modelId, setModelId] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
@@ -246,6 +250,16 @@ export default function AssetsPage() {
                     name: trimmed,
                     status,
                     category: newCategory,
+                    specs: Object.fromEntries(
+                      Object.entries(newSpecs)
+                        .filter(([, value]) => value.trim() !== '')
+                        .map(([key, value]) => [
+                          key,
+                          (ASSET_SPEC_FIELDS[newCategory] ?? []).find((field) => field.key === key)?.kind === 'number'
+                            ? Number(value)
+                            : value.trim(),
+                        ]),
+                    ),
                     manufacturerId: manufacturerId || null,
                     modelId: modelId || null,
                     serialNumber: serialNumber.trim() || null,
@@ -253,6 +267,7 @@ export default function AssetsPage() {
                   () => {
                     setName('');
                     setSerialNumber('');
+                    setNewSpecs({});
                     setAdding(null);
                     assets.reload();
                   },
@@ -275,7 +290,10 @@ export default function AssetsPage() {
                   id="asset-category"
                   className="select"
                   value={newCategory}
-                  onChange={(event) => setNewCategory(event.target.value as AssetCategory)}
+                  onChange={(event) => {
+                    setNewCategory(event.target.value as AssetCategory);
+                    setNewSpecs({});
+                  }}
                 >
                   {ASSET_CATEGORIES.map((option) => (
                     <option key={option} value={option}>
@@ -284,6 +302,38 @@ export default function AssetsPage() {
                   ))}
                 </select>
               </Field>
+              {(ASSET_SPEC_FIELDS[newCategory] ?? []).map((field) => (
+                <Field
+                  key={field.key}
+                  label={field.unit ? `${field.label} (${field.unit})` : field.label}
+                  htmlFor={`new-spec-${field.key}`}
+                  hint="Leave it blank and it records as Not recorded."
+                >
+                  {field.kind === 'enum' ? (
+                    <select
+                      id={`new-spec-${field.key}`}
+                      className="select"
+                      value={newSpecs[field.key] ?? ''}
+                      onChange={(event) => setNewSpecs({ ...newSpecs, [field.key]: event.target.value })}
+                    >
+                      <option value="">Not recorded</option>
+                      {(field.options ?? []).map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      id={`new-spec-${field.key}`}
+                      className="input"
+                      type={field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
+                      value={newSpecs[field.key] ?? ''}
+                      onChange={(event) => setNewSpecs({ ...newSpecs, [field.key]: event.target.value })}
+                    />
+                  )}
+                </Field>
+              ))}
               <Field label="Status" htmlFor="asset-status">
                 <select
                   id="asset-status"

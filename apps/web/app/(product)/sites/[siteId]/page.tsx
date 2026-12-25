@@ -65,6 +65,9 @@ export default function SiteDetailPage() {
             <a className="btn" href={`/sites/${siteId}/report`} target="_blank" rel="noreferrer">
               Site report
             </a>
+            <a className="btn" href={`/sites/${siteId}/report.pdf`}>
+              Site report (PDF)
+            </a>
             <Link className="btn" href={`/sites/${siteId}/discovery`}>
               Found by a scan
             </Link>

@@ -1,284 +1,330 @@
-import type { SiteReportDocument } from './report.types';
+import type { ReportAsset, SiteReportDocument } from './report.types';
 import { formatReportTime } from './report.clock';
 import { countOf } from './report.words';
+import { INK, MUTED, ReportLayout, type Column } from './report.layout';
 
 /**
- * The site report as a PDF file, written by hand.
+ * The site report as a PDF, the document an installer hands a client.
  *
- * The document is headings, rows of text and a footer: that is the part of PDF that
- * is small and settled (a page tree, two of the base-14 fonts, and one content
- * stream per page). A library would bring layout this report does not use, and it
- * would widen the dependency and audit surface of the whole API for one export.
+ * It is laid out as tables rather than as a wall of text, because that is what a
+ * client reads: a row per device, a column per fact. Every table repeats its header on
+ * each page it continues onto, a row is never split across a page, and the footer
+ * carries "page n of m", so a forty-camera site paginates instead of shrinking.
  *
- * Everything written here is text, so the file carries no scripts, no images, no
- * external font and no link: it renders the same in every reader, and opening it
- * cannot reach the network.
+ * Nothing here invents a fact. A field nobody recorded reads "Not recorded"; a section
+ * with nothing in it says so in a sentence.
  */
 
-const PAGE_WIDTH = 595.28; // A4, in points
-const PAGE_HEIGHT = 841.89;
-const MARGIN_X = 48;
-const MARGIN_TOP = 56;
-const MARGIN_BOTTOM = 64;
+const NOT_RECORDED = 'Not recorded';
 
-/** Helvetica's average glyph width, near enough for wrapping prose at these sizes. */
-const AVERAGE_GLYPH_WIDTH = 0.5;
+const CATEGORY_TITLES: Record<string, string> = {
+  camera: 'Cameras',
+  nvr: 'Recorders',
+  switch: 'Switches',
+  router: 'Routers',
+  access_point: 'Access points',
+  firewall: 'Firewalls',
+  other: 'Other equipment',
+};
 
-interface TextLine {
-  text: string;
-  size: number;
-  bold: boolean;
-  spaceBefore: number;
-}
+const CATEGORY_ORDER = ['camera', 'nvr', 'switch', 'router', 'access_point', 'firewall', 'other'];
 
 function humanize(value: string): string {
   const spaced = value.replace(/[_-]+/g, ' ').trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
 
-function buildLines(report: SiteReportDocument): TextLine[] {
-  const lines: TextLine[] = [];
-  const add = (text: string, size = 9, bold = false, spaceBefore = 0): void => {
-    lines.push({ text, size, bold, spaceBefore });
-  };
+/** A recorded field, or the words that say it is missing. */
+function spec(asset: ReportAsset, key: string, unit?: string): string {
+  const value = asset.specs[key];
+  if (value === undefined || value === null || value === '') return NOT_RECORDED;
+  return unit ? `${value} ${unit}` : String(value);
+}
 
-  add(report.siteName, 18, true);
-  add(`Customer: ${report.customerName}`, 10, false, 4);
-  add(`Generated: ${formatReportTime(report.generatedAt)}`, 9, false, 2);
+function seatOf(report: SiteReportDocument, assetTag: string): string {
+  const seat = report.channels.find((channel) => channel.cameraTag === assetTag);
+  return seat ? `${seat.nvrTag} ch ${seat.channelNumber}` : NOT_RECORDED;
+}
 
-  const { totals } = report;
-  add(
-    `Summary: ${[
-      countOf(totals.assets, 'asset'),
-      countOf(totals.interfaces, 'interface'),
-      countOf(totals.addresses, 'address', 'addresses'),
-      countOf(totals.segments, 'segment'),
-      countOf(totals.connections, 'connection'),
-      countOf(totals.documents, 'document'),
-      countOf(totals.gaps, 'gap'),
-    ].join(', ')}`,
-    9,
-    false,
-    6,
+function columnsFor(category: string): { headers: string[]; widths: number[]; row: (asset: ReportAsset, report: SiteReportDocument) => string[] } {
+  switch (category) {
+    case 'camera':
+      return {
+        headers: ['Tag', 'Name', 'Resolution', 'Lens', 'IR', 'IP rating', 'Firmware', 'Recorder'],
+        widths: [58, 118, 62, 74, 44, 52, 62, 29],
+        row: (asset, report) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'resolution'),
+          spec(asset, 'lens'),
+          spec(asset, 'night_ir_range_m', 'm'),
+          spec(asset, 'ip_rating'),
+          spec(asset, 'firmware_version'),
+          seatOf(report, asset.assetTag),
+        ],
+      };
+    case 'nvr':
+      return {
+        headers: ['Tag', 'Name', 'Channels', 'Storage', 'Cameras on it', 'Status'],
+        widths: [70, 170, 60, 70, 90, 39],
+        row: (asset, report) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'channel_count'),
+          spec(asset, 'storage_capacity_tb', 'TB'),
+          String(report.channels.filter((channel) => channel.nvrTag === asset.assetTag && channel.cameraTag).length),
+          humanize(asset.status),
+        ],
+      };
+    case 'switch':
+      return {
+        headers: ['Tag', 'Name', 'Ports', 'PoE budget', 'Serial', 'Status'],
+        widths: [70, 170, 55, 75, 90, 39],
+        row: (asset) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'port_count'),
+          spec(asset, 'poe_budget_w', 'W'),
+          asset.interfaces.length === 0 ? NOT_RECORDED : String(asset.interfaces.length),
+          humanize(asset.status),
+        ],
+      };
+    case 'router':
+      return {
+        headers: ['Tag', 'Name', 'WAN ports', 'LAN ports', 'Firmware', 'Status'],
+        widths: [70, 160, 65, 65, 100, 39],
+        row: (asset) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'wan_port_count'),
+          spec(asset, 'lan_port_count'),
+          spec(asset, 'firmware_version'),
+          humanize(asset.status),
+        ],
+      };
+    case 'access_point':
+      return {
+        headers: ['Tag', 'Name', 'Wi-Fi', 'Bands', 'Clients', 'PoE', 'Firmware'],
+        widths: [64, 130, 58, 74, 50, 40, 83],
+        row: (asset) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'wifi_standard'),
+          spec(asset, 'bands'),
+          spec(asset, 'max_clients'),
+          spec(asset, 'poe_powered'),
+          spec(asset, 'firmware_version'),
+        ],
+      };
+    case 'firewall':
+      return {
+        headers: ['Tag', 'Name', 'Throughput', 'Sessions', 'Licence expiry', 'Firmware'],
+        widths: [64, 130, 74, 60, 92, 79],
+        row: (asset) => [
+          asset.assetTag,
+          asset.name,
+          spec(asset, 'throughput_mbps', 'Mbps'),
+          spec(asset, 'concurrent_sessions'),
+          spec(asset, 'licence_expiry'),
+          spec(asset, 'firmware_version'),
+        ],
+      };
+    default:
+      return {
+        headers: ['Tag', 'Name', 'Make and model', 'Addresses', 'Status'],
+        widths: [70, 160, 110, 120, 39],
+        row: (asset) => [
+          asset.assetTag,
+          asset.name,
+          [asset.manufacturer, asset.model].filter(Boolean).join(' ') || NOT_RECORDED,
+          asset.interfaces.flatMap((iface) => iface.addresses.map((address) => address.address)).join(', ') ||
+            NOT_RECORDED,
+          humanize(asset.status),
+        ],
+      };
+  }
+}
+
+export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
+  const layout = new ReportLayout(
+    'TechMap by Compu Mob',
+    `${report.siteName} - site report`,
+    `Generated from TechMap records on ${formatReportTime(report.generatedAt)}. Documented facts only; nothing here is live status.`,
   );
 
-  add('Documents', 13, true, 16);
-  if (report.documents.length === 0) {
-    add('No documents are attached to this site.', 9);
+  const { totals } = report;
+
+  layout.space(4);
+  layout.paragraph('SITE REPORT', 9, MUTED);
+  layout.space(2);
+  layout.heading(report.siteName);
+  layout.fact('Customer', report.customerName);
+  layout.fact('Report date', formatReportTime(report.generatedAt));
+  layout.fact(
+    'Recorded',
+    [
+      countOf(totals.assets, 'asset'),
+      countOf(totals.cameras, 'camera'),
+      `${totals.channels} recorder ${totals.channels === 1 ? 'channel' : 'channels'}`,
+      countOf(totals.documents, 'document'),
+    ].join(', '),
+  );
+  layout.space(6);
+
+  layout.heading('Assets');
+  if (report.assets.length === 0) {
+    layout.paragraph('No assets are recorded for this site yet.', 9, MUTED);
   } else {
-    for (const document of report.documents) {
-      add(
-        `${document.title} - ${humanize(document.kind)} - ${document.filename} - v${document.version} - ` +
-          `added ${document.addedAt.slice(0, 10)}`,
-        9,
+    layout.paragraph(
+      'Grouped by type. A field that was never recorded reads "Not recorded" rather than being left blank.',
+      9,
+      MUTED,
+    );
+    for (const category of CATEGORY_ORDER) {
+      const assets = report.assets.filter((asset) => asset.category === category);
+      if (assets.length === 0) continue;
+      layout.subheading(CATEGORY_TITLES[category] ?? humanize(category));
+      const shape = columnsFor(category);
+      const columns: Column[] = shape.headers.map((header, index) => ({ header, width: shape.widths[index] ?? 70 }));
+      layout.table(columns, assets.map((asset) => shape.row(asset, report)));
+    }
+    const unknown = report.assets.filter((asset) => !CATEGORY_ORDER.includes(asset.category));
+    if (unknown.length > 0) {
+      layout.subheading('Other equipment');
+      layout.table(
+        [
+          { header: 'Tag', width: 70 },
+          { header: 'Name', width: 200 },
+          { header: 'Status', width: 80 },
+        ],
+        unknown.map((asset) => [asset.assetTag, asset.name, humanize(asset.status)]),
       );
     }
   }
 
-  add('Assets', 13, true, 16);
-  if (report.assets.length === 0) {
-    add('No assets are recorded for this site.', 9);
-  }
-  for (const asset of report.assets) {
-    add(`${asset.assetTag} - ${asset.name} (${humanize(asset.status)})`, 10, true, 8);
-    const make = [asset.manufacturer, asset.model].filter((part): part is string => Boolean(part)).join(' ');
-    if (make) add(make, 9);
-    if (asset.interfaces.length === 0) add('No interfaces recorded.', 9);
-    for (const iface of asset.interfaces) {
-      const mac = iface.macAddress ? ` - ${iface.macAddress}` : '';
-      add(`  ${iface.name} (${humanize(iface.kind)})${mac}`, 9);
-      if (iface.addresses.length === 0) add('    No address recorded.', 9);
-      for (const address of iface.addresses) {
-        add(`    ${address.address}${address.primary ? ' (primary)' : ''}`, 9);
-      }
+  layout.heading('Cameras against recorder channels');
+  if (report.channels.length === 0) {
+    layout.paragraph('No recorder channels are recorded for this site yet.', 9, MUTED);
+  } else {
+    const byRecorder = new Map<string, SiteReportDocument['channels']>();
+    for (const channel of report.channels) {
+      const list = byRecorder.get(channel.nvrTag) ?? [];
+      list.push(channel);
+      byRecorder.set(channel.nvrTag, list);
+    }
+    for (const [nvrTag, channels] of byRecorder) {
+      const nvrName = channels[0]?.nvrName ?? nvrTag;
+      layout.subheading(`${nvrName} (${nvrTag})`);
+      layout.table(
+        [
+          { header: 'Channel', width: 70 },
+          { header: 'Camera tag', width: 90 },
+          { header: 'Camera', width: 220 },
+          { header: 'State', width: 119 },
+        ],
+        channels.map((channel) => [
+          String(channel.channelNumber),
+          channel.cameraTag ?? '-',
+          channel.cameraName ?? '-',
+          channel.cameraTag ? 'Assigned' : 'Unassigned',
+        ]),
+      );
     }
   }
 
-  add('Segments', 13, true, 16);
+  layout.heading('Networks');
   if (report.segments.length === 0) {
-    add('No segments are recorded for this site.', 9);
-  }
-  for (const segment of report.segments) {
-    const gateway = segment.gateway ? ` - gateway ${segment.gateway}` : '';
-    const vlan = segment.vlan ? ` - VLAN ${segment.vlan.number} ${segment.vlan.name}` : '';
-    const members = `${segment.memberCount} ${segment.memberCount === 1 ? 'member' : 'members'}`;
-    add(`${segment.networkName} / ${segment.name} - ${segment.cidr}${gateway}${vlan} - ${members}`, 9);
+    layout.paragraph('No networks are recorded for this site yet.', 9, MUTED);
+  } else {
+    const byNetwork = new Map<string, SiteReportDocument['segments']>();
+    for (const segment of report.segments) {
+      const list = byNetwork.get(segment.networkName) ?? [];
+      list.push(segment);
+      byNetwork.set(segment.networkName, list);
+    }
+    for (const [networkName, segments] of byNetwork) {
+      layout.subheading(networkName);
+      layout.table(
+        [
+          { header: 'Segment', width: 130 },
+          { header: 'Address range', width: 110 },
+          { header: 'Gateway', width: 100 },
+          { header: 'VLAN', width: 60 },
+          { header: 'Members', width: 99 },
+        ],
+        segments.map((segment) => [
+          segment.name,
+          segment.cidr,
+          segment.gateway ?? NOT_RECORDED,
+          segment.vlan ? String(segment.vlan.number) : NOT_RECORDED,
+          String(segment.memberCount),
+        ]),
+      );
+    }
   }
 
-  add('Connections', 13, true, 16);
-  if (report.connections.length === 0) {
-    add('No connections are recorded for this site.', 9);
-  }
-  for (const connection of report.connections) {
-    const ends = connection.endpoints.length > 0 ? connection.endpoints.join(' <-> ') : 'no end recorded';
-    add(`${connection.label} (${humanize(connection.kind)}): ${ends}`, 9);
-  }
+  layout.heading('Connections');
+  layout.table(
+    [
+      { header: 'Connection', width: 150 },
+      { header: 'Kind', width: 80 },
+      { header: 'Ends', width: 269 },
+    ],
+    report.connections.map((connection) => [
+      connection.label,
+      humanize(connection.kind),
+      connection.endpoints.length > 0 ? connection.endpoints.join(' to ') : NOT_RECORDED,
+    ]),
+    'No connections are recorded for this site yet.',
+  );
 
-  add('Gaps', 13, true, 16);
+  layout.heading('Documents');
+  layout.table(
+    [
+      { header: 'Title', width: 220 },
+      { header: 'Kind', width: 80 },
+      { header: 'Version', width: 60 },
+      { header: 'Added', width: 139 },
+    ],
+    report.documents.map((document) => [
+      document.title,
+      humanize(document.kind),
+      `v${document.version}`,
+      document.addedAt.slice(0, 10),
+    ]),
+    'No documents are filed against this site yet.',
+  );
+
+  layout.heading('What is still missing');
   const { gaps } = report;
-  const gapLines = [
-    ...gaps.undocumentedAssets.map((tag) => `Asset with no interface: ${tag}`),
-    ...gaps.interfacesWithoutAddresses.map((name) => `Interface with no address: ${name}`),
-    ...gaps.segmentsWithoutMembers.map((name) => `Segment with no members: ${name}`),
+  const lines = [
+    ...gaps.undocumentedAssets.map((tag) => `Asset with no interface recorded: ${tag}`),
+    ...gaps.interfacesWithoutAddresses.map((name) => `Interface with no address recorded: ${name}`),
+    ...gaps.segmentsWithoutMembers.map((name) => `Segment with nobody in it: ${name}`),
     ...gaps.connectionsWithoutTwoEnds.map((label) => `Connection with fewer than two ends: ${label}`),
   ];
-  if (gapLines.length === 0) {
-    add('Nothing missing was found in what this report covers.', 9);
-  }
-  for (const line of gapLines) add(line, 9);
-
-  return lines;
-}
-
-/** Wraps one logical line into the physical lines a page can hold. */
-function wrapText(text: string, size: number, width: number): string[] {
-  const maxCharacters = Math.max(8, Math.floor(width / (size * AVERAGE_GLYPH_WIDTH)));
-  const words = text.split(/\s+/).filter((word) => word.length > 0);
-  const physical: string[] = [];
-  let current = '';
-
-  const flush = (): void => {
-    if (current.length > 0) physical.push(current);
-    current = '';
-  };
-
-  for (const word of words) {
-    let remaining = word;
-    while (remaining.length > maxCharacters) {
-      flush();
-      physical.push(remaining.slice(0, maxCharacters));
-      remaining = remaining.slice(maxCharacters);
-    }
-    if (current.length === 0) {
-      current = remaining;
-    } else if (current.length + 1 + remaining.length <= maxCharacters) {
-      current += ` ${remaining}`;
-    } else {
-      flush();
-      current = remaining;
-    }
-  }
-  flush();
-  return physical.length > 0 ? physical : [''];
-}
-
-/**
- * Escapes a string for a PDF literal string.
- *
- * Latin-1 is written as an octal escape, which WinAnsiEncoding reads back as the
- * character it is, so an accented name in a site report survives the round trip. A
- * character outside that range becomes "?", because the report's two fonts cannot
- * draw it and a missing glyph in the middle of a name reads as corruption.
- */
-function escapeText(value: string): string {
-  let out = '';
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 63;
-    if (character === '(') out += '\\(';
-    else if (character === ')') out += '\\)';
-    else if (character === '\\') out += '\\\\';
-    else if (code < 32 || code === 127) out += ' ';
-    else if (code < 127) out += character;
-    else if (code <= 255) out += `\\${code.toString(8).padStart(3, '0')}`;
-    else out += '?';
-  }
-  return out;
-}
-
-function textOperator(text: string, size: number, bold: boolean, y: number): string {
-  const font = bold ? '/F2' : '/F1';
-  return `BT ${font} ${size} Tf 1 0 0 1 ${MARGIN_X} ${y.toFixed(2)} Tm (${escapeText(text)}) Tj ET`;
-}
-
-/** Lays the report out into page content streams, breaking a page when it fills. */
-function paginate(lines: TextLine[], footer: string): string[] {
-  const usableWidth = PAGE_WIDTH - MARGIN_X * 2;
-  const pages: string[][] = [];
-  let current: string[] = [];
-  let y = PAGE_HEIGHT - MARGIN_TOP;
-
-  const startPage = (): void => {
-    current = [];
-    pages.push(current);
-    y = PAGE_HEIGHT - MARGIN_TOP;
-  };
-  startPage();
-
-  for (const line of lines) {
-    for (const physical of wrapText(line.text, line.size, usableWidth)) {
-      const height = line.size * 1.35;
-      if (y - height - line.spaceBefore < MARGIN_BOTTOM) startPage();
-      y -= line.spaceBefore;
-      current.push(textOperator(physical, line.size, line.bold, y));
-      y -= height;
-    }
+  if (lines.length === 0) {
+    layout.paragraph('Nothing in what this report covers is missing.', 9, MUTED);
+  } else {
+    for (const line of lines) layout.paragraph(`- ${line}`, 9, INK);
   }
 
-  const total = pages.length;
-  return pages.map((operators, index) => {
-    const footerText = `${footer} - page ${index + 1} of ${total}`;
-    return `${operators.join('\n')}\n${textOperator(footerText, 8, false, MARGIN_BOTTOM / 2)}`;
-  });
+  layout.space(8);
+  layout.paragraph(
+    'Every line in this report was recorded by a person in TechMap. Nothing here is a live reading from a device, and an asset marked planned has not been installed.',
+    8,
+    MUTED,
+  );
+
+  return layout.toBuffer();
 }
 
-export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
-  const contents = paginate(buildLines(report), `${report.siteName} site documentation`);
-
-  const objects: string[] = [];
-  const kids: string[] = [];
-  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
-  objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
-
-  contents.forEach((content, index) => {
-    const pageObject = 5 + index * 2;
-    const contentObject = pageObject + 1;
-    kids.push(`${pageObject} 0 R`);
-    objects[pageObject] =
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}] ` +
-      `/Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentObject} 0 R >>`;
-    objects[contentObject] =
-      `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`;
-  });
-
-  objects[2] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${contents.length} >>`;
-
-  const chunks: Buffer[] = [];
-  let offset = 0;
-  const write = (text: string): void => {
-    const bytes = Buffer.from(text, 'latin1');
-    chunks.push(bytes);
-    offset += bytes.length;
-  };
-
-  // The second line marks the file as binary, which is what a transfer agent needs
-  // to leave it alone.
-  write('%PDF-1.4\n');
-  write('%\u00e2\u00e3\u00cf\u00d3\n');
-
-  const count = objects.length;
-  const offsets: number[] = [];
-  for (let index = 1; index < count; index += 1) {
-    offsets[index] = offset;
-    write(`${index} 0 obj\n${objects[index] ?? ''}\nendobj\n`);
-  }
-
-  const xrefOffset = offset;
-  write(`xref\n0 ${count}\n0000000000 65535 f \n`);
-  for (let index = 1; index < count; index += 1) {
-    write(`${String(offsets[index] ?? 0).padStart(10, '0')} 00000 n \n`);
-  }
-  write(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
-
-  return Buffer.concat(chunks);
-}
-
-/** A filename a person can recognise in a downloads folder. */
+/** A filename a client can receive without it looking like a machine wrote it. */
 export function siteReportPdfFilename(report: SiteReportDocument): string {
   const slug = report.siteName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 60);
-  return `site-report-${slug || 'site'}.pdf`;
+  return `${slug === '' ? 'site' : slug}-site-report-${report.generatedAt.slice(0, 10)}.pdf`;
 }

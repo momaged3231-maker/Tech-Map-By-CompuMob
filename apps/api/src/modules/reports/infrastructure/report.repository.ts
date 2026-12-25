@@ -30,10 +30,12 @@ export class ReportRepository {
       asset_tag: string;
       name: string;
       status: string;
+      category: string;
+      specs: Record<string, string | number>;
       manufacturer_name: string | null;
       model_name: string | null;
     }>(
-      `select a.asset_tag, a.name, a.status::text as status,
+      `select a.asset_tag, a.name, a.status::text as status, a.category, a.specs,
               m.name as manufacturer_name, d.name as model_name
          from assets a
          left join manufacturers m on m.id = a.manufacturer_id and m.tenant_id = a.tenant_id
@@ -151,14 +153,42 @@ export class ReportRepository {
       [tenantId, siteId],
     );
 
+    // The channel map, read for the same site. An NVR with no channels has none
+    // recorded, which the report says rather than pretending the recorder is empty.
+    const channels = await client.query<{
+      nvr_tag: string;
+      nvr_name: string;
+      channel_number: number;
+      camera_tag: string | null;
+      camera_name: string | null;
+    }>(
+      `select nvr.asset_tag as nvr_tag, nvr.name as nvr_name, c.channel_number,
+              camera.asset_tag as camera_tag, camera.name as camera_name
+         from nvr_channels c
+         join assets nvr on nvr.id = c.nvr_asset_id and nvr.tenant_id = c.tenant_id
+         left join assets camera on camera.id = c.camera_asset_id and camera.tenant_id = c.tenant_id
+        where c.tenant_id = $1 and nvr.site_id = $2 and nvr.archived_at is null
+        order by nvr.asset_tag, c.channel_number`,
+      [tenantId, siteId],
+    );
+
     return {
       site: { name: header.site_name, customerName: header.customer_name },
       assets: assets.rows.map((row) => ({
         assetTag: row.asset_tag,
         name: row.name,
         status: row.status,
+        category: row.category,
+        specs: row.specs ?? {},
         manufacturerName: row.manufacturer_name,
         modelName: row.model_name,
+      })),
+      channels: channels.rows.map((row) => ({
+        nvrTag: row.nvr_tag,
+        nvrName: row.nvr_name,
+        channelNumber: row.channel_number,
+        cameraTag: row.camera_tag,
+        cameraName: row.camera_name,
       })),
       interfaces: interfaces.rows.map((row) => ({
         assetTag: row.asset_tag,

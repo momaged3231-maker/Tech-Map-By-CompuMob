@@ -25,9 +25,22 @@ export interface ReportAsset {
   assetTag: string;
   name: string;
   status: string;
+  /** Camera, recorder, switch and so on: what the device is, in the client's words. */
+  category: string;
+  /** The per-type fields as recorded. A missing key is "not recorded", not zero. */
+  specs: Record<string, string | number>;
   manufacturer: string | null;
   model: string | null;
   interfaces: ReportInterface[];
+}
+
+/** One channel of a recorder, whether or not a camera is on it. */
+export interface ReportChannel {
+  nvrTag: string;
+  nvrName: string;
+  channelNumber: number;
+  cameraTag: string | null;
+  cameraName: string | null;
 }
 
 export interface ReportSegment {
@@ -71,6 +84,8 @@ export interface SiteReportDocument {
   customerName: string;
   generatedAt: string;
   assets: ReportAsset[];
+  /** The recorder channel map, grouped by recorder when the report is rendered. */
+  channels: ReportChannel[];
   segments: ReportSegment[];
   connections: ReportConnection[];
   /** The current version of each document attached to the site or to its assets. */
@@ -79,6 +94,8 @@ export interface SiteReportDocument {
   /** Counts for the summary line, derived, so the page cannot contradict itself. */
   totals: {
     assets: number;
+    cameras: number;
+    channels: number;
     interfaces: number;
     addresses: number;
     segments: number;

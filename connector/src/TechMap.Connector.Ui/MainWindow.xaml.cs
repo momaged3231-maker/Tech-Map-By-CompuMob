@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using TechMap.Connector.Core.Control;
 
 namespace TechMap.Connector.Ui;
 
@@ -23,6 +24,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        FitToScreen();
         DataContext = _view;
 
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
@@ -32,11 +34,61 @@ public partial class MainWindow : Window
         Loaded += (_, _) => _view.Refresh();
     }
 
+    /// <summary>
+    /// The window is laid out in device-independent units, so on a laptop at 150% its default
+    /// size is wider and taller than the screen in pixels. Clamping it to the work area is what
+    /// stops it opening half off-screen with its buttons unreachable - and the minimum size has
+    /// to come down with it, or the window cannot be made to fit at all.
+    /// </summary>
+    private void FitToScreen()
+    {
+        var area = SystemParameters.WorkArea;
+
+        if (area.Width <= 0 || area.Height <= 0)
+        {
+            return;
+        }
+
+        MinWidth = Math.Min(MinWidth, area.Width);
+        MinHeight = Math.Min(MinHeight, area.Height);
+        MaxWidth = area.Width;
+        MaxHeight = area.Height;
+        Width = Math.Min(Width, area.Width);
+        Height = Math.Min(Height, area.Height);
+    }
+
     private void OnRefresh(object sender, RoutedEventArgs e) => _view.Refresh();
+
+    /// <summary>
+    /// Start or stop the service. Windows asks for permission on a copy of this program that
+    /// does only this, so the window the person is looking at stays unelevated.
+    /// </summary>
+    private async void OnChangeService(object sender, RoutedEventArgs e)
+    {
+        var command = _view.ServiceRunning ? ServiceCommand.Stop : ServiceCommand.Start;
+
+        _view.ServiceBusy = true;
+
+        try
+        {
+            var sentence = await ServiceControl.ChangeAsync(command);
+
+            _view.Refresh();
+            _view.Report(sentence);
+        }
+        finally
+        {
+            _view.ServiceBusy = false;
+            _view.Refresh();
+        }
+    }
 
     private async void OnScanNow(object sender, RoutedEventArgs e)
     {
-        ScanButton.IsEnabled = false;
+        // Whether the button can be pressed is the view's decision, not this handler's: it is
+        // disabled while the request is in flight and while a scan is running, and the rail
+        // says which of those it is.
+        _view.ScanRequesting = true;
         ScanButton.Content = "Asking the service...";
 
         try
@@ -60,11 +112,12 @@ public partial class MainWindow : Window
         }
         finally
         {
-            // The button comes back after a moment either way: a scan can take minutes, and a
-            // disabled button for that long reads as a frozen window.
+            _view.ScanRequesting = false;
+
+            // The label comes back after a moment either way: a scan can take minutes, and a
+            // button stuck on "Scanning..." for that long reads as a frozen window.
             await Task.Delay(TimeSpan.FromSeconds(3));
             ScanButton.Content = "Scan now";
-            ScanButton.IsEnabled = true;
         }
     }
 

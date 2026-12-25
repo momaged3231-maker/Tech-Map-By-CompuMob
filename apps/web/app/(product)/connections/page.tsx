@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
+import { RowMenu } from '@/components/ui/menu';
 import { Pager } from '@/components/pager';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
 import {
@@ -43,6 +44,9 @@ interface Endpoint {
   position: number;
   interfaceId: string | null;
   assetId: string | null;
+  assetTag?: string | null;
+  assetName?: string | null;
+  interfaceName?: string | null;
 }
 
 interface Connection {
@@ -95,12 +99,27 @@ export default function ConnectionsPage() {
     }
   }
 
+  /**
+   * One end, in the words a person uses: the asset and the port.
+   *
+   * The server resolves both names onto the endpoint, so this works for a connection on a site
+   * that is not the one currently picked - which is the whole reason the list opens on all
+   * sites. It falls back to the asset list, then to the id, and only then admits it does not
+   * know: an end that has been deleted should read as unknown rather than as a uuid.
+   */
   function describe(endpoint: Endpoint): string {
-    if (endpoint.interfaceId) return `interface ${endpoint.interfaceId.slice(0, 8)}`;
-    if (endpoint.assetId) {
-      const asset = (assets.data ?? []).find((candidate) => candidate.id === endpoint.assetId);
-      return asset ? `${asset.assetTag} ${asset.name}` : endpoint.assetId.slice(0, 8);
+    const asset =
+      endpoint.assetTag || endpoint.assetName
+        ? [endpoint.assetTag, endpoint.assetName].filter(Boolean).join(' ')
+        : ((assets.data ?? []).find((candidate) => candidate.id === endpoint.assetId)?.name ?? '');
+
+    if (endpoint.interfaceName) {
+      return asset ? `${asset} · ${endpoint.interfaceName}` : endpoint.interfaceName;
     }
+
+    if (asset) return asset;
+
+    if (endpoint.assetId) return `asset ${endpoint.assetId.slice(0, 8)}`;
     return 'unknown end';
   }
 
@@ -356,13 +375,18 @@ export default function ConnectionsPage() {
                           <StatusPill status={connection.archivedAt ? 'archived' : 'active'} />
                         </td>
                         <td data-label="Actions" className="table__actions">
-                          <ArchiveButton
-                            resource="connection"
-                            id={connection.id}
-                            archivedAt={connection.archivedAt}
-                            onDone={() => connections.reload()}
-                            onError={setMessage}
-                          />
+                          {/* A connection has no primary action of its own - reading it is the
+                              point - so its one action lives in the overflow, where every other
+                              row keeps its secondary actions. */}
+                          <RowMenu label={`More actions for this ${connection.kind} connection`}>
+                            <ArchiveButton
+                              resource="connection"
+                              id={connection.id}
+                              archivedAt={connection.archivedAt}
+                              onDone={() => connections.reload()}
+                              onError={setMessage}
+                            />
+                          </RowMenu>
                         </td>
                       </tr>
                     );

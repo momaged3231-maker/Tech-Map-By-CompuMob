@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="TechMap Connector"
-        Width="980" Height="640" MinWidth="820" MinHeight="520"
+        Width="1120" Height="720" MinWidth="820" MinHeight="520"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource CanvasBrush}"
         FontFamily="{StaticResource SansFont}"
@@ -88,11 +88,18 @@
           </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2" Margin="16,0,16,16">
-          <TextBlock Text="{Binding Note}" Style="{StaticResource RailNote}" Margin="0,0,0,0" />
-          <Button Content="Open the connector panel" Style="{StaticResource LinkButton}" Click="OnOpenPanel" HorizontalAlignment="Stretch" Margin="0,12,0,0" />
-          <Button Content="Open the data folder" Style="{StaticResource LinkButton}" Click="OnOpenDataFolder" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
-        </StackPanel>
+        <!--
+          The footer is its own row with its own background and a line above it, so a long
+          status above it can never paint over these two links: the rail scrolls, this does not.
+        -->
+        <Border Grid.Row="2" Background="{StaticResource Ink800Brush}" BorderBrush="{StaticResource InkLineBrush}"
+                BorderThickness="0,1,0,0" Padding="16,14,16,16">
+          <StackPanel>
+            <TextBlock Text="{Binding Note}" Style="{StaticResource RailNote}" Margin="0,0,0,10" />
+            <Button Content="Open the connector panel" Style="{StaticResource LinkButton}" Click="OnOpenPanel" HorizontalAlignment="Stretch" />
+            <Button Content="Open the data folder" Style="{StaticResource LinkButton}" Click="OnOpenDataFolder" HorizontalAlignment="Stretch" Margin="0,8,0,0" />
+          </StackPanel>
+        </Border>
       </Grid>
     </Border>
 
@@ -101,7 +108,7 @@
       on a wide screen is harder to read than the same table at a sensible width, and the cap is
       what stops the name column from becoming the widest thing in the product.
     -->
-    <Grid Grid.Column="1" Margin="24,20,24,16" MaxWidth="1000" HorizontalAlignment="Center">
+    <Grid Grid.Column="1" Margin="24,20,24,16" MaxWidth="1040" HorizontalAlignment="Center">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="Auto" />

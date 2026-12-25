@@ -83,7 +83,7 @@ public sealed class ConnectorWorker : BackgroundService
                 // The tray and the log both need the code, not a stack trace: the code is what
                 // the runbook maps to a sentence a technician can act on.
                 _log.LogWarning("API refused: {Code} {Message}", exception.Code, exception.Message);
-                Status.Write(_settings.ResolvedDataDirectory, "stopped", exception.Code, _spool.Count, _spool.OldestAt);
+                Status.Write(_settings.ResolvedDataDirectory, "error", exception.Code, _spool.Count, _spool.OldestAt, exception.Message, _settings.ApiBaseUrl);
             }
             catch (Exception exception)
             {
@@ -125,7 +125,7 @@ public sealed class ConnectorWorker : BackgroundService
                 _agentVersion),
             cancellationToken);
 
-        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
+        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
 
         if (response.ScanRequested)
         {
@@ -164,14 +164,14 @@ public sealed class ConnectorWorker : BackgroundService
             // No consent is a normal state, not an error: the site simply has not been allowed
             // to be scanned, and the tray says so in a sentence a person can act on.
             _log.LogInformation("No consent for site {SiteId}; not scanning.", _settings.SiteId);
-            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "NO_CONSENT", _spool.Count, _spool.OldestAt);
+            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "NO_CONSENT", _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
             return;
         }
 
         if (handshake.Consent.ExpiresAt is { } expiresAt && expiresAt <= DateTimeOffset.UtcNow)
         {
             _log.LogWarning("Consent {ConsentId} expired at {ExpiresAt}.", handshake.Consent.Id, expiresAt);
-            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "CONSENT_EXPIRED", _spool.Count, _spool.OldestAt);
+            Status.Write(_settings.ResolvedDataDirectory, "no-consent", "CONSENT_EXPIRED", _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
             return;
         }
 
@@ -195,7 +195,7 @@ public sealed class ConnectorWorker : BackgroundService
         var runId = Guid.NewGuid().ToString("D");
         var startedAt = DateTimeOffset.UtcNow;
 
-        Status.Write(_settings.ResolvedDataDirectory, "scanning", null, _spool.Count, _spool.OldestAt);
+        Status.Write(_settings.ResolvedDataDirectory, "scanning", null, _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
         _runtime.EnterScan();
 
         try
@@ -272,7 +272,7 @@ public sealed class ConnectorWorker : BackgroundService
             var observations = Observations.From(result, handshake.Consent.Id);
             await _spool.EnqueueAsync("observations", JsonSerializer.Serialize(observations, Json), cancellationToken);
 
-            Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
+            Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
             Status.WriteLastRun(_settings.ResolvedDataDirectory, result.FinishedAt);
         }
         finally

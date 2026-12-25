@@ -127,6 +127,7 @@ public static class ConnectorState
         "no-consent" => "not allowed to scan this site",
         "no-credentials" => "SNMP credentials are not set",
         "send-failed" => "found devices but could not send them",
+        "error" => "the last pass failed",
         "stopped" => "stopped: needs attention",
         "idle" => "idle",
         null or "" => "the service has not reported yet",

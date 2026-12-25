@@ -50,6 +50,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private string _stoppedText = "Nothing is being scanned or sent until the agent runs.";
     private bool _scanBusy;
     private bool _scanRequesting;
+    private DateTimeOffset _logReadAt = DateTimeOffset.MinValue;
+    private bool _logReading;
     private System.Windows.Media.Brush _stateBrush = System.Windows.Media.Brushes.Gray;
     private System.Windows.Media.Brush _stateInk = System.Windows.Media.Brushes.White;
     private System.Windows.Media.Brush _serviceBrush = System.Windows.Media.Brushes.Transparent;
@@ -221,11 +223,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
             ? "Nothing is being scanned or sent. Start the agent and it will enrol, scan and send on its own."
             : $"It last reported {ConnectorState.Describe(status.State)} at {asOf} and has done nothing since. Nothing is scanned or sent until it runs again.";
 
-        ReportText = service.Running
-            ? string.Empty
-            : status is null
-                ? "The service is not running and has not reported yet."
-                : $"The service is not running. The numbers here are what it last reported at {asOf}.";
+        // The state pill is the last thing the agent said, not a claim about right now. Saying
+        // when it said it is what stops "the last pass failed" from reading as "the service is
+        // dead" while Windows says the service is running.
+        ReportText = status is null
+            ? "The agent has not written a report yet."
+            : service.Running
+                ? $"Last report {asOf}."
+                : $"The service is not running. These are the numbers from its last report at {asOf}.";
 
         if (!service.Installed)
         {
@@ -305,7 +310,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
         ScanBusy = status?.State == "scanning";
         OnPropertyChanged(nameof(ShowEmpty));
-        LogText = ReadLog();
+
+        // The event log is the expensive part of a refresh: reading the whole Application log
+        // every five seconds on the UI thread is what made the window feel like the machine had
+        // hung. It is read from the newest entry backwards, off the UI thread, at most twice a
+        // minute, and everything else on this screen stays on the five-second cadence.
+        if (DateTimeOffset.UtcNow - _logReadAt > TimeSpan.FromSeconds(30) && !_logReading)
+        {
+            _logReading = true;
+
+            _ = Task.Run(() =>
+            {
+                var text = ReadLog();
+
+                System.Windows.Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    LogText = text;
+                    _logReadAt = DateTimeOffset.UtcNow;
+                    _logReading = false;
+                });
+            });
+        }
     }
 
     private void SetState(string text, string tone, string detail)
@@ -376,13 +401,23 @@ public sealed class MainViewModel : INotifyPropertyChanged
             }
 
             var log = new EventLog("Application");
-            var lines = log.Entries
-                .Cast<EventLogEntry>()
-                .Where(entry => string.Equals(entry.Source, "TechMap Connector", StringComparison.OrdinalIgnoreCase))
-                .Reverse()
-                .Take(40)
-                .Select(entry => $"{entry.TimeGenerated:HH:mm:ss}  {Level(entry.EntryType)}  {entry.Message.Trim()}")
-                .ToList();
+            var entries = log.Entries;
+            var lines = new List<string>();
+
+            // Newest first, and stop at forty. Enumerating the collection from the start reads
+            // and formats every entry in the log - thousands of them on a busy machine - which
+            // is a lot of work to show forty lines.
+            for (var index = entries.Count - 1; index >= 0 && lines.Count < 40; index--)
+            {
+                var entry = entries[index];
+
+                if (!string.Equals(entry.Source, "TechMap Connector", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                lines.Add($"{entry.TimeGenerated:HH:mm:ss}  {Level(entry.EntryType)}  {entry.Message.Trim()}");
+            }
 
             return lines.Count == 0
                 ? "The agent has not logged anything yet."

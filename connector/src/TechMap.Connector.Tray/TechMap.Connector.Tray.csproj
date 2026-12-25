@@ -9,5 +9,9 @@
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>TechMap.Connector.Tray</RootNamespace>
+    <!-- One file, compressed: 162 MB of self-contained runtime becomes about 72 MB. The
+         trade-off is a little decompression work on first start, which is cheaper than
+         writing the whole payload to disk uncompressed. -->
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
 </Project>

@@ -883,9 +883,13 @@ test('the storage bucket is created with the limits the API enforces', async () 
   assert.equal(Number(bucket.rows[0].file_size_limit), 26214400);
   assert.deepEqual([...bucket.rows[0].allowed_mime_types].sort(), [
     'application/pdf',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'image/jpeg',
     'image/png',
     'image/webp',
+    'text/csv',
+    'text/plain',
   ]);
 
   // The bucket and the API cannot drift apart silently: both numbers come from the

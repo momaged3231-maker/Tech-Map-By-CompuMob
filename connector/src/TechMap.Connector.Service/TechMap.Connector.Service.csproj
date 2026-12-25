@@ -21,6 +21,16 @@
     smaller package.
   -->
   <Target Name="PublishConnectorWindow" AfterTargets="Publish">
+    <!--
+      Restore first, in this same invocation. A nested MSBuild call does not restore by
+      itself, and the installer job publishes this project with a runtime identifier, so
+      without this the window's assets file is missing and the MSI job fails on a project
+      that built perfectly a moment earlier.
+    -->
+    <MSBuild
+        Projects="..\TechMap.Connector.Ui\TechMap.Connector.Ui.csproj"
+        Targets="Restore"
+        Properties="Configuration=$(Configuration);RuntimeIdentifier=$(RuntimeIdentifier)" />
     <MSBuild
         Projects="..\TechMap.Connector.Ui\TechMap.Connector.Ui.csproj"
         Targets="Publish"

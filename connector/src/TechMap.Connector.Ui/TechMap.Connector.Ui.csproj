@@ -9,6 +9,9 @@
     <!-- The window is the control surface, not the scanner: it never needs elevation to look
          at the agent or to ask for a scan. Starting and stopping the service asks Windows. -->
     <ApplicationIcon />
+    <!-- The installer publishes the window for win-x64, so a restore has to produce assets
+         for that runtime; without this the publish fails asking for a restore it just ran. -->
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
   <ItemGroup>

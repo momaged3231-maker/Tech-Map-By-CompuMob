@@ -1,0 +1,2 @@
+-- Restoring this trigger restores the failure: the table has no updated_at column.
+-- Kept for symmetry with the up migration only.

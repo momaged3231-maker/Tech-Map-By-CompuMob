@@ -51,16 +51,16 @@ begin
   -- invents an identifier a client will read as theirs. Passing NULL explicitly would
   -- override that default and hit the not-null constraint instead.
   if p_asset_tag is null then
-    insert into assets (tenant_id, site_id, name, serial_number, category, provenance, notes, created_by)
-    values (p_tenant_id, candidate.site_id, p_name, candidate.serial_number, p_category, 'observed',
+    insert into assets (tenant_id, site_id, name, serial_number, category, provenance, status, notes, created_by)
+    values (p_tenant_id, candidate.site_id, p_name, candidate.serial_number, p_category, 'observed', 'active',
             concat('Found by a scan: ', seen_sentence,
                    '. The type and the fields on this asset were not filled in from the scan; record them from the device.',
                    case when p_note is not null then ' ' || p_note else '' end),
             p_user_id)
     returning id into new_asset_id;
   else
-    insert into assets (tenant_id, site_id, asset_tag, name, serial_number, category, provenance, notes, created_by)
-    values (p_tenant_id, candidate.site_id, p_asset_tag, p_name, candidate.serial_number, p_category, 'observed',
+    insert into assets (tenant_id, site_id, asset_tag, name, serial_number, category, provenance, status, notes, created_by)
+    values (p_tenant_id, candidate.site_id, p_asset_tag, p_name, candidate.serial_number, p_category, 'observed', 'active',
             concat('Found by a scan: ', seen_sentence,
                    '. The type and the fields on this asset were not filled in from the scan; record them from the device.',
                    case when p_note is not null then ' ' || p_note else '' end),

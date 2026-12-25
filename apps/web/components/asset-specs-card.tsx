@@ -3,8 +3,10 @@
 import { useState } from 'react';
 import {
   ASSET_SPEC_FIELDS,
+  ASSET_STATUSES,
   type AssetCategory,
   type AssetSpecs,
+  type AssetStatus,
   type AssetSummary,
 } from '@techmap/contracts';
 import { Badge, Card, CardHead, Field, Kv, ResourceAlerts } from '@/components/ui';
@@ -30,6 +32,7 @@ export function AssetSpecsCard({
   const category: AssetCategory = asset.category;
   const fields = ASSET_SPEC_FIELDS[category] ?? [];
   const [editing, setEditing] = useState(false);
+  const [status, setStatus] = useState<AssetStatus>(asset.status);
   const [draft, setDraft] = useState<Record<string, string>>(() =>
     Object.fromEntries(fields.map((field) => [field.key, String(asset.specs?.[field.key] ?? '')])),
   );
@@ -50,7 +53,7 @@ export function AssetSpecsCard({
       }
       const response = await apiFetch(`/api/v1/assets/${asset.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ specs }),
+        body: JSON.stringify({ specs, status }),
       });
       if (!response.ok) {
         const problem = await readApiError(response);
@@ -96,6 +99,20 @@ export function AssetSpecsCard({
         ) : null}
         {editing ? (
           <div className="form-grid">
+            <Field label="Status" htmlFor="spec-status" hint="Planned until the device is actually in.">
+              <select
+                id="spec-status"
+                className="select"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as AssetStatus)}
+              >
+                {ASSET_STATUSES.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </select>
+            </Field>
             {fields.map((field) => (
               <Field key={field.key} label={field.label} htmlFor={`spec-${field.key}`}>
                 {field.kind === 'enum' ? (

@@ -135,7 +135,7 @@ export default function AssetDetailPage() {
         />
       ) : null}
 
-      {record?.category === 'nvr' ? <NvrChannelGrid key={specVersion} nvr={record} /> : null}
+      {record?.category === 'nvr' ? <NvrChannelGrid nvr={record} refreshKey={specVersion} /> : null}
 
       {record?.category === 'camera' ? <AssetRecorderCard asset={record} /> : null}
 

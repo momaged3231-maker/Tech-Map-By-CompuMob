@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { AssetSummary, NvrChannelSummary } from '@techmap/contracts';
 import { Badge, Card, CardHead, EmptyState, LoadingState, ResourceAlerts } from '@/components/ui';
@@ -16,7 +16,7 @@ import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
  * this screen only makes the refusal readable, so a camera already on another channel
  * comes back as a sentence naming that channel.
  */
-export function NvrChannelGrid({ nvr }: { nvr: AssetSummary }) {
+export function NvrChannelGrid({ nvr, refreshKey = 0 }: { nvr: AssetSummary; refreshKey?: number }) {
   const channels = useApi<NvrChannelSummary[]>(`/api/v1/assets/${nvr.id}/channels`);
   const cameras = usePagedApi<AssetSummary>(`/api/v1/assets?siteId=${nvr.siteId}&category=camera`);
   const [picking, setPicking] = useState<number | null>(null);
@@ -26,6 +26,14 @@ export function NvrChannelGrid({ nvr }: { nvr: AssetSummary }) {
 
   const rows = channels.data ?? [];
   const cameraRows = cameras.data ?? [];
+
+  // The count changed above this card, so the channel list has to be read again: a
+  // remount alone would show the copy useApi cached a moment ago.
+  useEffect(() => {
+    if (refreshKey === 0) return;
+    channels.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refreshKey]);
 
   async function assign(channelNumber: number, cameraAssetId: string | null) {
     setBusyChannel(channelNumber);

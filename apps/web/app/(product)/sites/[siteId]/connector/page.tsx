@@ -34,6 +34,12 @@ interface Heartbeat {
   receivedAt: string;
 }
 
+interface HeartbeatError {
+  code: string | null;
+  message: string | null;
+  recordedAt: string;
+}
+
 interface IssuedCode {
   code: string;
   expiresAt: string;
@@ -50,6 +56,34 @@ const day = (value: string) => new Date(value).toLocaleDateString();
  * permission is one tick with a date, which is what the product owner asked for; the ranges sit
  * beside it because an agent that does not know what it may walk cannot walk anything.
  */
+/**
+ * One sentence a technician can act on, built from what the connector actually reported.
+ *
+ * A status token beside an empty reason reads as a contradiction - "send-failed", 0 waiting,
+ * nothing queued - so the sentence says what happened, when it happened, and what is waiting.
+ */
+function describeHeartbeat(beat: Heartbeat, error: HeartbeatError | null): string {
+  const at = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : 'a time it did not record');
+  const waiting =
+    beat.spoolDepth === 0
+      ? 'nothing is waiting to go'
+      : `${beat.spoolDepth} ${beat.spoolDepth === 1 ? 'scan is' : 'scans are'} waiting to go`;
+  switch (beat.state) {
+    case 'send-failed':
+      return `The last send to the server failed at ${at(error?.recordedAt ?? beat.lastRunAt ?? beat.receivedAt)}, and ${waiting}.`;
+    case 'scanning':
+    case 'running':
+      return `It is scanning now; the last finished scan was at ${at(beat.lastRunAt)}, and ${waiting}.`;
+    case 'ok':
+    case 'healthy':
+    case 'idle':
+    case 'ready':
+      return `It is running and last reported at ${at(beat.receivedAt)}, and ${waiting}.`;
+    default:
+      return `It last reported at ${at(beat.receivedAt)} saying it was "${beat.state}", and ${waiting}.`;
+  }
+}
+
 export default function SiteConnectorPage() {
   const params = useParams<{ siteId: string }>();
   const siteId = params?.siteId ?? '';
@@ -57,7 +91,7 @@ export default function SiteConnectorPage() {
   const site = useApi<SiteSummary>(siteId ? `/api/v1/sites/${siteId}` : null);
   const discovery = useApi<Discovery>(siteId ? `/api/v1/sites/${siteId}/discovery` : null);
   const settings = useApi<{ snmpV2cAllowed: boolean }>('/api/v1/tenant/connector-settings');
-  const heartbeat = useApi<{ lastHeartbeat: Heartbeat | null }>(siteId ? `/api/v1/sites/${siteId}/connector-state` : null);
+  const heartbeat = useApi<{ lastHeartbeat: Heartbeat | null; lastError: HeartbeatError | null }>(siteId ? `/api/v1/sites/${siteId}/connector-state` : null);
 
   useBreadcrumbs([
     { label: 'Sites', href: '/sites' },
@@ -168,9 +202,11 @@ export default function SiteConnectorPage() {
         <CardHead
           title="What the connector last reported"
           sub={
-            heartbeat.data?.lastHeartbeat
-              ? `Received ${new Date(heartbeat.data.lastHeartbeat.receivedAt).toLocaleString()}, agent ${heartbeat.data.lastHeartbeat.agentVersion}.`
-              : 'This site has no connector reporting yet.'
+            heartbeat.busy
+              ? 'Loading what the connector last reported.'
+              : heartbeat.data?.lastHeartbeat
+                ? `Received ${new Date(heartbeat.data.lastHeartbeat.receivedAt).toLocaleString()}, agent ${heartbeat.data.lastHeartbeat.agentVersion}.`
+                : 'This site has no connector reporting yet.'
           }
         />
         <ResourceAlerts resource={heartbeat} what="the connector's report" />
@@ -178,8 +214,8 @@ export default function SiteConnectorPage() {
           <LoadingState label="Loading the connector's report" rows={2} />
         ) : heartbeat.data?.lastHeartbeat ? (
           <CardBody>
+            <p>{describeHeartbeat(heartbeat.data.lastHeartbeat, heartbeat.data.lastError)}</p>
             <div className="stat-row">
-              <Stat label="State" value={heartbeat.data.lastHeartbeat.state} hint="What the agent says it is doing" />
               <Stat
                 label="Waiting to send"
                 value={heartbeat.data.lastHeartbeat.spoolDepth}
@@ -199,14 +235,20 @@ export default function SiteConnectorPage() {
                 hint="When the agent last finished a scan"
               />
             </div>
-            {heartbeat.data.lastHeartbeat.lastErrorMessage || heartbeat.data.lastHeartbeat.lastErrorCode ? (
+            {heartbeat.data.lastError ? (
               <div className="alert alert--error" role="alert">
                 <div className="alert__body">
-                  {heartbeat.data.lastHeartbeat.lastErrorCode ? `${heartbeat.data.lastHeartbeat.lastErrorCode}: ` : ''}
-                  {heartbeat.data.lastHeartbeat.lastErrorMessage ?? 'The agent reported an error without a message.'}
+                  {heartbeat.data.lastError.message ??
+                    'The agent reported a failure but sent no message with it.'}{' '}
+                  <span className="muted">
+                    {heartbeat.data.lastError.code ? `${heartbeat.data.lastError.code}, ` : ''}
+                    recorded {new Date(heartbeat.data.lastError.recordedAt).toLocaleString()}.
+                  </span>
                 </div>
               </div>
-            ) : null}
+            ) : (
+              <p className="muted">No error has been reported for this site.</p>
+            )}
           </CardBody>
         ) : (
           <CardBody>

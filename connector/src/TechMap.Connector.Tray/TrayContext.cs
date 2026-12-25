@@ -38,6 +38,7 @@ public sealed class TrayContext : ApplicationContext
         _why = new ToolStripMenuItem("Why the last attempt failed...", null, (_, _) => ShowWhy()) { Visible = false };
         menu.Items.Add(_why);
 
+        menu.Items.Add("Open the connector window...", null, (_, _) => OpenWindow());
         menu.Items.Add("Open the connector panel", null, (_, _) => OpenPanel());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit the tray (the service keeps running)", null, (_, _) => ExitThread());
@@ -226,6 +227,24 @@ public sealed class TrayContext : ApplicationContext
         {
             return null;
         }
+    }
+
+    private void OpenWindow()
+    {
+        // The window is the control surface: what was found, and Scan now. The tray keeps the
+        // one-glance state and hands anything with a button in it to the window.
+        var exe = Path.Combine(AppContext.BaseDirectory, "TechMap.Connector.Ui.exe");
+        if (!File.Exists(exe))
+        {
+            MessageBox.Show(
+                $"The connector window was not found next to the tray ({exe}). Reinstall the connector.",
+                "TechMap Connector",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true });
     }
 
     private void OpenPanel()

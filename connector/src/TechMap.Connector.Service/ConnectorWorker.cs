@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
+using TechMap.Connector.Core.Diagnostics;
 using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Model;
 using TechMap.Connector.Core.Spool;
@@ -25,6 +26,7 @@ public sealed class ConnectorWorker : BackgroundService
     private readonly ISpoolStore _spool;
     private readonly ISnmpWalkerFactory _walkers;
     private readonly ConnectorSettings _settings;
+    private readonly ConnectorRuntime _runtime;
     private readonly ILogger<ConnectorWorker> _log;
     private readonly string _agentVersion;
 
@@ -33,12 +35,14 @@ public sealed class ConnectorWorker : BackgroundService
         ISpoolStore spool,
         ISnmpWalkerFactory walkers,
         ConnectorSettings settings,
+        ConnectorRuntime runtime,
         ILogger<ConnectorWorker> log)
     {
         _api = api;
         _spool = spool;
         _walkers = walkers;
         _settings = settings;
+        _runtime = runtime;
         _log = log;
         _agentVersion = typeof(ConnectorWorker).Assembly.GetName().Version?.ToString() ?? "0.0.0";
     }
@@ -98,7 +102,14 @@ public sealed class ConnectorWorker : BackgroundService
                     _settings.ApiBaseUrl);
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken);
+            // Wait out the loop, or wake early when someone pressed "Scan now" in the
+            // connector window: the request is a signal, not a flag, so it starts in about a
+            // second rather than at the end of the thirty.
+            var requested = await _runtime.WaitForRequestAsync(TimeSpan.FromSeconds(30), stoppingToken);
+            if (requested)
+            {
+                nextScan = DateTimeOffset.UtcNow;
+            }
         }
     }
 
@@ -185,77 +196,128 @@ public sealed class ConnectorWorker : BackgroundService
         var startedAt = DateTimeOffset.UtcNow;
 
         Status.Write(_settings.ResolvedDataDirectory, "scanning", null, _spool.Count, _spool.OldestAt);
+        _runtime.EnterScan();
 
-        var targets = scope.Hosts().Select(address => address.ToString()).ToList();
-
-        // Ping and ARP first: a phone, a printer or a router that has never spoken SNMP is
-        // still a device on this network, and it belongs on the list of what was found.
-        var sweep = await new HostSweep(
-                scope,
-                new WindowsSweeper(),
-                _settings.MaxConcurrentDevices,
-                _settings.MaxPacketsPerSecond)
-            .ExecuteAsync(targets, cancellationToken);
-
-        // The walk then runs only against addresses that answered, to add the name, the
-        // interfaces, the addresses, the neighbours and the serial number.
-        var walked = new List<DiscoveredDevice>();
-        var refusals = new List<DiscoveryRefusal>();
-        var errors = 0;
-
-        if (credentials is not null)
+        try
         {
-            var run = new DiscoveryRun(scope, _walkers.Create(credentials), new SystemClock());
-            var answered = sweep.Candidates.Where(candidate => candidate.AnsweredIcmp)
-                .Select(candidate => candidate.Address)
-                .ToList();
+            var targets = scope.Hosts().Select(address => address.ToString()).ToList();
 
-            var snmp = await run.ExecuteAsync(answered, runId, cancellationToken);
-            walked.AddRange(snmp.Devices);
-            refusals.AddRange(snmp.Refusals);
-            errors = snmp.Errors;
+            // Ping and ARP first: a phone, a printer or a router that has never spoken SNMP is
+            // still a device on this network, and it belongs on the list of what was found.
+            var sweep = await new HostSweep(
+                    scope,
+                    new WindowsSweeper(),
+                    _settings.MaxConcurrentDevices,
+                    _settings.MaxPacketsPerSecond)
+                .ExecuteAsync(targets, cancellationToken);
+
+            // The walk then runs only against addresses that answered, to add the name, the
+            // interfaces, the addresses, the neighbours and the serial number.
+            var walked = new List<DiscoveredDevice>();
+            var refusals = new List<DiscoveryRefusal>();
+            var errors = 0;
+
+            if (credentials is not null)
+            {
+                var run = new DiscoveryRun(scope, _walkers.Create(credentials), new SystemClock());
+                var answered = sweep.Candidates.Where(candidate => candidate.AnsweredIcmp)
+                    .Select(candidate => candidate.Address)
+                    .ToList();
+
+                var snmp = await run.ExecuteAsync(answered, runId, cancellationToken);
+                walked.AddRange(snmp.Devices);
+                refusals.AddRange(snmp.Refusals);
+                errors = snmp.Errors;
+            }
+
+            var devices = Merge(sweep, walked);
+
+            var result = new DiscoveryRunResult
+            {
+                RunId = runId,
+                StartedAt = startedAt,
+                FinishedAt = DateTimeOffset.UtcNow,
+                Devices = devices,
+                HostsProbed = sweep.Probed,
+                HostsResponding = devices.Count,
+                Errors = errors,
+                Refusals = refusals,
+            };
+
+            // What the window lists, written before the run is sent: the person who pressed
+            // Scan now should see the devices even if the upload is the part that fails.
+            WriteLastScan(result, sweep, handshake.Consent.Subnets);
+
+            var report = new RunReport
+            {
+                RunId = runId,
+                StartedAt = result.StartedAt,
+                FinishedAt = result.FinishedAt,
+                AgentVersion = _agentVersion,
+                ConsentId = handshake.Consent.Id,
+                Subnets = handshake.Consent.Subnets,
+                // Probed and responding are the ping pass; identified is everything reported,
+                // including the devices only the ARP cache knew, which is the point of the sweep.
+                Stats = new RunStats(sweep.Probed, sweep.AnsweredIcmp, result.Devices.Count, result.Errors),
+                Gaps = (await _spool.DrainGapsAsync(cancellationToken))
+                    .Select(gap => new RunGap("spool_dropped", gap.Count, gap.OldestDroppedAt))
+                    .ToList(),
+                AgentClockAtStart = DateTimeOffset.UtcNow,
+            };
+
+            // The run is spooled before it is sent: a crash between the scan and the send must cost
+            // a retry, not the finding.
+            await _spool.EnqueueAsync("run", JsonSerializer.Serialize(report, Json), cancellationToken);
+
+            var observations = Observations.From(result, handshake.Consent.Id);
+            await _spool.EnqueueAsync("observations", JsonSerializer.Serialize(observations, Json), cancellationToken);
+
+            Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
+            Status.WriteLastRun(_settings.ResolvedDataDirectory, result.FinishedAt);
         }
-
-        var devices = Merge(sweep, walked);
-
-        var result = new DiscoveryRunResult
+        finally
         {
-            RunId = runId,
-            StartedAt = startedAt,
-            FinishedAt = DateTimeOffset.UtcNow,
-            Devices = devices,
-            HostsProbed = sweep.Probed,
-            HostsResponding = devices.Count,
-            Errors = errors,
-            Refusals = refusals,
-        };
+            _runtime.LeaveScan();
+        }
+    }
 
-        var report = new RunReport
+    /// <summary>
+    /// The last scan as the window lists it: the numbers, and the devices behind them.
+    ///
+    /// status.json carries counts and a state, which cannot answer "what did it find?". This
+    /// file can, and it is written whatever happens to the upload.
+    /// </summary>
+    private void WriteLastScan(DiscoveryRunResult result, SweepResult sweep, IReadOnlyList<string> subnets)
+    {
+        var lastScan = new LastScan(
+            result.StartedAt,
+            result.FinishedAt,
+            sweep.Probed,
+            sweep.AnsweredIcmp,
+            result.Devices.Count,
+            result.Errors,
+            subnets,
+            result.Devices
+                .Select(device => new LastScanDevice(
+                    device.Address,
+                    device.Mac,
+                    device.SysName,
+                    device.Vendor,
+                    device.Model,
+                    DiscoveryMethodNames.Of(device.Method),
+                    device.AnsweredIcmp ?? false))
+                .ToList());
+
+        try
         {
-            RunId = runId,
-            StartedAt = result.StartedAt,
-            FinishedAt = result.FinishedAt,
-            AgentVersion = _agentVersion,
-            ConsentId = handshake.Consent.Id,
-            Subnets = handshake.Consent.Subnets,
-            // Probed and responding are the ping pass; identified is everything reported,
-            // including the devices only the ARP cache knew, which is the point of the sweep.
-            Stats = new RunStats(sweep.Probed, sweep.AnsweredIcmp, result.Devices.Count, result.Errors),
-            Gaps = (await _spool.DrainGapsAsync(cancellationToken))
-                .Select(gap => new RunGap("spool_dropped", gap.Count, gap.OldestDroppedAt))
-                .ToList(),
-            AgentClockAtStart = DateTimeOffset.UtcNow,
-        };
-
-        // The run is spooled before it is sent: a crash between the scan and the send must cost
-        // a retry, not the finding.
-        await _spool.EnqueueAsync("run", JsonSerializer.Serialize(report, Json), cancellationToken);
-
-        var observations = Observations.From(result, handshake.Consent.Id);
-        await _spool.EnqueueAsync("observations", JsonSerializer.Serialize(observations, Json), cancellationToken);
-
-        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt);
-        Status.WriteLastRun(_settings.ResolvedDataDirectory, result.FinishedAt);
+            Directory.CreateDirectory(_settings.ResolvedDataDirectory);
+            File.WriteAllText(LastScan.PathFor(_settings.ResolvedDataDirectory), JsonSerializer.Serialize(lastScan, Json));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // The window loses its device list; the scan itself is still reported to the server.
+            _log.LogWarning("Could not write last-scan.json: {Message}", exception.Message);
+        }
     }
 
     /// <summary>

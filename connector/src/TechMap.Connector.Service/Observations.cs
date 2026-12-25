@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using TechMap.Connector.Core.Api;
+using TechMap.Connector.Core.Diagnostics;
 using TechMap.Connector.Core.Discovery;
 
 namespace TechMap.Connector.Service;
@@ -44,13 +45,13 @@ public static class Observations
                     ["answeredIcmp"] = device.AnsweredIcmp is null
                         ? null
                         : device.AnsweredIcmp.Value ? "true" : "false",
-                    ["discoveryMethod"] = MethodName(device.Method),
+                    ["discoveryMethod"] = DiscoveryMethodNames.Of(device.Method),
                 },
                 Source = new ObservationSource(
                     device.Address,
                     device.Method == DiscoveryMethod.Snmp ? "2c" : "none",
                     device.SysObjectId,
-                    MethodName(device.Method)),
+                    DiscoveryMethodNames.Of(device.Method)),
             });
 
             foreach (var iface in device.Interfaces)
@@ -101,14 +102,6 @@ public static class Observations
             Observations = observations,
         };
     }
-
-    private static string MethodName(DiscoveryMethod method) => method switch
-    {
-        DiscoveryMethod.Arp => "arp",
-        DiscoveryMethod.Icmp => "icmp",
-        DiscoveryMethod.IcmpAndArp => "icmp+arp",
-        _ => "snmp",
-    };
 
     private static string Key(string runId, string deviceKey, string kind, string field)
     {

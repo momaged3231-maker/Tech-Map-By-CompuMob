@@ -69,6 +69,14 @@ and the server's own message, and the tooltip says the reason in five words.
 
 `installer/README.md` has the same steps written out for building it by hand.
 
+### When it misbehaves
+
+The service has no console, so its log goes to the Windows event log: Event Viewer -> Windows
+Logs -> Application, source **TechMap Connector**. `%ProgramData%\TechMap\Connector\status.json`
+is the other half - the tray reads it, and it says what the agent last did and why. The Service
+Control Manager's own entries (7000, 7001, 7031, 7034) are where a service that failed before it
+could log anything shows up.
+
 ### What a scan does
 
 1. **Ping and ARP first.** Every address in the site's consented ranges is probed with an ICMP

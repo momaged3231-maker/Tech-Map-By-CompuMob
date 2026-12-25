@@ -13,6 +13,7 @@ const source: SiteReportSource = {
       specs: { port_count: 24 },
       manufacturerName: 'Cisco',
       modelName: 'C9200',
+      provenance: 'documented',
     },
     {
       assetTag: 'AP-02',
@@ -22,6 +23,7 @@ const source: SiteReportSource = {
       specs: {},
       manufacturerName: null,
       modelName: null,
+      provenance: 'documented',
     },
     {
       assetTag: 'SRV-03',
@@ -31,6 +33,7 @@ const source: SiteReportSource = {
       specs: {},
       manufacturerName: null,
       modelName: null,
+      provenance: 'documented',
     },
   ],
   channels: [],

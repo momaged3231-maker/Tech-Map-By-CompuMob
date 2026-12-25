@@ -51,7 +51,7 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
     case 'camera':
       return {
         headers: ['Tag', 'Name', 'Resolution', 'Lens', 'IR', 'IP rating', 'Firmware', 'Recorder'],
-        widths: [58, 118, 62, 74, 44, 52, 62, 29],
+        widths: [52, 109, 62, 62, 44, 62, 62, 46],
         row: (asset, report) => [
           asset.assetTag,
           asset.name,
@@ -66,7 +66,7 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
     case 'nvr':
       return {
         headers: ['Tag', 'Name', 'Channels', 'Storage', 'Cameras on it', 'Status'],
-        widths: [70, 170, 60, 70, 90, 39],
+        widths: [70, 163, 60, 70, 90, 46],
         row: (asset, report) => [
           asset.assetTag,
           asset.name,
@@ -79,7 +79,7 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
     case 'switch':
       return {
         headers: ['Tag', 'Name', 'Ports', 'PoE budget', 'Serial', 'Status'],
-        widths: [70, 170, 55, 75, 90, 39],
+        widths: [70, 163, 55, 75, 90, 46],
         row: (asset) => [
           asset.assetTag,
           asset.name,
@@ -92,7 +92,7 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
     case 'router':
       return {
         headers: ['Tag', 'Name', 'WAN ports', 'LAN ports', 'Firmware', 'Status'],
-        widths: [70, 160, 65, 65, 100, 39],
+        widths: [70, 153, 65, 65, 100, 46],
         row: (asset) => [
           asset.assetTag,
           asset.name,
@@ -132,7 +132,7 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
     default:
       return {
         headers: ['Tag', 'Name', 'Make and model', 'Addresses', 'Status'],
-        widths: [70, 160, 110, 120, 39],
+        widths: [70, 153, 110, 120, 46],
         row: (asset) => [
           asset.assetTag,
           asset.name,
@@ -143,6 +143,51 @@ function columnsFor(category: string): { headers: string[]; widths: number[]; ro
         ],
       };
   }
+}
+
+
+/**
+ * What this document is made of, said honestly.
+ *
+ * The sentence is written from the assets actually in the report, so a report that
+ * carries a device a scan found never tells the client a person recorded every line.
+ * A planned asset is called out because it has not been installed.
+ */
+function provenanceNote(report: SiteReportDocument): string {
+  const observed = report.assets.filter((asset) => asset.provenance === 'observed');
+  const simulated = report.assets.filter((asset) => asset.provenance === 'simulated');
+  const planned = report.assets.filter((asset) => asset.status === 'planned');
+
+  const parts: string[] = [];
+  const exceptions: string[] = [];
+  if (observed.length > 0) {
+    exceptions.push(
+      `the ${countOf(observed.length, 'asset')} a scan found (${observed.map((asset) => asset.assetTag).join(', ')})`,
+    );
+  }
+  if (simulated.length > 0) {
+    exceptions.push(
+      `the ${countOf(simulated.length, 'simulated asset')} (${simulated.map((asset) => asset.assetTag).join(', ')})`,
+    );
+  }
+
+  if (report.assets.length === 0) {
+    parts.push('This report has no assets to describe yet.');
+  } else if (exceptions.length === 0) {
+    parts.push('Every line in this report was recorded by a person in TechMap.');
+  } else {
+    parts.push(`Every line in this report was recorded by a person in TechMap, except ${exceptions.join(' and ')}.`);
+    if (observed.length > 0) {
+      parts.push(
+        'For an asset a scan found, the device answered the scan and a person accepted it: the address and the times come from the scan, and every other field stays "Not recorded" until someone records it.',
+      );
+    }
+  }
+  parts.push('Nothing here is a live reading from a device.');
+  if (planned.length > 0) {
+    parts.push(`${countOf(planned.length, 'asset marked planned has', 'assets marked planned have')} not been installed.`);
+  }
+  return parts.join(' ');
 }
 
 export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
@@ -184,6 +229,26 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
       const assets = report.assets.filter((asset) => asset.category === category);
       if (assets.length === 0) continue;
       layout.subheading(CATEGORY_TITLES[category] ?? humanize(category));
+      if (category === 'camera') {
+        // A camera carries more facts than a page has room for as columns, and a fact
+        // cut to "Not reco..." is worse than no column at all. So each camera is a
+        // block: who it is on one line, what was recorded underneath, wrapped.
+        for (const asset of assets) {
+          const seat = seatOf(report, asset.assetTag);
+          const where = seat === NOT_RECORDED ? 'Not on a recorder channel' : `On ${seat}`;
+          layout.entry(
+            `${asset.assetTag}  ${asset.name}  -  ${where}`,
+            [
+              `Resolution: ${spec(asset, 'resolution')}`,
+              `Lens: ${spec(asset, 'lens')}`,
+              `IR: ${spec(asset, 'night_ir_range_m', 'm')}`,
+              `IP rating: ${spec(asset, 'ip_rating')}`,
+              `Firmware: ${spec(asset, 'firmware_version')}`,
+            ].join(' | '),
+          );
+        }
+        continue;
+      }
       const shape = columnsFor(category);
       const columns: Column[] = shape.headers.map((header, index) => ({ header, width: shape.widths[index] ?? 70 }));
       layout.table(columns, assets.map((asset) => shape.row(asset, report)));
@@ -310,11 +375,7 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
   }
 
   layout.space(8);
-  layout.paragraph(
-    'Every line in this report was recorded by a person in TechMap. Nothing here is a live reading from a device, and an asset marked planned has not been installed.',
-    8,
-    MUTED,
-  );
+  layout.paragraph(provenanceNote(report), 8, MUTED);
 
   return layout.toBuffer();
 }

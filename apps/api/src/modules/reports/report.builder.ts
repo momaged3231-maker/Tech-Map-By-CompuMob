@@ -23,6 +23,8 @@ export interface SiteReportSource {
     specs: Record<string, string | number>;
     manufacturerName: string | null;
     modelName: string | null;
+    /** documented, observed or simulated: where this asset's facts came from. */
+    provenance: string;
   }[];
   channels: {
     nvrTag: string;
@@ -106,6 +108,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
       specs: asset.specs,
       manufacturer: asset.manufacturerName,
       model: asset.modelName,
+      provenance: asset.provenance,
       interfaces: (interfacesByAsset.get(asset.assetTag) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
     }))
     .sort((a, b) => a.assetTag.localeCompare(b.assetTag));

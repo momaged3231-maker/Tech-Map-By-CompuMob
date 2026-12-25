@@ -31,6 +31,12 @@ export interface ReportAsset {
   specs: Record<string, string | number>;
   manufacturer: string | null;
   model: string | null;
+  /**
+   * Where this asset's facts came from: documented by a person, observed by a scan,
+   * or simulated. The closing note of the report is written from these, so a report
+   * that contains a scanned asset never claims a person recorded every line.
+   */
+  provenance: string;
   interfaces: ReportInterface[];
 }
 

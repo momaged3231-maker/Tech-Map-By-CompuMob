@@ -1059,7 +1059,7 @@ test('accepting a discovery candidate: the guard refuses an app write, the funct
     assert.match(asset.rows[0].notes, /not filled in from the scan/);
 
     const iface = await db.query(
-      `select i.mac_address, i.provenance, a.address::text as address
+      `select i.mac_address, i.provenance, host(a.address) as address
          from network_interfaces i left join interface_addresses a on a.interface_id = i.id
         where i.asset_id = $1`,
       [assetId],

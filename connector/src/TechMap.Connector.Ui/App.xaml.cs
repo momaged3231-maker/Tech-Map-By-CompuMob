@@ -19,6 +19,13 @@ public partial class App : Application
             return;
         }
 
+        // The elevated half of Save in the settings form: no window, one write, one exit code.
+        if (e.Args.Length >= 2 && string.Equals(e.Args[0], "--apply-settings", StringComparison.OrdinalIgnoreCase))
+        {
+            Shutdown(SettingsWriter.ApplyHeadless(e.Args[1]));
+            return;
+        }
+
         base.OnStartup(e);
 
         MainWindow = new MainWindow();

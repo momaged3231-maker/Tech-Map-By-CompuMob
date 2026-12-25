@@ -177,6 +177,13 @@ public static class LadderMerge
             }
 
             Add(address, Value("name", service.Name, EvidenceSource.Observed, DiscoveryMethod.Mdns, $"{service.Service} instance"));
+
+            if (IsPrintService(service.Service))
+            {
+                // It announced a print service. That is the device saying what it is, which is a
+                // different claim from a port answering, and it is recorded as such.
+                Add(address, Value("type", "Printer", EvidenceSource.Observed, DiscoveryMethod.Mdns, $"{service.Service} announced"));
+            }
         }
 
         foreach (var (address, title) in answers.Titles)
@@ -224,6 +231,13 @@ public static class LadderMerge
             .OrderBy(device => SortKey(device.Address), StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>The DNS-SD services that only a printer publishes.</summary>
+    private static bool IsPrintService(string service) =>
+        service.StartsWith("_ipp._tcp", StringComparison.OrdinalIgnoreCase) ||
+        service.StartsWith("_ipps._tcp", StringComparison.OrdinalIgnoreCase) ||
+        service.StartsWith("_printer._tcp", StringComparison.OrdinalIgnoreCase) ||
+        service.StartsWith("_pdl-datastream._tcp", StringComparison.OrdinalIgnoreCase);
 
     private static ObservedValue Value(string field, string value, EvidenceSource source, DiscoveryMethod method, string detail) =>
         new() { Field = field, Value = value, Source = source, Method = method, Detail = detail };

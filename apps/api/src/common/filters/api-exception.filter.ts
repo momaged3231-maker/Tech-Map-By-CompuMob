@@ -43,10 +43,11 @@ function postgresError(exception: unknown): { code?: string; message: string; de
   if (typeof exception !== 'object' || exception === null) return null;
   const candidate = exception as { code?: unknown; message?: unknown; detail?: unknown; routine?: unknown };
   if (typeof candidate.code !== 'string' || !/^[0-9A-Z]{5}$/.test(candidate.code)) return null;
+  const detail = typeof candidate.detail === 'string' ? candidate.detail : null;
   return {
     code: candidate.code,
     message: typeof candidate.message === 'string' ? candidate.message : 'The database refused the request',
-    detail: typeof candidate.detail === 'string' ? candidate.detail : undefined,
+    ...(detail ? { detail } : {}),
   };
 }
 

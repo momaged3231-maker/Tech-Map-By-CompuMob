@@ -68,6 +68,10 @@ interface EndpointRow {
   position: number;
   interface_id: string | null;
   asset_id: string | null;
+  /** Resolved names, so a list of connections does not have to print raw ids at a person. */
+  asset_tag: string | null;
+  asset_name: string | null;
+  interface_name: string | null;
 }
 
 const VLAN_COLUMNS = 'id, site_id, vlan_number, name, description, provenance';
@@ -75,7 +79,18 @@ const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance, archi
 const SEGMENT_COLUMNS = 'id, network_id, text(cidr) as cidr, name, host(gateway) as gateway, vlan_id, provenance';
 const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance, created_at';
 const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
-const ENDPOINT_COLUMNS = 'id, connection_id, position, interface_id, asset_id';
+/**
+ * An end with the names it points at.
+ *
+ * The list used to show "interface 1a2b3c4d" because the endpoint carries only ids. The names
+ * live one join away, and a technician reading a patch panel wants the switch and the port,
+ * not two uuids.
+ */
+const ENDPOINT_SELECT = `e.id, e.connection_id, e.position, e.interface_id, e.asset_id,
+       a.asset_tag, a.name as asset_name, i.name as interface_name
+  from connection_endpoints e
+  left join assets a on a.id = e.asset_id and a.tenant_id = e.tenant_id
+  left join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id`;
 
 /**
  * "This connection belongs to site $2", as SQL.
@@ -142,6 +157,9 @@ const toEndpoint = (row: EndpointRow): ConnectionEndpointSummary => ({
   position: row.position,
   interfaceId: row.interface_id,
   assetId: row.asset_id,
+  assetTag: row.asset_tag,
+  assetName: row.asset_name,
+  interfaceName: row.interface_name,
 });
 
 /** Sort allowlists for the network lists. */
@@ -460,8 +478,8 @@ export class NetworkRepository {
     if (connections.length === 0) return { data: [], page: paged.page };
 
     const endpoints = await client.query<EndpointRow>(
-      `select ${ENDPOINT_COLUMNS} from connection_endpoints
-        where tenant_id = $1 and connection_id = any($2::uuid[]) order by connection_id, position`,
+      `select ${ENDPOINT_SELECT}
+        where e.tenant_id = $1 and e.connection_id = any($2::uuid[]) order by e.connection_id, e.position`,
       [tenantId, connections.map((connection) => connection.id)],
     );
     const byConnection = new Map<string, ConnectionEndpointSummary[]>();
@@ -487,8 +505,8 @@ export class NetworkRepository {
     const row = rows[0];
     if (!row) return null;
     const endpoints = await client.query<EndpointRow>(
-      `select ${ENDPOINT_COLUMNS} from connection_endpoints
-        where tenant_id = $1 and connection_id = $2 order by position`,
+      `select ${ENDPOINT_SELECT}
+        where e.tenant_id = $1 and e.connection_id = $2 order by e.position`,
       [tenantId, connectionId],
     );
     return {
@@ -539,7 +557,8 @@ export class NetworkRepository {
   ): Promise<ConnectionEndpointSummary> {
     const { rows } = await client.query<EndpointRow>(
       `insert into connection_endpoints (tenant_id, connection_id, position, interface_id, asset_id, created_by)
-       values ($1, $2, $3, $4, $5, $6) returning ${ENDPOINT_COLUMNS}`,
+       values ($1, $2, $3, $4, $5, $6)
+       returning id, connection_id, position, interface_id, asset_id, null::text as asset_tag, null::text as asset_name, null::text as interface_name`,
       [input.tenantId, input.connectionId, input.position, input.interfaceId, input.assetId, input.createdBy],
     );
     const row = rows[0];

@@ -9,5 +9,13 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      The version the agent reports to the server, in its handshake, its heartbeat and every run
+      record. It sat at the default 1.0.0.0 for every build ever made, so a run record could not
+      say which build produced it - and tonight that meant a scan from an old binary and a scan
+      from a new one were indistinguishable. This is the build that carries the discovery ladder;
+      the durable fix is for CI to stamp the run number in here, which needs a workflow edit.
+    -->
+    <Version>1.1.0</Version>
   </PropertyGroup>
 </Project>

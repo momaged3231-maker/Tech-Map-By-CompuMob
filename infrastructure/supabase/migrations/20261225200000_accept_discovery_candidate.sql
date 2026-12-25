@@ -40,11 +40,12 @@ begin
     return null;
   end if;
 
-  seen_sentence := concat_ws(', ',
+  select concat_ws(', ',
     case when candidate.sys_name is not null then 'answers as ' || candidate.sys_name end,
     nullif(concat_ws(' ', candidate.vendor, candidate.model), ''),
     'first seen ' || to_char(candidate.first_seen_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC',
-    'last seen ' || to_char(candidate.last_seen_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC');
+    'last seen ' || to_char(candidate.last_seen_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC')
+    into seen_sentence;
 
   -- The tag is the column's own default when nobody supplied one, so the scan never
   -- invents an identifier a client will read as theirs. Passing NULL explicitly would
@@ -62,7 +63,7 @@ begin
     values (p_tenant_id, candidate.site_id, p_asset_tag, p_name, candidate.serial_number, p_category, 'observed',
             concat('Found by a scan: ', seen_sentence,
                    '. The type and the fields on this asset were not filled in from the scan; record them from the device.',
-                   case when p_note is not null then ' ' || p_note : '' end),
+                   case when p_note is not null then ' ' || p_note else '' end),
             p_user_id)
     returning id into new_asset_id;
   end if;
@@ -74,7 +75,7 @@ begin
 
     if candidate.last_address is not null then
       insert into interface_addresses (tenant_id, interface_id, address, is_primary, provenance, created_by)
-      values (p_tenant_id, new_interface_id, candidate.last_address::inet, true, 'observed', p_user_id)
+      values (p_tenant_id, new_interface_id, cast(candidate.last_address as inet), true, 'observed', p_user_id)
       on conflict (interface_id, address) do nothing;
     end if;
   end if;

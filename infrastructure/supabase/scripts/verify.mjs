@@ -65,7 +65,16 @@ const CLIENT_ROLES = ['anon', 'authenticated'];
 
 /** Must match packages/contracts and migration 20261223180000. */
 const DOCUMENT_MAX_BYTES = 26214400;
-const DOCUMENT_ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+const DOCUMENT_ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'text/plain',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+];
 
 const results = [];
 function record(ok, label, detail = '') {

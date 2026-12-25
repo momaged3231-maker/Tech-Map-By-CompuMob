@@ -29,17 +29,33 @@ export function useSiteScope({ allSites = true }: { allSites?: boolean } = {}) {
   const sites = useEntityPicker<ScopeSite>('/api/v1/sites');
   const [customerId, setCustomerId] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [defaultsApplied, setDefaultsApplied] = useState(false);
+
+  /**
+   * A scope nobody chose is a scope that hides things.
+   *
+   * This used to select the first customer, and then the first site under it, so a tenant with
+   * two customers opened every list filtered to whichever name sorted first - and a page that
+   * looked empty was a page filtered, not a page without records. Nothing is selected now
+   * unless the address asks for it: `?siteId=` (or `?customerId=`) is honoured, everything else
+   * opens on All.
+   */
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const fromUrlSite = params.get('siteId') ?? '';
+    const fromUrlCustomer = params.get('customerId') ?? '';
+    if (fromUrlCustomer) setCustomerId(fromUrlCustomer);
+    if (fromUrlSite) setSiteId(fromUrlSite);
+    setDefaultsApplied(true);
+  }, []);
 
   useEffect(() => {
-    const first = customers.data?.[0];
-    if (!customerId && first) setCustomerId(first.id);
-  }, [customers.data, customerId]);
-
-  useEffect(() => {
-    if (allSites) return;
+    // Only a screen that cannot work across sites (locations) needs one picked for it, and
+    // only after the address has had its say.
+    if (allSites || !defaultsApplied) return;
     const first = (sites.data ?? []).find((site) => !customerId || site.customerId === customerId);
     if (!siteId && first) setSiteId(first.id);
-  }, [sites.data, customerId, siteId, allSites]);
+  }, [sites.data, customerId, siteId, allSites, defaultsApplied]);
 
   const siteOptions = (sites.data ?? []).filter((site) => !customerId || site.customerId === customerId);
   const chosenSite = siteOptions.find((site) => site.id === siteId) ?? null;

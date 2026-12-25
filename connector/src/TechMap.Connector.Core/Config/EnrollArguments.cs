@@ -70,34 +70,11 @@ public sealed record EnrollArguments
         return true;
     }
 
-    private static bool IsAcceptableApiAddress(string value, out string reason)
-    {
-        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
-        {
-            reason = $"'{value}' is not a full address.";
-            return false;
-        }
-
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
-        {
-            reason = "it must start with https:// (or http:// on a closed network).";
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(uri.UserInfo))
-        {
-            // A credential in a URL ends up in logs, in shell history and in the settings file.
-            reason = "it must not carry a username or password in it.";
-            return false;
-        }
-
-        if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
-        {
-            reason = "it must be the base address only, with no query string or fragment.";
-            return false;
-        }
-
-        reason = string.Empty;
-        return true;
-    }
+    /// <summary>
+    /// The same rules the window applies to the same field, in one place: an address typed at a
+    /// console and an address typed into the window must be refused for the same reasons, and
+    /// the /api one most of all.
+    /// </summary>
+    private static bool IsAcceptableApiAddress(string value, out string reason) =>
+        ApiAddress.TryNormalise(value, out _, out reason);
 }

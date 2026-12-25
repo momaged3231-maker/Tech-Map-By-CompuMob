@@ -254,6 +254,74 @@
             </StackPanel>
           </Border>
 
+          <!--
+            Settings: the three things a technician changes at a customer site, in the window
+            rather than in a file or a command prompt. The community string is written and never
+            read back - the box is empty every time this opens, because a secret the program can
+            show you is a secret the program is storing in the clear.
+          -->
+          <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+            <StackPanel>
+              <Border Style="{StaticResource CardHead}">
+                <StackPanel>
+                  <TextBlock Text="Settings" Style="{StaticResource CardTitle}" />
+                  <TextBlock Text="Saved to this machine, read by the service when it starts. The API never receives the community string."
+                             Style="{StaticResource CardSub}" Margin="0,2,0,0" />
+                </StackPanel>
+              </Border>
+
+              <Border Style="{StaticResource CardBody}">
+                <StackPanel>
+                  <Grid MaxWidth="760" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" MinWidth="180" />
+                      <ColumnDefinition Width="140" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                      <TextBlock Text="API ADDRESS" Style="{StaticResource SectionLabel}" />
+                      <TextBox x:Name="ApiBox" Text="{Binding ApiDraft, UpdateSourceTrigger=PropertyChanged}"
+                               Margin="0,4,0,0" Padding="8,6" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                      <TextBlock Text="The server only, nothing after the host: an address ending in /api or /api/v1 makes every call fail."
+                                 Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1">
+                      <TextBlock Text="SCAN EVERY (MIN)" Style="{StaticResource SectionLabel}" />
+                      <TextBox x:Name="IntervalBox" Text="{Binding IntervalDraft, UpdateSourceTrigger=PropertyChanged}"
+                               Margin="0,4,0,0" Padding="8,6" FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                      <TextBlock Text="5 or more." Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid Margin="0,14,0,0" MaxWidth="760" HorizontalAlignment="Left">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" />
+                      <ColumnDefinition Width="*" MinWidth="180" />
+                    </Grid.ColumnDefinitions>
+
+                    <CheckBox x:Name="SnmpBox" Grid.Column="0" IsChecked="{Binding SnmpEnabled}"
+                              VerticalAlignment="Center" Content="Read devices with SNMP v2c" />
+                    <StackPanel Grid.Column="1" Margin="16,0,0,0">
+                      <TextBlock Text="COMMUNITY STRING" Style="{StaticResource SectionLabel}" />
+                      <PasswordBox x:Name="CommunityBox" Margin="0,4,0,0" Padding="8,6"
+                                   FontFamily="{StaticResource MonoFont}" FontSize="12" />
+                      <TextBlock Text="Written to this machine only, encrypted, and never shown again. Leave it empty to keep the one already saved."
+                                 Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                    </StackPanel>
+                  </Grid>
+
+                  <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                    <Button x:Name="SaveSettingsButton" Content="Save settings" Style="{StaticResource PrimaryButton}"
+                            IsEnabled="{Binding SettingsEnabled}" Click="OnSaveSettings" />
+                    <TextBlock Text="Windows asks for permission: the files live where only an administrator can write."
+                               Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+          </Border>
+
           <!-- Log -->
           <Border Style="{StaticResource Card}" Margin="0,16,0,0">
             <StackPanel>

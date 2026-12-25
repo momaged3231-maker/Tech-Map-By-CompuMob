@@ -1,4 +1,6 @@
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Control;
@@ -28,18 +30,55 @@ public sealed class ControlPipeServer : BackgroundService
         _log = log;
     }
 
+    /// <summary>
+    /// The pipe, with a security descriptor that says who may talk to it.
+    ///
+    /// The default descriptor of a pipe created by a LocalSystem service is not something to
+    /// rely on: an unelevated window in a technician's session may or may not be allowed to
+    /// connect, and "the service could not be reached" while the service is plainly running is
+    /// the contradiction this whole screen exists to avoid. So the descriptor is explicit -
+    /// SYSTEM and Administrators full control, any authenticated user read/write, nobody else -
+    /// and the verbs behind it stay one word long.
+    /// </summary>
+    private static NamedPipeServerStream CreatePipe()
+    {
+        var security = new PipeSecurity();
+
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null),
+            PipeAccessRights.FullControl,
+            AccessControlType.Allow));
+
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
+            PipeAccessRights.FullControl,
+            AccessControlType.Allow));
+
+        // ReadWrite is what a byte-mode duplex pipe needs to exchange one line. It is not
+        // CreateNewInstance or anything that would let another process take the pipe over.
+        security.AddAccessRule(new PipeAccessRule(
+            new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null),
+            PipeAccessRights.ReadWrite,
+            AccessControlType.Allow));
+
+        return NamedPipeServerStreamAcl.Create(
+            ControlPipe.Name,
+            PipeDirection.InOut,
+            maxNumberOfServerInstances: 4,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous,
+            inBufferSize: 0,
+            outBufferSize: 0,
+            pipeSecurity: security);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                using var server = new NamedPipeServerStream(
-                    ControlPipe.Name,
-                    PipeDirection.InOut,
-                    maxNumberOfServerInstances: 4,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                using var server = CreatePipe();
 
                 await server.WaitForConnectionAsync(stoppingToken);
 

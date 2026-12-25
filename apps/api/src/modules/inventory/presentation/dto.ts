@@ -1,6 +1,7 @@
 import {
   IsBoolean,
   IsIn,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -8,7 +9,15 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind } from '@techmap/contracts';
+import {
+  ASSET_CATEGORIES,
+  ASSET_STATUSES,
+  INTERFACE_KINDS,
+  type AssetCategory,
+  type AssetSpecs,
+  type AssetStatus,
+  type InterfaceKind,
+} from '@techmap/contracts';
 
 export class ImportAssetsDto {
   /**
@@ -50,6 +59,16 @@ export class CreateAssetDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
+
+  /** Defaults to `other` so an older client and the CSV import keep working. */
+  @IsOptional()
+  @IsIn(ASSET_CATEGORIES)
+  category?: AssetCategory;
+
+  /** The per-category fields; the API checks them against ASSET_SPEC_FIELDS. */
+  @IsOptional()
+  @IsObject()
+  specs?: AssetSpecs;
 }
 
 export class UpdateAssetDto {
@@ -80,6 +99,18 @@ export class UpdateAssetDto {
   @IsString()
   @MaxLength(2000)
   notes?: string | null;
+
+  /** Replaces the whole set of per-category fields; a field left out is cleared. */
+  @IsOptional()
+  @IsObject()
+  specs?: AssetSpecs;
+}
+
+export class AssignChannelDto {
+  /** The camera to put on the channel, or null to clear it. */
+  @IsOptional()
+  @IsUUID()
+  cameraAssetId?: string | null;
 }
 
 export class CreateManufacturerDto {

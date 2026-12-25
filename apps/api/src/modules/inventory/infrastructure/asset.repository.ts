@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
-import type { AssetStatus, AssetSummary, Provenance } from '@techmap/contracts';
+import type { AssetCategory, AssetSpecs, AssetStatus, AssetSummary, Provenance } from '@techmap/contracts';
 
 interface AssetRow {
   id: string;
@@ -14,11 +14,13 @@ interface AssetRow {
   model_id: string | null;
   serial_number: string | null;
   notes: string | null;
+  category: AssetCategory;
+  specs: AssetSpecs;
   created_at: Date;
 }
 
 const ASSET_COLUMNS =
-  'id, site_id, asset_tag, name, status, provenance, manufacturer_id, model_id, serial_number, notes, created_at';
+  'id, site_id, asset_tag, name, status, provenance, manufacturer_id, model_id, serial_number, notes, category, specs, created_at';
 
 function toAsset(row: AssetRow): AssetSummary {
   return {
@@ -32,6 +34,8 @@ function toAsset(row: AssetRow): AssetSummary {
     modelId: row.model_id,
     serialNumber: row.serial_number,
     notes: row.notes,
+    category: row.category,
+    specs: row.specs ?? {},
     createdAt: row.created_at.toISOString(),
   };
 }
@@ -73,7 +77,13 @@ export class AssetRepository {
   async listAssets(
     client: PoolClient,
     tenantId: string,
-    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      siteId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      category?: AssetCategory | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<AssetSummary>> {
     return pagedQuery<AssetRow, AssetSummary>({
       client,
@@ -83,8 +93,9 @@ export class AssetRepository {
         'tenant_id = $1',
         '($2::uuid is null or site_id = $2::uuid)',
         '($3::boolean or archived_at is null)',
+        '($4::text is null or category = $4::text)',
       ],
-      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
+      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false, options.category ?? null],
       page: options.page,
       search: { expr: '(asset_tag || \' \' || name)', value: options.search ?? null },
       map: toAsset,
@@ -112,13 +123,15 @@ export class AssetRepository {
       modelId: string | null;
       serialNumber: string | null;
       notes: string | null;
+      category: AssetCategory;
+      specs: AssetSpecs;
       createdBy: string;
     },
   ): Promise<AssetSummary> {
     const { rows } = await client.query<AssetRow>(
       `insert into assets
-         (tenant_id, site_id, name, status, manufacturer_id, model_id, serial_number, notes, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         (tenant_id, site_id, name, status, manufacturer_id, model_id, serial_number, notes, category, specs, created_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
        returning ${ASSET_COLUMNS}`,
       [
         input.tenantId,
@@ -129,6 +142,8 @@ export class AssetRepository {
         input.modelId,
         input.serialNumber,
         input.notes,
+        input.category,
+        JSON.stringify(input.specs),
         input.createdBy,
       ],
     );
@@ -148,11 +163,13 @@ export class AssetRepository {
       modelId: string | null;
       serialNumber: string | null;
       notes: string | null;
+      specs: AssetSpecs;
     },
   ): Promise<AssetSummary | null> {
     const { rows } = await client.query<AssetRow>(
       `update assets
-          set name = $3, status = $4, manufacturer_id = $5, model_id = $6, serial_number = $7, notes = $8
+          set name = $3, status = $4, manufacturer_id = $5, model_id = $6, serial_number = $7, notes = $8,
+              specs = $9::jsonb
         where tenant_id = $1 and id = $2
         returning ${ASSET_COLUMNS}`,
       [
@@ -164,6 +181,7 @@ export class AssetRepository {
         input.modelId,
         input.serialNumber,
         input.notes,
+        JSON.stringify(input.specs),
       ],
     );
     const row = rows[0];

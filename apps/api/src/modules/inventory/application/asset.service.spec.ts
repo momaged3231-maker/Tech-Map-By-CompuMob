@@ -5,6 +5,7 @@ import type { RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { AssetRepository } from '../infrastructure/asset.repository';
 import { AssetService } from './asset.service';
+import { NvrChannelService } from './nvr-channel.service';
 
 const context: RequestContext = {
   userId: 'user-1',
@@ -25,6 +26,8 @@ const asset = {
   modelId: null,
   serialNumber: null,
   notes: null,
+  category: 'switch' as const,
+  specs: {},
   createdAt: '2026-12-23T00:00:00.000Z',
 };
 
@@ -36,6 +39,8 @@ const input = {
   modelId: null,
   serialNumber: null,
   notes: null,
+  category: 'switch' as const,
+  specs: {},
 };
 
 function harness() {
@@ -70,7 +75,12 @@ function harness() {
     insertAsset: jest.fn(async () => asset),
     updateAsset: jest.fn(async () => asset),
   };
-  const service = new AssetService(unitOfWork, audit, repository as unknown as AssetRepository);
+  const channels = {
+    syncToCount: jest.fn(async () => undefined),
+    assign: jest.fn(),
+    list: jest.fn(),
+  } as unknown as NvrChannelService;
+  const service = new AssetService(unitOfWork, audit, repository as unknown as AssetRepository, channels);
   return { service, statements, auditCalls, client, repository };
 }
 
@@ -139,6 +149,7 @@ describe('AssetService (unit)', () => {
       modelId: null,
       serialNumber: null,
       notes: null,
+      specs: {},
     });
   });
 });

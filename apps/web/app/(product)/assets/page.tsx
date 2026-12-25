@@ -2,7 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ASSET_STATUSES, INTERFACE_KINDS, type AssetStatus, type InterfaceKind } from '@techmap/contracts';
+import {
+  ASSET_CATEGORIES,
+  ASSET_STATUSES,
+  INTERFACE_KINDS,
+  type AssetCategory,
+  type AssetSpecs,
+  type AssetStatus,
+  type InterfaceKind,
+} from '@techmap/contracts';
+import { categoryLabel } from '@/lib/asset-category';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
@@ -72,6 +81,8 @@ interface Asset {
   manufacturerId: string | null;
   modelId: string | null;
   serialNumber: string | null;
+  category: AssetCategory;
+  specs: AssetSpecs;
 }
 
 interface NetInterface {
@@ -105,9 +116,12 @@ export default function AssetsPage() {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'active' | 'all'>('active');
   const includeArchived = view === 'all';
+  const [categoryFilter, setCategoryFilter] = useState<AssetCategory | ''>('');
 
   const assets = usePagedApi<Asset>(
-    `/api/v1/assets?${scope.siteQuery}q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`,
+    `/api/v1/assets?${scope.siteQuery}q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}${
+      categoryFilter ? `&category=${categoryFilter}` : ''
+    }`,
   );
   const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
@@ -126,6 +140,7 @@ export default function AssetsPage() {
 
   const [name, setName] = useState('');
   const [status, setStatus] = useState<AssetStatus>('planned');
+  const [newCategory, setNewCategory] = useState<AssetCategory>('other');
   const [manufacturerId, setManufacturerId] = useState('');
   const [modelId, setModelId] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
@@ -230,6 +245,7 @@ export default function AssetsPage() {
                     siteId: scope.siteId,
                     name: trimmed,
                     status,
+                    category: newCategory,
                     manufacturerId: manufacturerId || null,
                     modelId: modelId || null,
                     serialNumber: serialNumber.trim() || null,
@@ -253,6 +269,20 @@ export default function AssetsPage() {
                   placeholder="e.g. Core switch"
                   autoFocus
                 />
+              </Field>
+              <Field label="Type" htmlFor="asset-category" hint="Decides which fields the asset carries.">
+                <select
+                  id="asset-category"
+                  className="select"
+                  value={newCategory}
+                  onChange={(event) => setNewCategory(event.target.value as AssetCategory)}
+                >
+                  {ASSET_CATEGORIES.map((option) => (
+                    <option key={option} value={option}>
+                      {categoryLabel(option)}
+                    </option>
+                  ))}
+                </select>
               </Field>
               <Field label="Status" htmlFor="asset-status">
                 <select
@@ -573,11 +603,36 @@ export default function AssetsPage() {
           ...(includeArchived
             ? [{ key: 'view', label: 'Status', value: 'With archived', onClear: () => setView('active') }]
             : []),
+          ...(categoryFilter
+            ? [
+                {
+                  key: 'category',
+                  label: 'Type',
+                  value: categoryLabel(categoryFilter),
+                  onClear: () => setCategoryFilter(''),
+                },
+              ]
+            : []),
         ]}
         summary={<span className="small muted">{assets.busy ? 'Loading…' : `${rows.length} shown`}</span>}
         panel={
           <>
             <SiteScopeFields scope={scope} allSites />
+            <Field label="Type" htmlFor="assets-category-filter" hint="Cameras, recorders, network gear.">
+              <select
+                id="assets-category-filter"
+                className="select"
+                value={categoryFilter}
+                onChange={(event) => setCategoryFilter(event.target.value as AssetCategory | '')}
+              >
+                <option value="">Every type</option>
+                {ASSET_CATEGORIES.map((option) => (
+                  <option key={option} value={option}>
+                    {categoryLabel(option)}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <Field label="Status" htmlFor="assets-view">
               <Segmented
                 label="Which assets"
@@ -636,6 +691,7 @@ export default function AssetsPage() {
                   <tr>
                     <th scope="col">Tag</th>
                     <th scope="col">Name</th>
+                    <th scope="col">Type</th>
                     <th scope="col">Site</th>
                     <th scope="col">Status</th>
                     <th scope="col">Serial</th>
@@ -653,6 +709,9 @@ export default function AssetsPage() {
                         </Link>
                       </th>
                       <td data-label="Name">{asset.name}</td>
+                      <td data-label="Type">
+                        <Badge tone={asset.category === 'other' ? 'muted' : 'info'}>{categoryLabel(asset.category)}</Badge>
+                      </td>
                       <td data-label="Site" className="muted">
                         {siteName(asset.siteId)}
                       </td>

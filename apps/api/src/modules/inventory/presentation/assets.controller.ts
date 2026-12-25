@@ -73,6 +73,7 @@ export class AssetsController {
     const context = await this.context(request);
     return this.assets.list(context, {
       siteId: query.siteId,
+      category: query.category,
       includeArchived: query.includeArchived === 'true',
       search: searchTerm(query.q),
       page: parsePageQuery(query, ASSET_SORTS),
@@ -96,6 +97,8 @@ export class AssetsController {
         modelId: body.modelId ?? null,
         serialNumber: body.serialNumber?.trim() || null,
         notes: body.notes?.trim() || null,
+        category: body.category ?? 'other',
+        specs: body.specs ?? {},
       }),
     };
   }
@@ -115,6 +118,7 @@ export class AssetsController {
     if (body.modelId !== undefined) changes.modelId = body.modelId;
     if (body.serialNumber !== undefined) changes.serialNumber = body.serialNumber?.trim() || null;
     if (body.notes !== undefined) changes.notes = body.notes?.trim() || null;
+    if (body.specs !== undefined) changes.specs = body.specs;
     return { data: await this.assets.update(context, assetId, changes) };
   }
   @Get(':assetId')

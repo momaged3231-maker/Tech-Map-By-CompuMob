@@ -7,13 +7,15 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Paged, PageQuery } from '../../../common/pagination';
-import type { AssetStatus, AssetSummary } from '@techmap/contracts';
+import type { AssetCategory, AssetSpecs, AssetStatus, AssetSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
 import { isCheckViolation, isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { AssetRepository } from '../infrastructure/asset.repository';
+import { channelCountOf, validateSpecs } from './asset-specs';
+import { NvrChannelService } from './nvr-channel.service';
 
 export interface AssetInput {
   siteId: string;
@@ -23,6 +25,9 @@ export interface AssetInput {
   modelId: string | null;
   serialNumber: string | null;
   notes: string | null;
+  /** Defaults to `other`, so an import or an older client keeps working. */
+  category?: AssetCategory | undefined;
+  specs?: AssetSpecs | undefined;
 }
 
 function modelMismatch(): UnprocessableEntityException {
@@ -47,6 +52,7 @@ export class AssetService {
     @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     private readonly repository: AssetRepository,
+    private readonly channels: NvrChannelService,
   ) {}
 
   private get db(): UnitOfWork {
@@ -56,7 +62,13 @@ export class AssetService {
 
   async list(
     context: RequestContext,
-    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      siteId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      category?: AssetCategory | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<AssetSummary>> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>
@@ -71,11 +83,22 @@ export class AssetService {
         throw new NotFoundException('Site not found');
       }
 
+      const category = input.category ?? 'other';
+      const specs = validateSpecs(category, input.specs ?? {});
+
       let created: AssetSummary;
       try {
         created = await this.repository.insertAsset(client, {
           tenantId: context.tenantId,
-          ...input,
+          siteId: input.siteId,
+          name: input.name,
+          status: input.status,
+          manufacturerId: input.manufacturerId,
+          modelId: input.modelId,
+          serialNumber: input.serialNumber,
+          notes: input.notes,
+          category,
+          specs,
           createdBy: context.userId,
         });
       } catch (error) {
@@ -85,6 +108,12 @@ export class AssetService {
         throw error;
       }
 
+      // An NVR's channel rows follow from its channel count, in the same
+      // transaction: an NVR with a count and no channels would show an empty grid.
+      if (created.category === 'nvr') {
+        await this.channels.syncToCount(client, context, created.id, channelCountOf(created.specs));
+      }
+
       await this.audit.record(client, {
         tenantId: context.tenantId,
         actorUserId: context.userId,
@@ -92,7 +121,13 @@ export class AssetService {
         targetType: 'asset',
         targetId: created.id,
         requestId: context.requestId,
-        metadata: { assetTag: created.assetTag, name: created.name, siteId: created.siteId, status: created.status },
+        metadata: {
+          assetTag: created.assetTag,
+          name: created.name,
+          siteId: created.siteId,
+          status: created.status,
+          category: created.category,
+        },
       });
       return created;
     });
@@ -101,12 +136,14 @@ export class AssetService {
   async update(
     context: RequestContext,
     assetId: string,
-    changes: Partial<Omit<AssetInput, 'siteId'>>,
+    changes: Partial<Omit<AssetInput, 'siteId' | 'category'>>,
   ): Promise<AssetSummary> {
     assertCan(context.role, 'asset', 'update');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
       const current = await this.repository.findAsset(client, context.tenantId, assetId);
       if (!current) throw new NotFoundException('Asset not found');
+
+      const specs = changes.specs === undefined ? current.specs : validateSpecs(current.category, changes.specs);
 
       let updated: AssetSummary | null;
       try {
@@ -120,6 +157,7 @@ export class AssetService {
           modelId: changes.modelId === undefined ? current.modelId : changes.modelId,
           serialNumber: changes.serialNumber === undefined ? current.serialNumber : changes.serialNumber,
           notes: changes.notes === undefined ? current.notes : changes.notes,
+          specs,
         });
       } catch (error) {
         if (isForeignKeyViolation(error)) throw modelMismatch();
@@ -127,6 +165,10 @@ export class AssetService {
         throw error;
       }
       if (!updated) throw new NotFoundException('Asset not found');
+
+      if (updated.category === 'nvr' && channelCountOf(specs) !== channelCountOf(current.specs)) {
+        await this.channels.syncToCount(client, context, updated.id, channelCountOf(specs));
+      }
 
       await this.audit.record(client, {
         tenantId: context.tenantId,

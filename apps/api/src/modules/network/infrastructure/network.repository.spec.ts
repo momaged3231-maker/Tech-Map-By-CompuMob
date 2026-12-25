@@ -67,8 +67,8 @@ class FakeClient {
     }
 
     // The list query also mentions connection_endpoints, inside the site predicate, so the
-    // endpoint query is recognised by its own column list rather than by the table name.
-    if (sql.startsWith('select id, connection_id')) {
+    // endpoint query is recognised by reading the table itself rather than by naming it.
+    if (sql.includes('from connection_endpoints e')) {
       const ids = (values[1] as string[]) ?? [];
       return {
         rows: this.connections

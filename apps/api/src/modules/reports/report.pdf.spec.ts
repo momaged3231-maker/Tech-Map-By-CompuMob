@@ -224,7 +224,7 @@ describe('renderSiteReportPdf', () => {
         }),
       ),
     );
-    expect(mixed).toContain('found by a scan');
+    expect(mixed).toContain('a scan found');
     expect(mixed).toContain('CAM-07');
     expect(mixed).not.toContain('Every line in this report was recorded by a person in TechMap.');
   });

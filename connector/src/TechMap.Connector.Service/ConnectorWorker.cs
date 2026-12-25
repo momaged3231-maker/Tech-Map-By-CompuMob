@@ -273,6 +273,36 @@ public sealed class ConnectorWorker : BackgroundService
 
             var devices = Merge(sweep, walked);
 
+            // The ladder runs after the sweep, because the sweep's own ARP table is where a MAC
+            // comes from and the registry turns that into a maker. None of these probes needs a
+            // credential, so this runs whether or not a community string is configured: a
+            // connector with no SNMP still finds the printer behind the till and the camera in
+            // the lobby, it just cannot read their names over SNMP as well.
+            var macs = sweep.Candidates
+                .Where(candidate => candidate.Mac is not null)
+                .ToDictionary(
+                    candidate => candidate.Address,
+                    candidate => candidate.Mac!,
+                    StringComparer.OrdinalIgnoreCase);
+
+            var ladder = new LadderProbes(
+                new UdpMulticastExchange(),
+                new HttpReader(),
+                new TcpPortScanner(),
+                names: new NameResolvers());
+
+            var answers = await ladder.CollectAsync(targets, cancellationToken) with { MacsByAddress = macs };
+            if (answers.CeilingReached)
+            {
+                // A partial picture that says it is partial. The sweep still ran; the probes did
+                // not reach every address, and the run has to carry that.
+                refusals.Add(new DiscoveryRefusal(
+                    "the discovery probes",
+                    $"stopped at the time limit; {answers.AddressesNotAsked} addresses were not asked"));
+            }
+
+            devices = LadderAttach.Apply(devices, LadderMerge.Merge(answers));
+
             var result = new DiscoveryRunResult
             {
                 RunId = runId,

@@ -323,11 +323,13 @@ export class ConnectorService {
       agentVersion: string;
       receivedAt: string;
     } | null;
+    lastError: { code: string | null; message: string | null; recordedAt: string } | null;
   }> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
       const beat = await this.repository.latestHeartbeat(client, context.tenantId, siteId);
-      if (!beat) return { lastHeartbeat: null };
+      if (!beat) return { lastHeartbeat: null, lastError: null };
+      const error = await this.repository.latestError(client, context.tenantId, siteId);
       return {
         lastHeartbeat: {
           state: beat.state,
@@ -339,6 +341,9 @@ export class ConnectorService {
           agentVersion: beat.agentVersion,
           receivedAt: beat.receivedAt.toISOString(),
         },
+        lastError: error
+          ? { code: error.code, message: error.message, recordedAt: error.recordedAt.toISOString() }
+          : null,
       };
     });
   }

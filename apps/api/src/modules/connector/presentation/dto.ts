@@ -133,6 +133,12 @@ export class HeartbeatDto {
   @MaxLength(60)
   lastErrorCode?: string;
 
+  /** The sentence that goes with the code, so the panel can show the reason. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  lastErrorMessage?: string;
+
   @IsString()
   @Length(1, 40)
   agentVersion!: string;

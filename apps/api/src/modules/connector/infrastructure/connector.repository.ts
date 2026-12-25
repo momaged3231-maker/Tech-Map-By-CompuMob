@@ -267,14 +267,15 @@ export class ConnectorRepository {
       oldestSpooledAt: string | null;
       lastRunAt: string | null;
       lastErrorCode: string | null;
+      lastErrorMessage: string | null;
       agentVersion: string;
     },
   ): Promise<void> {
     await client.query(
       `insert into connector_heartbeats
          (tenant_id, site_id, token_id, state, spool_depth, oldest_spooled_at, last_run_at,
-          last_error_code, agent_version)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          last_error_code, last_error_message, agent_version)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         input.tenantId,
         input.siteId,
@@ -284,6 +285,7 @@ export class ConnectorRepository {
         input.oldestSpooledAt,
         input.lastRunAt,
         input.lastErrorCode,
+        input.lastErrorMessage,
         input.agentVersion,
       ],
     );

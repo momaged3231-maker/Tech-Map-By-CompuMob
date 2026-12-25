@@ -181,7 +181,7 @@ export class ReportLayout {
   }
 
   heading(text: string): void {
-    this.need(40);
+    this.need(70);
     this.cursor += 10;
     this.text(this.left, this.cursor + 6, text, 14, 'bold');
     this.cursor += 14;
@@ -190,7 +190,9 @@ export class ReportLayout {
   }
 
   subheading(text: string): void {
-    this.need(26);
+    // A subheading owns what follows it: room for its own line, a table header and two
+    // rows, so a heading never sits alone at the foot of a page with its table overleaf.
+    this.need(96);
     this.cursor += 6;
     this.text(this.left, this.cursor + 6, text, 10.5, 'bold');
     this.cursor += 18;
@@ -223,7 +225,7 @@ export class ReportLayout {
    */
   table(columns: Column[], rows: string[][], emptyNote?: string): void {
     const size = 8.5;
-    const rowHeight = 15;
+    const lineHeight = size + 4;
     const headerHeight = 17;
 
     if (rows.length === 0) {
@@ -243,23 +245,52 @@ export class ReportLayout {
       this.cursor += headerHeight;
     };
 
-    this.need(headerHeight + rowHeight);
+    this.need(headerHeight + lineHeight);
     drawHeader();
 
     for (const row of rows) {
+      // A cell wraps rather than being cut: a client must never read "Not reco..."
+      // and have to guess the rest. The row is as tall as its tallest cell, and it
+      // moves to the next page whole if it does not fit where it is.
+      const cells = columns.map((column, index) => wrap(row[index] ?? '', size, column.width - 10));
+      const lines = Math.max(1, ...cells.map((cell) => cell.length));
+      const rowHeight = lines * lineHeight + 5;
+
       if (this.cursor + rowHeight > this.bottom) {
         this.breakPage();
         drawHeader();
       }
+
       let x = this.left + 5;
       columns.forEach((column, index) => {
-        this.text(x, this.cursor + 10.5, fit(row[index] ?? '', size, column.width - 10), size, 'regular');
+        (cells[index] ?? []).forEach((line, lineIndex) => {
+          this.text(x, this.cursor + 11 + lineIndex * lineHeight, line, size, 'regular');
+        });
         x += column.width;
       });
       this.cursor += rowHeight;
       this.op(`${HAIRLINE.r} ${HAIRLINE.g} ${HAIRLINE.b} RG 0.4 w ${this.left} ${(PAGE_HEIGHT - this.cursor).toFixed(2)} m ${this.right} ${(PAGE_HEIGHT - this.cursor).toFixed(2)} l S`);
     }
     this.cursor += 6;
+  }
+
+  /**
+   * One device, written as a block rather than a row of eight columns: its identity on
+   * one line, its recorded facts underneath, wrapping instead of being cut. It stays on
+   * one page, so a block is never split.
+   */
+  entry(title: string, detail: string): void {
+    const size = 9;
+    const detailLines = wrap(detail, 8.5, this.contentWidth - 12);
+    const height = size + 4 + detailLines.length * 12 + 8;
+    this.need(height);
+    this.text(this.left, this.cursor + size, title, size, 'bold');
+    this.cursor += size + 4;
+    for (const line of detailLines) {
+      this.text(this.left + 12, this.cursor + 8, line, 8.5, 'regular', MUTED);
+      this.cursor += 12;
+    }
+    this.cursor += 8;
   }
 
   /** The file, once every page's footer has the true page count. */

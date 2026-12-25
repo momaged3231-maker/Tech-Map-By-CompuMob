@@ -32,7 +32,6 @@ export function NvrChannelGrid({ nvr, refreshKey = 0 }: { nvr: AssetSummary; ref
   useEffect(() => {
     if (refreshKey === 0) return;
     channels.reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
   async function assign(channelNumber: number, cameraAssetId: string | null) {

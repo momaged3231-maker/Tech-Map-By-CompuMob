@@ -8,4 +8,12 @@
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>TechMap.Connector.Core</RootNamespace>
   </PropertyGroup>
+  <!--
+    The IEEE OUI registry, shipped with the agent so a vendor name is read from the list the
+    card's maker is in rather than from anyone's memory. It is embedded, not copied beside the
+    executables, so a technician cannot lose it and the installer has one fewer file to place.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Discovery\oui-registry.csv" />
+  </ItemGroup>
 </Project>

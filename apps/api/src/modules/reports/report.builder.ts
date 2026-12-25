@@ -19,8 +19,17 @@ export interface SiteReportSource {
     assetTag: string;
     name: string;
     status: string;
+    category: string;
+    specs: Record<string, string | number>;
     manufacturerName: string | null;
     modelName: string | null;
+  }[];
+  channels: {
+    nvrTag: string;
+    nvrName: string;
+    channelNumber: number;
+    cameraTag: string | null;
+    cameraName: string | null;
   }[];
   interfaces: {
     assetTag: string;
@@ -93,6 +102,8 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
       assetTag: asset.assetTag,
       name: asset.name,
       status: asset.status,
+      category: asset.category,
+      specs: asset.specs,
       manufacturer: asset.manufacturerName,
       model: asset.modelName,
       interfaces: (interfacesByAsset.get(asset.assetTag) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
@@ -146,8 +157,21 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
       .map((connection) => connection.label),
   };
 
+  // The channel map, sorted so two runs of the same site produce the same page.
+  const channels = source.channels
+    .map((channel) => ({
+      nvrTag: channel.nvrTag,
+      nvrName: channel.nvrName,
+      channelNumber: channel.channelNumber,
+      cameraTag: channel.cameraTag,
+      cameraName: channel.cameraName,
+    }))
+    .sort((a, b) => a.nvrTag.localeCompare(b.nvrTag) || a.channelNumber - b.channelNumber);
+
   const totals = {
     assets: assets.length,
+    cameras: assets.filter((asset) => asset.category === 'camera').length,
+    channels: channels.length,
     interfaces: assets.reduce((sum, asset) => sum + asset.interfaces.length, 0),
     addresses: assets.reduce(
       (sum, asset) => sum + asset.interfaces.reduce((inner, iface) => inner + iface.addresses.length, 0),
@@ -169,6 +193,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     generatedAt: source.generatedAt,
     documents,
     assets,
+    channels,
     segments,
     connections,
     gaps,

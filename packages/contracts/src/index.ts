@@ -145,6 +145,79 @@ export interface DeviceModelSummary {
   createdAt: string;
 }
 
+/**
+ * What a device is, in the words a CCTV estate uses. `other` is the default, so every
+ * asset recorded before this existed keeps working and a screen can say "not
+ * recorded" rather than guess.
+ */
+export type AssetCategory = 'camera' | 'nvr' | 'switch' | 'router' | 'access_point' | 'firewall' | 'other';
+
+export const ASSET_CATEGORIES: readonly AssetCategory[] = [
+  'camera',
+  'nvr',
+  'switch',
+  'router',
+  'access_point',
+  'firewall',
+  'other',
+];
+
+export interface AssetSpecField {
+  key: string;
+  label: string;
+  kind: 'text' | 'number' | 'enum' | 'date';
+  unit?: string;
+  options?: readonly string[];
+}
+
+/**
+ * The fields each category carries, in the order the screen shows them. Shared by the
+ * API's validation and the web form, so neither can offer a field the other refuses.
+ * Adding one is a change here and a deploy: the specs column takes any object.
+ */
+export const ASSET_SPEC_FIELDS: Record<AssetCategory, readonly AssetSpecField[]> = {
+  camera: [
+    { key: 'resolution', label: 'Resolution', kind: 'text' },
+    { key: 'lens', label: 'Lens', kind: 'text' },
+    { key: 'night_ir_range_m', label: 'Night / IR range', kind: 'number', unit: 'm' },
+    { key: 'ip_rating', label: 'IP rating', kind: 'enum', options: ['IP66', 'IP67', 'IP68', 'indoor', 'other'] },
+    { key: 'firmware_version', label: 'Firmware version', kind: 'text' },
+  ],
+  nvr: [
+    { key: 'channel_count', label: 'Channels', kind: 'number' },
+    { key: 'storage_capacity_tb', label: 'Storage capacity', kind: 'number', unit: 'TB' },
+  ],
+  switch: [
+    { key: 'port_count', label: 'Ports', kind: 'number' },
+    { key: 'poe_budget_w', label: 'PoE budget', kind: 'number', unit: 'W' },
+  ],
+  router: [
+    { key: 'wan_port_count', label: 'WAN ports', kind: 'number' },
+    { key: 'lan_port_count', label: 'LAN ports', kind: 'number' },
+    { key: 'firmware_version', label: 'Firmware version', kind: 'text' },
+  ],
+  access_point: [
+    { key: 'wifi_standard', label: 'Wi-Fi standard', kind: 'enum', options: ['Wi-Fi 5', 'Wi-Fi 6', 'Wi-Fi 6E', 'Wi-Fi 7'] },
+    { key: 'bands', label: 'Bands', kind: 'text' },
+    { key: 'max_clients', label: 'Max clients', kind: 'number' },
+    { key: 'poe_powered', label: 'PoE powered', kind: 'enum', options: ['yes', 'no'] },
+    { key: 'firmware_version', label: 'Firmware version', kind: 'text' },
+  ],
+  firewall: [
+    { key: 'throughput_mbps', label: 'Throughput', kind: 'number', unit: 'Mbps' },
+    { key: 'concurrent_sessions', label: 'Concurrent sessions', kind: 'number' },
+    { key: 'licence_expiry', label: 'Licence expiry', kind: 'date' },
+    { key: 'firmware_version', label: 'Firmware version', kind: 'text' },
+  ],
+  other: [],
+};
+
+/** A recorded field value. Numbers stay numbers so sorting and units are honest. */
+export type AssetSpecs = Record<string, string | number>;
+
+/** The most channels one NVR may carry, so a typo cannot ask for a million rows. */
+export const NVR_MAX_CHANNELS = 256;
+
 export interface AssetSummary {
   id: string;
   siteId: string;
@@ -156,7 +229,22 @@ export interface AssetSummary {
   modelId: string | null;
   serialNumber: string | null;
   notes: string | null;
+  category: AssetCategory;
+  specs: AssetSpecs;
   createdAt: string;
+}
+
+/**
+ * One channel of an NVR. The channel exists whether or not a camera is on it: an
+ * empty channel is a fact the screen shows, not a missing row.
+ */
+export interface NvrChannelSummary {
+  id: string;
+  nvrAssetId: string;
+  channelNumber: number;
+  cameraAssetId: string | null;
+  cameraAssetTag: string | null;
+  cameraName: string | null;
 }
 
 export type InterfaceKind = 'ethernet' | 'wifi' | 'virtual' | 'other';

@@ -12,6 +12,7 @@ import {
   LoadingState,
   PageHeader,
   ResourceAlerts,
+  Stat,
 } from '@/components/ui';
 import { ApiConfigError, apiFetch } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
@@ -20,6 +21,17 @@ interface Discovery {
   allowed: boolean;
   allowedAt: string | null;
   subnets: string[];
+}
+
+interface Heartbeat {
+  state: string;
+  spoolDepth: number;
+  oldestSpooledAt: string | null;
+  lastRunAt: string | null;
+  lastErrorCode: string | null;
+  lastErrorMessage: string | null;
+  agentVersion: string;
+  receivedAt: string;
 }
 
 interface IssuedCode {
@@ -45,6 +57,7 @@ export default function SiteConnectorPage() {
   const site = useApi<SiteSummary>(siteId ? `/api/v1/sites/${siteId}` : null);
   const discovery = useApi<Discovery>(siteId ? `/api/v1/sites/${siteId}/discovery` : null);
   const settings = useApi<{ snmpV2cAllowed: boolean }>('/api/v1/tenant/connector-settings');
+  const heartbeat = useApi<{ lastHeartbeat: Heartbeat | null }>(siteId ? `/api/v1/sites/${siteId}/connector-state` : null);
 
   useBreadcrumbs([
     { label: 'Sites', href: '/sites' },
@@ -150,6 +163,60 @@ export default function SiteConnectorPage() {
           <div className="alert__body">{error}</div>
         </div>
       ) : null}
+
+      <Card>
+        <CardHead
+          title="What the connector last reported"
+          sub={
+            heartbeat.data?.lastHeartbeat
+              ? `Received ${new Date(heartbeat.data.lastHeartbeat.receivedAt).toLocaleString()}, agent ${heartbeat.data.lastHeartbeat.agentVersion}.`
+              : 'This site has no connector reporting yet.'
+          }
+        />
+        <ResourceAlerts resource={heartbeat} what="the connector's report" />
+        {heartbeat.busy ? (
+          <LoadingState label="Loading the connector's report" rows={2} />
+        ) : heartbeat.data?.lastHeartbeat ? (
+          <CardBody>
+            <div className="stat-row">
+              <Stat label="State" value={heartbeat.data.lastHeartbeat.state} hint="What the agent says it is doing" />
+              <Stat
+                label="Waiting to send"
+                value={heartbeat.data.lastHeartbeat.spoolDepth}
+                hint={
+                  heartbeat.data.lastHeartbeat.spoolDepth === 0
+                    ? 'Nothing is queued'
+                    : `Oldest since ${heartbeat.data.lastHeartbeat.oldestSpooledAt ? new Date(heartbeat.data.lastHeartbeat.oldestSpooledAt).toLocaleString() : 'unknown'}`
+                }
+              />
+              <Stat
+                label="Last scan reported"
+                value={
+                  heartbeat.data.lastHeartbeat.lastRunAt
+                    ? new Date(heartbeat.data.lastHeartbeat.lastRunAt).toLocaleString()
+                    : 'None yet'
+                }
+                hint="When the agent last finished a scan"
+              />
+            </div>
+            {heartbeat.data.lastHeartbeat.lastErrorMessage || heartbeat.data.lastHeartbeat.lastErrorCode ? (
+              <div className="alert alert--error" role="alert">
+                <div className="alert__body">
+                  {heartbeat.data.lastHeartbeat.lastErrorCode ? `${heartbeat.data.lastHeartbeat.lastErrorCode}: ` : ''}
+                  {heartbeat.data.lastHeartbeat.lastErrorMessage ?? 'The agent reported an error without a message.'}
+                </div>
+              </div>
+            ) : null}
+          </CardBody>
+        ) : (
+          <CardBody>
+            <p className="muted">
+              No connector has checked in for this site yet. Once one does, its state, what it is waiting to
+              send and why anything failed appear here.
+            </p>
+          </CardBody>
+        )}
+      </Card>
 
       <Card>
         <CardHead

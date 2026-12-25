@@ -41,12 +41,14 @@ public sealed class DiscoveryRun
     private readonly SubnetScope _scope;
     private readonly ISnmpWalker _walker;
     private readonly IClock _clock;
+    private readonly LadderProbes? _ladder;
 
-    public DiscoveryRun(SubnetScope scope, ISnmpWalker walker, IClock clock)
+    public DiscoveryRun(SubnetScope scope, ISnmpWalker walker, IClock clock, LadderProbes? ladder = null)
     {
         _scope = scope;
         _walker = walker;
         _clock = clock;
+        _ladder = ladder;
     }
 
     public async Task<DiscoveryRunResult> ExecuteAsync(
@@ -60,6 +62,10 @@ public sealed class DiscoveryRun
         var errors = 0;
         var responding = 0;
         var probed = 0;
+
+        // The ladder runs once for the whole network: the probes are multicast, not per address,
+        // and asking each address the same question would be a scan of its own.
+        var found = await RunLadderAsync(targets, refusals, () => errors++, cancellationToken);
 
         foreach (var target in targets)
         {
@@ -83,13 +89,31 @@ public sealed class DiscoveryRun
             try
             {
                 var device = await ProbeAsync(target, cancellationToken);
+                found.TryGetValue(target, out var ladderDevice);
+
                 if (device is null)
                 {
+                    if (ladderDevice is null)
+                    {
+                        continue;
+                    }
+
+                    // Nothing answered SNMP, but something answered a probe. It is a device on
+                    // this network and it stays on the list, unnamed and unguessed at.
+                    responding++;
+                    devices.Add(new DiscoveredDevice
+                    {
+                        DeviceKey = $"addr:{target}",
+                        Confidence = IdentityConfidence.AddressOnly,
+                        Address = target,
+                        Method = ladderDevice.FoundBy.Count > 0 ? ladderDevice.FoundBy[0] : DiscoveryMethod.Icmp,
+                        Values = ladderDevice.Values,
+                    });
                     continue;
                 }
 
                 responding++;
-                devices.Add(device);
+                devices.Add(ladderDevice is null ? device : device with { Values = ladderDevice.Values });
             }
             catch (OperationCanceledException)
             {
@@ -120,6 +144,44 @@ public sealed class DiscoveryRun
             Errors = errors,
             Refusals = refusals,
         };
+    }
+
+    /// <summary>
+    /// Runs the ladder over the addresses and files what it found by address. A ladder that
+    /// fails is a finding on the run, not a reason to lose the sweep: the sweep is the part that
+    /// still works when a network blocks multicast.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, LadderDevice>> RunLadderAsync(
+        IReadOnlyList<string> targets,
+        List<DiscoveryRefusal> refusals,
+        Action countError,
+        CancellationToken cancellationToken)
+    {
+        var found = new Dictionary<string, LadderDevice>(StringComparer.OrdinalIgnoreCase);
+        if (_ladder is null)
+        {
+            return found;
+        }
+
+        try
+        {
+            var answers = await _ladder.CollectAsync(targets, cancellationToken);
+            foreach (var device in LadderMerge.Merge(answers))
+            {
+                found[device.Address] = device;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            countError();
+            refusals.Add(new DiscoveryRefusal("the discovery probes", $"could not run: {exception.GetType().Name}"));
+        }
+
+        return found;
     }
 
     /// <summary>

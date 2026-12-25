@@ -34,6 +34,33 @@ const day = (value: string) =>
  * and the state, then the ports. Addresses are documented, not observed: nothing here says a
  * device is online.
  */
+/**
+ * What the state of this asset actually means, in one line.
+ *
+ * It used to say "Documented, not observed" for every asset, which is a claim about where
+ * the facts came from - and it was wrong for anything a scan found. The card must not
+ * disagree with the provenance field on the same page.
+ */
+function stateHint(status: string, provenance: string): string {
+  const source =
+    provenance === 'observed'
+      ? 'found by a scan'
+      : provenance === 'simulated'
+        ? 'simulated, not a real device'
+        : 'documented by a person';
+  const state =
+    status === 'planned'
+      ? 'not installed yet'
+      : status === 'active'
+        ? 'in service'
+        : status === 'maintenance'
+          ? 'under maintenance'
+          : status === 'retired'
+            ? 'retired'
+            : status;
+  return `${source}, ${state}`;
+}
+
 export default function AssetDetailPage() {
   const params = useParams<{ assetId: string }>();
   const assetId = params?.assetId ?? '';
@@ -87,7 +114,7 @@ export default function AssetDetailPage() {
           <Stat
             label="State"
             value={<StatusPill status={record.status} />}
-            hint="Documented, not observed"
+            hint={stateHint(record.status, record.provenance)}
           />
           <Stat label="Interfaces" value={interfaces.busy ? '…' : interfaceRows.length} hint="Ports recorded" />
           <Stat label="Site" value={site.data?.name ?? '—'} hint={site.data ? 'Where it is installed' : undefined} />

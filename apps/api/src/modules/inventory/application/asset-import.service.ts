@@ -135,6 +135,8 @@ export class AssetImportService {
           modelId: null,
           serialNumber: row.serialNumber,
           notes: row.notes,
+          category: 'other',
+          specs: {},
           createdBy: context.userId,
         });
         siteIds.add(siteId);

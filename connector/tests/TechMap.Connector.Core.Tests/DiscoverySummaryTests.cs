@@ -28,7 +28,7 @@ public sealed class DiscoverySummaryTests
     [Fact]
     public void A_scan_with_no_printers_says_so_rather_than_nothing()
     {
-        var summary = DiscoverySummary.Of(new[] { Printer("10.0.0.5", null, null) is var _ ? new LadderDevice { Address = "10.0.0.5" } : new LadderDevice { Address = "10.0.0.5" } });
+        var summary = DiscoverySummary.Of(new[] { new LadderDevice { Address = "10.0.0.5" } });
 
         Assert.Empty(summary.Printers);
         Assert.StartsWith("No printers found.", summary.Sentence);

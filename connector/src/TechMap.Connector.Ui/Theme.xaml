@@ -236,6 +236,13 @@
     <Setter Property="Foreground" Value="{StaticResource InkTextDimBrush}" />
   </Style>
 
+  <Style x:Key="RailNote" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="Foreground" Value="{StaticResource InkTextDimBrush}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
   <Style x:Key="RailValue" TargetType="TextBlock">
     <Setter Property="FontFamily" Value="{StaticResource SansFont}" />
     <Setter Property="FontSize" Value="12.5" />

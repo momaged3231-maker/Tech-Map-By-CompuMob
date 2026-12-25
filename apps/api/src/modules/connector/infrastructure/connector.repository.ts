@@ -256,6 +256,59 @@ export class ConnectorRepository {
     return rows[0]?.expires_at ?? null;
   }
 
+  /**
+   * What the agent last told us about this site, or null if it never has.
+   *
+   * The connector writes a heartbeat every few minutes and nothing read them back, so the
+   * one place a failing send could have been seen was a log file on the machine that was
+   * failing. This is the read side of that write.
+   */
+  async latestHeartbeat(
+    client: PoolClient,
+    tenantId: string,
+    siteId: string,
+  ): Promise<{
+    state: string;
+    spoolDepth: number;
+    oldestSpooledAt: Date | null;
+    lastRunAt: Date | null;
+    lastErrorCode: string | null;
+    lastErrorMessage: string | null;
+    agentVersion: string;
+    receivedAt: Date;
+  } | null> {
+    const { rows } = await client.query<{
+      state: string;
+      spool_depth: number;
+      oldest_spooled_at: Date | null;
+      last_run_at: Date | null;
+      last_error_code: string | null;
+      last_error_message: string | null;
+      agent_version: string;
+      received_at: Date;
+    }>(
+      `select state, spool_depth, oldest_spooled_at, last_run_at, last_error_code, last_error_message,
+              agent_version, received_at
+         from connector_heartbeats
+        where tenant_id = $1 and site_id = $2
+        order by received_at desc
+        limit 1`,
+      [tenantId, siteId],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      state: row.state,
+      spoolDepth: row.spool_depth,
+      oldestSpooledAt: row.oldest_spooled_at,
+      lastRunAt: row.last_run_at,
+      lastErrorCode: row.last_error_code,
+      lastErrorMessage: row.last_error_message,
+      agentVersion: row.agent_version,
+      receivedAt: row.received_at,
+    };
+  }
+
   async insertHeartbeat(
     client: PoolClient,
     input: {

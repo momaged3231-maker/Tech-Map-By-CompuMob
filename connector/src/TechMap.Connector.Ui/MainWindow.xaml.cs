@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Control;
 
 namespace TechMap.Connector.Ui;
@@ -58,6 +59,64 @@ public partial class MainWindow : Window
     }
 
     private void OnRefresh(object sender, RoutedEventArgs e) => _view.Refresh();
+
+    /// <summary>
+    /// Save the settings form. Validation happens in Core, the write happens in an elevated
+    /// copy, and whatever comes back is a sentence for the person: what was wrong with the form,
+    /// that Windows refused, or that it saved and the service needs a restart.
+    /// </summary>
+    private async void OnSaveSettings(object sender, RoutedEventArgs e)
+    {
+        _view.SettingsBusy = true;
+        SaveSettingsButton.Content = "Saving...";
+
+        try
+        {
+            var minutes = int.TryParse(_view.IntervalDraft, out var parsed) ? parsed : 0;
+            var community = CommunityBox.Password;
+
+            var draft = new ConnectorSettingsDraft(
+                _view.ApiDraft,
+                minutes,
+                _view.SnmpEnabled,
+                // An empty box on a machine that already has a string means "keep the one you
+                // have", so the protected value is carried over rather than overwritten.
+                _view.SnmpEnabled
+                    ? (string.IsNullOrEmpty(community) ? ReadExistingProtectedCommunity() : SettingsWriter.ProtectCommunity(community))
+                    : null);
+
+            var sentence = await SettingsWriter.SaveAsync(draft);
+
+            _view.Report(sentence);
+            CommunityBox.Clear();
+            _view.Refresh();
+        }
+        finally
+        {
+            SaveSettingsButton.Content = "Save settings";
+            _view.SettingsBusy = false;
+        }
+    }
+
+    /// <summary>The community string already on this machine, still protected, or null.</summary>
+    private static string? ReadExistingProtectedCommunity()
+    {
+        try
+        {
+            var path = Path.Combine(SettingsWriter.DataDirectory, "snmp.json");
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+
+            using var document = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            return document.RootElement.TryGetProperty("communityProtected", out var value) ? value.GetString() : null;
+        }
+        catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>
     /// Start or stop the service. Windows asks for permission on a copy of this program that

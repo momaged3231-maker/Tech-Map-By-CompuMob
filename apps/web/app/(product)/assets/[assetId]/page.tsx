@@ -45,6 +45,9 @@ export default function AssetDetailPage() {
   );
 
   const [interfaceId, setInterfaceId] = useState('');
+  // Bumped when the details are saved, so the channel grid remounts and re-reads:
+  // a channel count that changed adds or removes channels behind it.
+  const [specVersion, setSpecVersion] = useState(0);
   const addresses = usePagedApi<AddressSummary>(
     interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null,
   );
@@ -122,9 +125,17 @@ export default function AssetDetailPage() {
         </Card>
       ) : null}
 
-      {record ? <AssetSpecsCard asset={record} onSaved={() => asset.reload()} /> : null}
+      {record ? (
+        <AssetSpecsCard
+          asset={record}
+          onSaved={() => {
+            asset.reload();
+            setSpecVersion((version) => version + 1);
+          }}
+        />
+      ) : null}
 
-      {record?.category === 'nvr' ? <NvrChannelGrid nvr={record} /> : null}
+      {record?.category === 'nvr' ? <NvrChannelGrid key={specVersion} nvr={record} /> : null}
 
       {record?.category === 'camera' ? <AssetRecorderCard asset={record} /> : null}
 

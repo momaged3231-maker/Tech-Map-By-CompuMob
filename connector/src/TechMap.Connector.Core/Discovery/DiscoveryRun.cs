@@ -166,6 +166,15 @@ public sealed class DiscoveryRun
         try
         {
             var answers = await _ladder.CollectAsync(targets, cancellationToken);
+            if (answers.CeilingReached)
+            {
+                // A partial picture that says it is partial. The sweep still ran; the probes did
+                // not reach every address, and the run has to carry that.
+                refusals.Add(new DiscoveryRefusal(
+                    "the discovery probes",
+                    $"stopped at the time limit; {answers.AddressesNotAsked} addresses were not asked"));
+            }
+
             foreach (var device in LadderMerge.Merge(answers))
             {
                 found[device.Address] = device;

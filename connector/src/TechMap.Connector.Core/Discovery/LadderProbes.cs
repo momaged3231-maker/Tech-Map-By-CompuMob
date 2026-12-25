@@ -47,15 +47,27 @@ public sealed class LadderProbes
     /// <summary>How long to listen for answers. mDNS and SSDP both spread replies over seconds.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromSeconds(3);
 
+    /// <summary>
+    /// How long the whole ladder may take before it stops asking.
+    ///
+    /// The scan has a schedule and a heartbeat; a ladder that keeps a run open while it asks
+    /// four hundred addresses for a page title would make a working connector look dead. This is
+    /// the ceiling, and hitting it is recorded on the run rather than passed off as a complete
+    /// scan.
+    /// </summary>
+    public static readonly TimeSpan DefaultCeiling = TimeSpan.FromSeconds(90);
+
     private readonly IMulticastExchange _multicast;
     private readonly IHttpReader _http;
     private readonly IPortScanner _ports;
+    private readonly TimeSpan _ceiling;
 
-    public LadderProbes(IMulticastExchange multicast, IHttpReader http, IPortScanner ports)
+    public LadderProbes(IMulticastExchange multicast, IHttpReader http, IPortScanner ports, TimeSpan? ceiling = null)
     {
         _multicast = multicast;
         _http = http;
         _ports = ports;
+        _ceiling = ceiling ?? DefaultCeiling;
     }
 
     public async Task<LadderAnswers> CollectAsync(
@@ -68,10 +80,22 @@ public sealed class LadderProbes
 
         var openPorts = new Dictionary<string, IReadOnlyList<int>>(StringComparer.OrdinalIgnoreCase);
         var titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var started = DateTime.UtcNow;
+        var ceilingReached = false;
+        var notAsked = 0;
 
         foreach (var address in addresses)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (DateTime.UtcNow - started > _ceiling)
+            {
+                // Out of time. Stop asking rather than hold the run open, and count what is left
+                // so the run can say the picture is partial.
+                ceilingReached = true;
+                notAsked = addresses.Count - addresses.ToList().IndexOf(address);
+                break;
+            }
 
             var open = await _ports.OpenAsync(
                 address,
@@ -104,6 +128,8 @@ public sealed class LadderProbes
             Mdns = mdns,
             OpenPorts = openPorts,
             Titles = titles,
+            CeilingReached = ceilingReached,
+            AddressesNotAsked = notAsked,
         };
     }
 

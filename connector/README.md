@@ -69,6 +69,37 @@ and the server's own message, and the tooltip says the reason in five words.
 
 `installer/README.md` has the same steps written out for building it by hand.
 
+### What a scan does
+
+1. **Ping and ARP first.** Every address in the site's consented ranges is probed with an ICMP
+echo, bounded by `MaxConcurrentDevices` and `MaxPacketsPerSecond`; network and broadcast
+addresses are skipped. Then the machine's own ARP table is read (`arp -a`, parsed by
+`ArpTableParser`: entries are matched by address and MAC, never by a column heading, so a
+Windows UI in another language reads the same). Every address inside the ranges that answered
+a ping, or that the ARP cache knows, becomes a candidate carrying its address, its MAC when
+known, whether it answered ICMP, and how it was found.
+2. **SNMP is enrichment.** The walk then runs only against addresses that answered the ping,
+to add the name, interfaces, addresses, LLDP neighbours and serial number. A device that never
+speaks SNMP is still reported; it simply has less to say about itself.
+
+What it cannot do: it marks nothing online or offline, it does not sweep IPv6 ranges, and a
+device that blocks ICMP and is absent from the ARP cache is not found at all.
+
+### SNMP credentials, which are optional
+
+The community string lives on the machine that runs the agent and is never sent to the API.
+Set it once, as an administrator:
+
+```
+& 'C:\Program Files\TechMap Connector\TechMap.Connector.Service.exe' snmp-config
+```
+
+It asks for the version (`2c`) and the community string, which is not echoed, and writes
+`%ProgramData%\TechMap\Connector\snmp.json` protected with DPAPI at `LocalMachine` scope.
+Without that file the tray says "SNMP credentials are not set", the walk is skipped, and the
+sweep still runs and still reports what it found. A scan covers the site's consented ranges, so
+a site with no range allowed, or a range that is not this machine's network, finds nothing.
+
 ## What is deliberately missing
 
 - **A solution file.** Add one when the projects are real; a hand-written one with invented

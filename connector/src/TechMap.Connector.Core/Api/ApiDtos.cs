@@ -120,7 +120,7 @@ public sealed record Observation
     public ObservationSource? Source { get; init; }
 }
 
-public sealed record ObservationSource(string Address, string SnmpVersion, string? SysObjectId);
+public sealed record ObservationSource(string Address, string SnmpVersion, string? SysObjectId, string? Method = null);
 
 public sealed record ObservationBatchResult(
     int Accepted,

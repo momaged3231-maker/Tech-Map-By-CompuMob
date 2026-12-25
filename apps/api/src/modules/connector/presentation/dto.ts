@@ -49,6 +49,25 @@ export class StartRunDto {
   @IsOptional()
   @IsArray()
   gaps?: unknown[];
+
+  /**
+   * The consent the agent believes it ran under. The server does not take this on trust - it
+   * re-reads the site's consent in the service - but the field is part of the report the agent
+   * sends, and rejecting the whole run because it said so lost every scan the agent made.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  consentId?: string;
+
+  /**
+   * The machine's own clock reading when the run started, so a skewed clock is a recorded fact
+   * rather than something to infer from timestamps that are all shifted.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  agentClockAtStart?: string;
 }
 
 export class ObservationsDto {
@@ -56,6 +75,15 @@ export class ObservationsDto {
   @IsString()
   @MaxLength(100)
   batchId?: string;
+
+  /**
+   * The run key the agent filed this batch under. The route names the run too; the agent sends
+   * both, and the whole batch was rejected while this field was not declared here.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  runId?: string;
 
   /**
    * Items are validated one by one in the service, not here: a batch is allowed to

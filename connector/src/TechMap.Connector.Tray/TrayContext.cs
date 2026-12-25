@@ -98,6 +98,7 @@ public sealed class TrayContext : ApplicationContext
         "scanning" => "scanning now",
         "no-consent" => "not allowed to scan this site",
         "no-credentials" => "SNMP credentials are not set",
+        "send-failed" => "found devices but could not send them",
         "stopped" => "stopped: needs attention",
         _ => "idle",
     };

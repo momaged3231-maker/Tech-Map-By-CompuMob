@@ -4,7 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import type { AssetSummary, NvrChannelSummary } from '@techmap/contracts';
 import { Badge, Card, CardHead, EmptyState, LoadingState, ResourceAlerts } from '@/components/ui';
-import { apiFetch, readApiError, useApi, usePagedApi } from '@/lib/use-api';
+import { apiFetch } from '@/lib/session-client';
+import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
 
 /**
  * The channel map of one NVR.

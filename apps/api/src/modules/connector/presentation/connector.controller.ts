@@ -88,6 +88,7 @@ export class ConnectorController {
         oldestSpooledAt: body.oldestSpooledAt ?? null,
         lastRunAt: body.lastRunAt ?? null,
         lastErrorCode: body.lastErrorCode ?? null,
+        lastErrorMessage: body.lastErrorMessage ?? null,
         agentVersion: body.agentVersion,
       }),
     };

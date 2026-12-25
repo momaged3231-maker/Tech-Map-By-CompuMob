@@ -149,14 +149,21 @@ public sealed class ConnectorWorker : BackgroundService
 
     private async Task HeartbeatAsync(CancellationToken cancellationToken)
     {
+        // Whatever the last send did, say so: the state, the server's code and the sentence
+        // that goes with it. A heartbeat that reports "send-failed" with a null code is what
+        // kept a stalled connector invisible for hours - the panel had the state and none of
+        // the reason.
+        var status = ConnectorStatus.Read(_settings.ResolvedDataDirectory);
+
         var response = await _api.HeartbeatAsync(
             new HeartbeatRequest(
-                Status.ReadState(_settings.ResolvedDataDirectory) ?? "idle",
+                status?.State ?? "idle",
                 _spool.Count,
                 _spool.OldestAt,
                 Status.ReadLastRun(_settings.ResolvedDataDirectory),
-                null,
-                _agentVersion),
+                status?.Code,
+                _agentVersion,
+                status?.Detail),
             cancellationToken);
 
         Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);

@@ -134,6 +134,9 @@ public sealed record HeartbeatRequest(
     DateTimeOffset? OldestSpooledAt,
     DateTimeOffset? LastRunAt,
     string? LastErrorCode,
-    string AgentVersion);
+    string AgentVersion,
+    // The sentence that goes with the code, so the panel can say what happened instead of
+    // showing a state with no reason. A heartbeat that carries neither means all is well.
+    string? LastErrorMessage = null);
 
 public sealed record HeartbeatResponse(bool ScanRequested, bool RotateNow);

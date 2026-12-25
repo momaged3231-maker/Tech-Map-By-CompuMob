@@ -267,14 +267,15 @@ export class ConnectorRepository {
       oldestSpooledAt: string | null;
       lastRunAt: string | null;
       lastErrorCode: string | null;
+      lastErrorMessage: string | null;
       agentVersion: string;
     },
   ): Promise<void> {
     await client.query(
       `insert into connector_heartbeats
          (tenant_id, site_id, token_id, state, spool_depth, oldest_spooled_at, last_run_at,
-          last_error_code, agent_version)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          last_error_code, last_error_message, agent_version)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         input.tenantId,
         input.siteId,
@@ -284,6 +285,7 @@ export class ConnectorRepository {
         input.oldestSpooledAt,
         input.lastRunAt,
         input.lastErrorCode,
+        input.lastErrorMessage,
         input.agentVersion,
       ],
     );
@@ -408,22 +410,19 @@ export class ConnectorRepository {
       note: string | null;
     },
   ): Promise<string | null> {
-    // Read the evidence first: the asset row carries what the scan actually saw, not
-    // what a screen could guess about it.
+    // The write goes through a database function that runs with its owner's
+    // privileges. It has to: the provenance guard refuses any row that is not
+    // "documented" from the app's own role, and an accepted scan is "observed" by
+    // definition. The guard stays as it is; this is the one sanctioned path, and the
+    // function writes the asset, its interface, its address and the link back to the
+    // candidate in one transaction, so either all of it lands or none of it does.
     const candidate = await client.query<{
-      site_id: string;
-      mac_address: string | null;
-      serial_number: string | null;
       sys_name: string | null;
       sys_descr: string | null;
       vendor: string | null;
       model: string | null;
-      last_address: string | null;
-      first_seen_at: Date;
-      last_seen_at: Date;
     }>(
-      `select site_id, mac_address, serial_number, sys_name, sys_descr, vendor, model, last_address,
-              first_seen_at, last_seen_at
+      `select sys_name, sys_descr, vendor, model
          from discovery_candidates
         where tenant_id = $1 and id = $2 and state = 'unreviewed'`,
       [input.tenantId, input.candidateId],
@@ -444,72 +443,11 @@ export class ConnectorRepository {
       : /\brouter\b/.test(described) ? 'router'
       : 'other';
 
-    const seen = [
-      row.sys_name ? `answers as ${row.sys_name}` : null,
-      [row.vendor, row.model].filter(Boolean).join(' ') || null,
-      `first seen ${row.first_seen_at.toISOString().slice(0, 16).replace('T', ' ')}`,
-      `last seen ${row.last_seen_at.toISOString().slice(0, 16).replace('T', ' ')}`,
-    ].filter((part): part is string => Boolean(part));
-
-    const notes = [
-      `Found by a scan: ${seen.join(', ')}.`,
-      'The type and the fields on this asset were not filled in from the scan; record them from the device.',
-      input.note,
-    ]
-      .filter((part): part is string => Boolean(part))
-      .join(' ');
-
-    const created = input.assetTag
-      ? await client.query<{ id: string }>(
-          `insert into assets (tenant_id, site_id, asset_tag, name, serial_number, category, provenance, notes, created_by)
-           values ($1, $2, $3, $4, $5, $6, 'observed', $7, $8)
-           returning id`,
-          [input.tenantId, row.site_id, input.assetTag, input.name, row.serial_number, category, notes, input.userId],
-        )
-      : await client.query<{ id: string }>(
-          `insert into assets (tenant_id, site_id, name, serial_number, category, provenance, notes, created_by)
-           values ($1, $2, $3, $4, $5, 'observed', $6, $7)
-           returning id`,
-          [input.tenantId, row.site_id, input.name, row.serial_number, category, notes, input.userId],
-        );
-
-    const assetId = created.rows[0]?.id ?? null;
-    if (!assetId) return null;
-
-    // The MAC and the address the device answered on are evidence, so they are kept as
-    // an interface and an address with provenance 'observed'. A scan that saw no MAC
-    // records no interface rather than an empty one.
-    if (row.mac_address) {
-      const iface = await client.query<{ id: string }>(
-        `insert into network_interfaces (tenant_id, asset_id, name, mac_address, kind, provenance, created_by)
-         values ($1, $2, 'eth0', $3, 'ethernet', 'observed', $4)
-         returning id`,
-        [input.tenantId, assetId, row.mac_address.toLowerCase(), input.userId],
-      );
-      const interfaceId = iface.rows[0]?.id;
-      if (interfaceId && row.last_address) {
-        await client.query(
-          `insert into interface_addresses (tenant_id, interface_id, address, is_primary, provenance, created_by)
-           values ($1, $2, $3::inet, true, 'observed', $4)
-           on conflict (interface_id, address) do nothing`,
-          [input.tenantId, interfaceId, row.last_address, input.userId],
-        );
-      }
-    }
-
-    // Claim the candidate in the same statement that records the link: the guard on
-    // state means a second acceptance of the same candidate changes nothing, so a
-    // repeated run cannot produce a second asset.
-    const claimed = await client.query(
-      `update discovery_candidates
-          set state = 'linked', asset_id = $3, created_asset_id = $3,
-              decided_by = $4, decided_at = now(), decision_note = $5
-        where tenant_id = $1 and id = $2 and state = 'unreviewed'`,
-      [input.tenantId, input.candidateId, assetId, input.userId, input.note],
+    const { rows } = await client.query<{ asset_id: string | null }>(
+      'select accept_discovery_candidate($1, $2, $3, $4, $5, $6, $7) as asset_id',
+      [input.tenantId, input.candidateId, input.userId, input.name, input.assetTag, category, input.note],
     );
-    if (claimed.rowCount !== 1) return null;
-
-    return assetId;
+    return rows[0]?.asset_id ?? null;
   }
 
   /** Sets a candidate aside without pretending it is documented. */

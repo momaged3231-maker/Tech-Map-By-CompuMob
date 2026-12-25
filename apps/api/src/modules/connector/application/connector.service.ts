@@ -310,6 +310,7 @@ export class ConnectorService {
       oldestSpooledAt?: string | null | undefined;
       lastRunAt?: string | null | undefined;
       lastErrorCode?: string | null | undefined;
+      lastErrorMessage?: string | null | undefined;
       agentVersion: string;
     },
   ): Promise<{ scanRequested: boolean; rotateNow: boolean }> {
@@ -325,6 +326,7 @@ export class ConnectorService {
           oldestSpooledAt: input.oldestSpooledAt ?? null,
           lastRunAt: input.lastRunAt ?? null,
           lastErrorCode: input.lastErrorCode ?? null,
+          lastErrorMessage: input.lastErrorMessage ?? null,
           agentVersion: input.agentVersion,
         });
         await this.repository.touchToken(client, connector.tokenId, null);

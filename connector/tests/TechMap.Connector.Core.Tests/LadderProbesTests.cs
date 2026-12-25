@@ -71,6 +71,33 @@ public sealed class LadderProbesTests
     }
 
     [Fact]
+    public async Task A_ladder_with_no_time_left_asks_nothing_and_says_so()
+    {
+        var multicast = new FakeMulticast();
+        var http = new FakeHttp();
+        var ports = new FakePorts();
+        var probes = new LadderProbes(multicast, http, ports, TimeSpan.Zero);
+
+        var answers = await probes.CollectAsync(new[] { "10.0.0.1", "10.0.0.2" }, CancellationToken.None);
+
+        Assert.True(answers.CeilingReached);
+        Assert.Equal(2, answers.AddressesNotAsked);
+        Assert.Empty(answers.OpenPorts);
+        Assert.Empty(answers.Titles);
+    }
+
+    [Fact]
+    public async Task A_ladder_with_time_left_does_not_claim_a_ceiling()
+    {
+        var (probes, _, _, _) = Build();
+
+        var answers = await probes.CollectAsync(new[] { "10.0.0.1" }, CancellationToken.None);
+
+        Assert.False(answers.CeilingReached);
+        Assert.Equal(0, answers.AddressesNotAsked);
+    }
+
+    [Fact]
     public async Task The_three_multicast_probes_are_asked_on_their_own_ports()
     {
         var (probes, multicast, _, _) = Build();

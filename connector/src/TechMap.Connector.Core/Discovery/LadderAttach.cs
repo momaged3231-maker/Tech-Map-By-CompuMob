@@ -28,7 +28,14 @@ public static class LadderAttach
             if (byAddress.TryGetValue(ladderDevice.Address, out var existing))
             {
                 var index = result.IndexOf(existing);
-                result[index] = existing with { Values = ladderDevice.Values };
+                if (index < 0)
+                {
+                    continue;
+                }
+
+                var replaced = existing with { Values = ladderDevice.Values };
+                result[index] = replaced;
+                byAddress[ladderDevice.Address] = replaced;
                 continue;
             }
 

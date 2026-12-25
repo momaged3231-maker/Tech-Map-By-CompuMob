@@ -9,6 +9,7 @@ const asset: ReportAsset = {
   specs: { port_count: 48, poe_budget_w: 740 },
   manufacturer: 'Cisco',
   model: 'C9300-48P',
+  provenance: 'documented',
   interfaces: [
     {
       name: 'Gi0/1',
@@ -141,6 +142,91 @@ describe('renderSiteReportPdf', () => {
     expect(text).toContain('CAM-01');
     expect(text).toContain('Unassigned');
     expect(text).toContain('Rack recorder');
+  });
+
+  it('never cuts a recorded value short, so a client reads "Not recorded" whole', () => {
+    const camera: ReportAsset = {
+      assetTag: 'CAM-01',
+      name: 'Gate camera',
+      status: 'in_service',
+      category: 'camera',
+      specs: {},
+      manufacturer: null,
+      model: null,
+      provenance: 'documented',
+      interfaces: [],
+    };
+    const text = asText(
+      renderSiteReportPdf(
+        report({
+          assets: [camera],
+          channels: [
+            { nvrTag: 'NVR-01', nvrName: 'Rack recorder', channelNumber: 1, cameraTag: 'CAM-01', cameraName: 'Gate camera' },
+          ],
+          totals: { ...report().totals, assets: 1, cameras: 1, channels: 1 },
+        }),
+      ),
+    );
+    expect(text).toContain('Not recorded');
+    expect(text).not.toContain('Not reco...');
+    expect(text).not.toContain('...');
+  });
+
+  it('writes each camera as a block that names the recorder channel it sits on', () => {
+    const camera: ReportAsset = {
+      assetTag: 'CAM-01',
+      name: 'Gate camera',
+      status: 'in_service',
+      category: 'camera',
+      specs: { resolution: '4 MP', lens: '2.8 mm' },
+      manufacturer: null,
+      model: null,
+      provenance: 'documented',
+      interfaces: [],
+    };
+    const text = asText(
+      renderSiteReportPdf(
+        report({
+          assets: [camera],
+          channels: [
+            { nvrTag: 'NVR-01', nvrName: 'Rack recorder', channelNumber: 1, cameraTag: 'CAM-01', cameraName: 'Gate camera' },
+          ],
+          totals: { ...report().totals, assets: 1, cameras: 1, channels: 1 },
+        }),
+      ),
+    );
+    expect(text).toContain('CAM-01  Gate camera  -  On NVR-01 ch 1');
+    expect(text).toContain('Resolution: 4 MP');
+    expect(text).toContain('Lens: 2.8 mm');
+    expect(text).toContain('Firmware: Not recorded');
+  });
+
+  it('says a person recorded every line only when that is true', () => {
+    const documented = asText(renderSiteReportPdf(report()));
+    expect(documented).toContain('Every line in this report was recorded by a person in TechMap.');
+
+    const scanned: ReportAsset = {
+      assetTag: 'CAM-07',
+      name: 'mac:8c:0d:76:28:8f:b5',
+      status: 'in_service',
+      category: 'camera',
+      specs: {},
+      manufacturer: null,
+      model: null,
+      provenance: 'observed',
+      interfaces: [],
+    };
+    const mixed = asText(
+      renderSiteReportPdf(
+        report({
+          assets: [...report().assets, scanned],
+          totals: { ...report().totals, assets: 2, cameras: 1 },
+        }),
+      ),
+    );
+    expect(mixed).toContain('found by a scan');
+    expect(mixed).toContain('CAM-07');
+    expect(mixed).not.toContain('Every line in this report was recorded by a person in TechMap.');
   });
 
   it('is text only: no script, no remote reference, nothing to execute', () => {

@@ -149,6 +149,7 @@ describe('AssetService (unit)', () => {
       modelId: null,
       serialNumber: null,
       notes: null,
+      specs: {},
     });
   });
 });

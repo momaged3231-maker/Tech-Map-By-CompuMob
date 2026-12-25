@@ -89,8 +89,8 @@ const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
 const ENDPOINT_SELECT = `e.id, e.connection_id, e.position, e.interface_id, e.asset_id,
        a.asset_tag, a.name as asset_name, i.name as interface_name
   from connection_endpoints e
-  left join assets a on a.id = e.asset_id and a.tenant_id = e.tenant_id
-  left join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id`;
+  left join network_interfaces i on i.id = e.interface_id and i.tenant_id = e.tenant_id
+  left join assets a on a.id = coalesce(e.asset_id, i.asset_id) and a.tenant_id = e.tenant_id`;
 
 /**
  * "This connection belongs to site $2", as SQL.

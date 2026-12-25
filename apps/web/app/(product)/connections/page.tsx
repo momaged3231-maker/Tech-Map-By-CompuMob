@@ -365,8 +365,10 @@ export default function ConnectionsPage() {
                             </span>
                           ) : null}
                         </th>
-                        <td data-label="Ends" className="mono">
-                          {ends.join('  ↔  ')}
+                        {/* Two ends with names on them are longer than a phone is wide, so
+                            the cell wraps instead of running off the card. */}
+                        <td data-label="Ends" className="mono" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+                          {ends.join(' ↔ ')}
                         </td>
                         <td data-label="Source">
                           <Badge>{connection.provenance}</Badge>

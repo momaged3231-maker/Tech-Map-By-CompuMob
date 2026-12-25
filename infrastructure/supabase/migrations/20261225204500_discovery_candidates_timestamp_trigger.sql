@@ -1,0 +1,15 @@
+-- The same fault as 20261225010000, on the table the connector writes every run.
+--
+-- discovery_candidates was given the set_updated_at trigger by copy-paste from the tenancy
+-- tables, and it has no updated_at column. The trigger body assigns new.updated_at, so every
+-- INSERT ... ON CONFLICT on that table failed with `record "new" has no field "updated_at"`.
+--
+-- That is what stopped the connector: a run report and a batch of observations that contained
+-- device observations ended in upsertCandidates, which threw, so the whole transaction rolled
+-- back and the batch went back to the spool and was retried - for hours, with the API answering
+-- 500 and telling nobody why. Batches with no device observations never touched that table, which
+-- is why some of them landed and this one never did.
+--
+-- Dropped rather than papered over with a column nothing reads: a candidate records when it was
+-- last seen in last_seen_at, and when it was decided in decided_at.
+drop trigger if exists discovery_candidates_set_updated_at on discovery_candidates;

@@ -19,6 +19,36 @@ public enum DiscoveryMethod
 
     /// <summary>It answered ICMP and the ARP cache gave its MAC.</summary>
     IcmpAndArp = 3,
+
+    /// <summary>WS-Discovery: the SOAP probe Windows and most network printers answer on UDP 3702.</summary>
+    WsDiscovery = 4,
+
+    /// <summary>
+    /// ONVIF discovery: the camera body on the same UDP 3702. It is its own probe with its own
+    /// parser on purpose, so a camera and a printer can never be read as each other.
+    /// </summary>
+    Onvif = 5,
+
+    /// <summary>SSDP M-SEARCH, and the description document it points at.</summary>
+    Ssdp = 6,
+
+    /// <summary>mDNS / DNS-SD: a service announcement that carries a name and often a model.</summary>
+    Mdns = 7,
+
+    /// <summary>A port answered. Evidence that something is there, never proof of what it is.</summary>
+    PortProbe = 8,
+
+    /// <summary>A PTR record named it.</summary>
+    ReverseDns = 9,
+
+    /// <summary>A NetBIOS name query named it.</summary>
+    NetBios = 10,
+
+    /// <summary>The title of the device's own web page.</summary>
+    HttpTitle = 11,
+
+    /// <summary>The vendor half of its MAC address.</summary>
+    MacOui = 12,
 }
 
 /// <summary>One line of the machine's ARP/neighbour cache.</summary>

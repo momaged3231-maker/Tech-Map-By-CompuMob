@@ -257,6 +257,36 @@ export class ConnectorRepository {
   }
 
   /**
+   * The last failure we hold for this site, whenever it happened.
+   *
+   * The newest heartbeat is often written before the thing it complains about clears, so the
+   * newest beat can carry no reason while an older one carries the whole story. An empty reason
+   * beside a failure state is worse than no reason, so the panel reads this too.
+   */
+  async latestError(
+    client: PoolClient,
+    tenantId: string,
+    siteId: string,
+  ): Promise<{ code: string | null; message: string | null; recordedAt: Date } | null> {
+    const { rows } = await client.query<{
+      last_error_code: string | null;
+      last_error_message: string | null;
+      received_at: Date;
+    }>(
+      `select last_error_code, last_error_message, received_at
+         from connector_heartbeats
+        where tenant_id = $1 and site_id = $2
+          and (last_error_message is not null or last_error_code is not null)
+        order by received_at desc
+        limit 1`,
+      [tenantId, siteId],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return { code: row.last_error_code, message: row.last_error_message, recordedAt: row.received_at };
+  }
+
+  /**
    * What the agent last told us about this site, or null if it never has.
    *
    * The connector writes a heartbeat every few minutes and nothing read them back, so the

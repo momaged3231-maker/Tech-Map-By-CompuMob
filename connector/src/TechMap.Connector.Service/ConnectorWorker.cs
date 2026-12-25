@@ -72,7 +72,25 @@ public sealed class ConnectorWorker : BackgroundService
                     await ScanAsync(stoppingToken);
                 }
 
+                var spooledBefore = _spool.Count;
                 await FlushAsync(stoppingToken);
+
+                // A send that worked deletes the spooled file, so the count on disk is right the
+                // moment it happens - but the number the window shows comes from status.json,
+                // which is only rewritten when the agent's state changes. Without this line the
+                // rail kept saying "13 items waiting to be sent" long after the thirteenth had
+                // been delivered, until the next heartbeat fifteen minutes later.
+                if (_spool.Count != spooledBefore)
+                {
+                    Status.Write(
+                        _settings.ResolvedDataDirectory,
+                        Status.ReadState(_settings.ResolvedDataDirectory) ?? "idle",
+                        null,
+                        _spool.Count,
+                        _spool.OldestAt,
+                        null,
+                        _settings.ApiBaseUrl);
+                }
             }
             catch (OperationCanceledException)
             {

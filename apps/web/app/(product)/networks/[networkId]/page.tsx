@@ -131,6 +131,7 @@ export default function NetworkDetailPage() {
                     <th scope="col">Name</th>
                     <th scope="col">Gateway</th>
                     <th scope="col">VLAN</th>
+                    <th scope="col">Addresses</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -145,6 +146,14 @@ export default function NetworkDetailPage() {
                       </td>
                       <td data-label="VLAN" className="muted">
                         {segment.vlanId ? segment.vlanId.slice(0, 8) : '—'}
+                      </td>
+                      <td data-label="Addresses">
+                        <Link
+                          className="btn btn--sm"
+                          href={`/networks/${networkId}/segments/${segment.id}/addresses`}
+                        >
+                          Address plan
+                        </Link>
                       </td>
                     </tr>
                   ))}

@@ -156,14 +156,56 @@ export class InterfaceRepository {
     return row ? toAddress(row) : null;
   }
 
+  /**
+   * Who else in this tenant already records this address.
+   *
+   * An address is one place on the network. Two interfaces claiming it is either a mistake
+   * being made now or a mistake already in the record, and either way the person writing it
+   * should be told which interface holds it rather than finding out from a duplicate that
+   * works on neither.
+   */
+  async otherClaims(
+    client: PoolClient,
+    input: { tenantId: string; address: string; exceptInterfaceId: string },
+  ): Promise<{ interfaceId: string; interfaceName: string; assetTag: string; assetName: string }[]> {
+    const { rows } = await client.query<{
+      interface_id: string;
+      interface_name: string;
+      asset_tag: string;
+      asset_name: string;
+    }>(
+      `select a.interface_id, i.name as interface_name, ast.asset_tag, ast.name as asset_name
+         from interface_addresses a
+         join network_interfaces i on i.id = a.interface_id and i.tenant_id = a.tenant_id
+         join assets ast on ast.id = i.asset_id and ast.tenant_id = i.tenant_id
+        where a.tenant_id = $1 and a.address = $2::inet and a.interface_id <> $3`,
+      [input.tenantId, input.address, input.exceptInterfaceId],
+    );
+    return rows.map((row) => ({
+      interfaceId: row.interface_id,
+      interfaceName: row.interface_name,
+      assetTag: row.asset_tag,
+      assetName: row.asset_name,
+    }));
+  }
+
   async insertAddress(
     client: PoolClient,
-    input: { tenantId: string; interfaceId: string; address: string; isPrimary: boolean; createdBy: string },
+    input: {
+      tenantId: string;
+      interfaceId: string;
+      address: string;
+      isPrimary: boolean;
+      createdBy: string;
+      acknowledgedConflict: boolean;
+    },
   ): Promise<AddressSummary> {
     const { rows } = await client.query<AddressRow>(
-      `insert into interface_addresses (tenant_id, interface_id, address, is_primary, created_by)
-       values ($1, $2, $3::inet, $4, $5) returning ${ADDRESS_COLUMNS}`,
-      [input.tenantId, input.interfaceId, input.address, input.isPrimary, input.createdBy],
+      `insert into interface_addresses
+         (tenant_id, interface_id, address, is_primary, created_by, conflict_acknowledged_at)
+       values ($1, $2, $3::inet, $4, $5, case when $6 then now() else null end)
+       returning ${ADDRESS_COLUMNS}`,
+      [input.tenantId, input.interfaceId, input.address, input.isPrimary, input.createdBy, input.acknowledgedConflict],
     );
     const row = rows[0];
     if (!row) throw new Error('Insert returned no row');

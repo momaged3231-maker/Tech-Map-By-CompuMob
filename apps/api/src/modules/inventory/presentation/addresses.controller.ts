@@ -48,6 +48,7 @@ export class AddressesController {
         interfaceId: body.interfaceId,
         address: body.address.trim(),
         isPrimary: body.isPrimary ?? false,
+        acknowledgeConflict: body.acknowledgeConflict ?? false,
       }),
     };
   }

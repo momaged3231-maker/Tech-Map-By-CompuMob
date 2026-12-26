@@ -15,6 +15,7 @@ import { SearchModule } from './modules/search/search.module';
 import { ConnectorModule } from './modules/connector/connector.module';
 import { CredentialsModule } from './modules/credentials/credentials.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { AddressPlanModule } from './modules/address-plan/address-plan.module';
 
 /**
  * Root composition module.
@@ -40,6 +41,7 @@ import { AlertsModule } from './modules/alerts/alerts.module';
     ConnectorModule,
     CredentialsModule,
     AlertsModule,
+    AddressPlanModule,
   ],
 })
 export class AppModule {}

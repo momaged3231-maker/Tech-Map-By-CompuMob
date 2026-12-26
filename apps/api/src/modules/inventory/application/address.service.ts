@@ -53,12 +53,28 @@ export class AddressService {
 
   async create(
     context: RequestContext,
-    input: { interfaceId: string; address: string; isPrimary: boolean },
+    input: { interfaceId: string; address: string; isPrimary: boolean; acknowledgeConflict?: boolean },
   ): Promise<AddressSummary> {
     assertCan(context.role, 'address', 'create');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
       if (!(await this.repository.findInterface(client, context.tenantId, input.interfaceId))) {
         throw new NotFoundException('Interface not found');
+      }
+
+      // An address is one place. If another interface already has it, the person recording
+      // it is told which one, and has to say so explicitly to record the duplicate.
+      const others = await this.repository.otherClaims(client, {
+        tenantId: context.tenantId,
+        address: input.address,
+        exceptInterfaceId: input.interfaceId,
+      });
+      if (others.length > 0 && input.acknowledgeConflict !== true) {
+        const [first] = others;
+        throw new ConflictException({
+          code: 'ADDRESS_IN_USE',
+          message: `${input.address} is already recorded on ${first?.assetTag} ${first?.assetName} (${first?.interfaceName}).`,
+          conflicts: others,
+        });
       }
 
       let created: AddressSummary;
@@ -69,6 +85,7 @@ export class AddressService {
           address: input.address,
           isPrimary: input.isPrimary,
           createdBy: context.userId,
+          acknowledgedConflict: others.length > 0,
         });
       } catch (error) {
         if (isInvalidTextRepresentation(error)) throw addressInvalid();
@@ -86,7 +103,13 @@ export class AddressService {
         targetType: 'interface_address',
         targetId: created.id,
         requestId: context.requestId,
-        metadata: { interfaceId: created.interfaceId, address: created.address, family: created.family },
+        metadata: {
+          interfaceId: created.interfaceId,
+          address: created.address,
+          family: created.family,
+          // Recorded on purpose, so "who duplicated this address" has an answer later.
+          ...(others.length > 0 ? { conflictAcknowledged: true, conflictsWith: others } : {}),
+        },
       });
       return created;
     });
@@ -101,6 +124,22 @@ export class AddressService {
     return this.db.withTenantContext(claimsFor(context), async (client) => {
       const current = await this.repository.findAddress(client, context.tenantId, addressId);
       if (!current) throw new NotFoundException('Address not found');
+
+      if (changes.address !== undefined && changes.address !== current.address) {
+        const others = await this.repository.otherClaims(client, {
+          tenantId: context.tenantId,
+          address: changes.address,
+          exceptInterfaceId: current.interfaceId,
+        });
+        if (others.length > 0) {
+          const [first] = others;
+          throw new ConflictException({
+            code: 'ADDRESS_IN_USE',
+            message: `${changes.address} is already recorded on ${first?.assetTag} ${first?.assetName} (${first?.interfaceName}).`,
+            conflicts: others,
+          });
+        }
+      }
 
       let updated: AddressSummary | null;
       try {

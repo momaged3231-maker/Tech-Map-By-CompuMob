@@ -176,6 +176,14 @@ export class CreateAddressDto {
   @IsOptional()
   @IsBoolean()
   isPrimary?: boolean;
+
+  /**
+   * Set only when the person was told another interface already has this address and chose
+   * to record it anyway. Without it a duplicate is refused.
+   */
+  @IsOptional()
+  @IsBoolean()
+  acknowledgeConflict?: boolean;
 }
 
 export class UpdateAddressDto {

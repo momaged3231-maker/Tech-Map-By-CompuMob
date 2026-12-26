@@ -42,6 +42,8 @@ function harness() {
       page: { limit: 25, total: 2, nextCursor: null },
     })),
     findInterface: jest.fn(async () => ({ id: 'interface-1' })),
+    // Nothing else in the tenant has the address unless a test says so.
+    otherClaims: jest.fn(async () => []),
     findAddress: jest.fn(async () => address),
     insertAddress: jest.fn(async () => address),
     updateAddress: jest.fn(async () => address),

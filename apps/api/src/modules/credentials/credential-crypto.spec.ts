@@ -70,7 +70,7 @@ describe('credential crypto', () => {
   it('refuses a tampered ciphertext', () => {
     const sealed = sealSecret({ secret: 'hunter2', keyring: ring, keyVersion: 1, tenantId: TENANT, assetId: ASSET });
     const tampered = Buffer.from(sealed.ciphertext);
-    tampered[0] = tampered[0] ^ 0xff;
+    tampered[0] = (tampered[0] ?? 0) ^ 0xff;
     expect(() =>
       openSecret({
         ciphertext: tampered,

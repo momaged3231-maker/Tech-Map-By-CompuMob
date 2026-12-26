@@ -98,14 +98,15 @@ public sealed class ConnectorWorker : BackgroundService
                 // been delivered, until the next heartbeat fifteen minutes later.
                 if (_spool.Count != spooledBefore)
                 {
+                    // The pass worked, so the status says so: idle, with no code and no sentence
+                    // left over from a failure that is over.
                     Status.Write(
                         _settings.ResolvedDataDirectory,
-                        Status.ReadState(_settings.ResolvedDataDirectory) ?? "idle",
-                        null,
-                        _spool.Count,
-                        _spool.OldestAt,
-                        null,
-                        _settings.ApiBaseUrl);
+                        PassOutcome.Success(
+                            _spool.Count,
+                            _spool.OldestAt,
+                            Status.ReadLastRun(_settings.ResolvedDataDirectory),
+                            _settings.ApiBaseUrl));
                 }
             }
             catch (OperationCanceledException)
@@ -117,7 +118,15 @@ public sealed class ConnectorWorker : BackgroundService
                 // The tray and the log both need the code, not a stack trace: the code is what
                 // the runbook maps to a sentence a technician can act on.
                 _log.LogWarning("API refused: {Code} {Message}", exception.Code, exception.Message);
-                Status.Write(_settings.ResolvedDataDirectory, "error", exception.Code, _spool.Count, _spool.OldestAt, exception.Message, _settings.ApiBaseUrl);
+                Status.Write(
+                    _settings.ResolvedDataDirectory,
+                    PassOutcome.Failure(
+                        exception.Code,
+                        exception.Message,
+                        _spool.Count,
+                        _spool.OldestAt,
+                        Status.ReadLastRun(_settings.ResolvedDataDirectory),
+                        _settings.ApiBaseUrl));
             }
             catch (Exception exception)
             {
@@ -154,6 +163,9 @@ public sealed class ConnectorWorker : BackgroundService
         // kept a stalled connector invisible for hours - the panel had the state and none of
         // the reason.
         var status = ConnectorStatus.Read(_settings.ResolvedDataDirectory);
+        // The last completed scan, so a heartbeat alone answers "is it scanning, and is it
+        // finding anything" without waiting for a run to land.
+        var lastScan = LastScan.Read(_settings.ResolvedDataDirectory);
 
         var response = await _api.HeartbeatAsync(
             new HeartbeatRequest(
@@ -163,10 +175,23 @@ public sealed class ConnectorWorker : BackgroundService
                 Status.ReadLastRun(_settings.ResolvedDataDirectory),
                 status?.Code,
                 _agentVersion,
-                status?.Detail),
+                status?.Detail,
+                lastScan?.RunKey,
+                lastScan?.DevicesIdentified),
             cancellationToken);
 
-        Status.Write(_settings.ResolvedDataDirectory, "idle", null, _spool.Count, _spool.OldestAt, null, _settings.ApiBaseUrl);
+        // Sending the heartbeat is not a scan, so it must not clear a scan's failure: it used
+        // to write "idle" here unconditionally, which erased a fault the heartbeat had just
+        // reported and left the next one saying everything was fine. It refreshes the counts
+        // and keeps the state, the code and the sentence it just sent.
+        Status.Write(
+            _settings.ResolvedDataDirectory,
+            status?.State ?? "idle",
+            status?.Code,
+            _spool.Count,
+            _spool.OldestAt,
+            status?.Detail,
+            _settings.ApiBaseUrl);
 
         if (response.ScanRequested)
         {
@@ -377,7 +402,8 @@ public sealed class ConnectorWorker : BackgroundService
                     device.Model,
                     DiscoveryMethodNames.Of(device.Method),
                     device.AnsweredIcmp ?? false))
-                .ToList());
+                .ToList(),
+            RunKey: result.RunId);
 
         try
         {

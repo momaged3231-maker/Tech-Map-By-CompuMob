@@ -89,6 +89,8 @@ export class ConnectorController {
         lastRunAt: body.lastRunAt ?? null,
         lastErrorCode: body.lastErrorCode ?? null,
         lastErrorMessage: body.lastErrorMessage ?? null,
+        lastRunKey: body.lastRunKey ?? null,
+        devicesIdentified: body.devicesIdentified ?? null,
         agentVersion: body.agentVersion,
       }),
     };

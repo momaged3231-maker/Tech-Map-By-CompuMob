@@ -137,6 +137,11 @@ public sealed record HeartbeatRequest(
     string AgentVersion,
     // The sentence that goes with the code, so the panel can say what happened instead of
     // showing a state with no reason. A heartbeat that carries neither means all is well.
-    string? LastErrorMessage = null);
+    string? LastErrorMessage = null,
+    // The last scan this machine completed and how many devices it identified. Two fields, and
+    // a heartbeat alone then answers "is it scanning, and is it finding anything" without
+    // waiting for a run record to arrive.
+    string? LastRunKey = null,
+    int? DevicesIdentified = null);
 
 public sealed record HeartbeatResponse(bool ScanRequested, bool RotateNow);

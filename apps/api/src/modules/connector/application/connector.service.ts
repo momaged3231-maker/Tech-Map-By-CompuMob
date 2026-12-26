@@ -340,6 +340,10 @@ export class ConnectorService {
           lastRunAt: beat.lastRunAt ? beat.lastRunAt.toISOString() : null,
           lastErrorCode: beat.lastErrorCode,
           lastErrorMessage: beat.lastErrorMessage,
+          // What the last completed scan was and what it found: the pair that answers "is it
+          // scanning" without waiting for a run to land.
+          lastRunKey: beat.lastRunKey,
+          devicesIdentified: beat.devicesIdentified,
           agentVersion: beat.agentVersion,
           receivedAt: beat.receivedAt.toISOString(),
         },
@@ -359,6 +363,8 @@ export class ConnectorService {
       lastRunAt?: string | null | undefined;
       lastErrorCode?: string | null | undefined;
       lastErrorMessage?: string | null | undefined;
+      lastRunKey?: string | null | undefined;
+      devicesIdentified?: number | null | undefined;
       agentVersion: string;
     },
   ): Promise<{ scanRequested: boolean; rotateNow: boolean }> {
@@ -375,6 +381,8 @@ export class ConnectorService {
           lastRunAt: input.lastRunAt ?? null,
           lastErrorCode: input.lastErrorCode ?? null,
           lastErrorMessage: input.lastErrorMessage ?? null,
+          lastRunKey: input.lastRunKey ?? null,
+          devicesIdentified: input.devicesIdentified ?? null,
           agentVersion: input.agentVersion,
         });
         await this.repository.touchToken(client, connector.tokenId, null);

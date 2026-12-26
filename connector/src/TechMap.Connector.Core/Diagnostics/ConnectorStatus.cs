@@ -44,6 +44,51 @@ public sealed record ConnectorStatus(
     }
 }
 
+/// <summary>
+/// What the status file says after a pass, in one place.
+///
+/// A successful pass has nothing wrong with it, so it writes "idle" with no code and no
+/// sentence. That sounds obvious and it was not what the service did: the success path
+/// preserved whatever state was there before and cleared only the reason, so a connector that
+/// had one bad minute kept saying "the last pass failed" for fourteen hours with nothing
+/// attached - a heartbeat that could not answer "is it working" and a panel with no reason to
+/// show. A failure always writes its code and its sentence, and a success always clears both.
+/// </summary>
+public static class PassOutcome
+{
+    public static ConnectorStatus Success(
+        int spoolDepth,
+        DateTimeOffset? oldestSpooledAt,
+        DateTimeOffset? lastRunAt,
+        string? apiBaseUrl) =>
+        new(
+            State: "idle",
+            Code: null,
+            SpoolDepth: spoolDepth,
+            OldestSpooledAt: oldestSpooledAt,
+            LastRunAt: lastRunAt,
+            UpdatedAt: DateTimeOffset.UtcNow,
+            Detail: null,
+            ApiBaseUrl: apiBaseUrl);
+
+    public static ConnectorStatus Failure(
+        string? code,
+        string? detail,
+        int spoolDepth,
+        DateTimeOffset? oldestSpooledAt,
+        DateTimeOffset? lastRunAt,
+        string? apiBaseUrl) =>
+        new(
+            State: "error",
+            Code: code,
+            SpoolDepth: spoolDepth,
+            OldestSpooledAt: oldestSpooledAt,
+            LastRunAt: lastRunAt,
+            UpdatedAt: DateTimeOffset.UtcNow,
+            Detail: detail,
+            ApiBaseUrl: apiBaseUrl);
+}
+
 /// <summary>One device the last scan reported, as the window lists it.</summary>
 public sealed record LastScanDevice(
     string Address,
@@ -92,7 +137,10 @@ public sealed record LastScan(
     int DevicesIdentified,
     int Errors,
     IReadOnlyList<string> Subnets,
-    IReadOnlyList<LastScanDevice> Devices)
+    IReadOnlyList<LastScanDevice> Devices,
+    // The run the server knows this scan by. Carried so a heartbeat can say which scan the
+    // machine last completed without waiting for the run itself to land.
+    string? RunKey = null)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 

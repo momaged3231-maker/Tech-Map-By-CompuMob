@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { checkOrigin, jsonError, readJson } from '../../../lib/bff';
-import { passwordProblem } from '../../../lib/recovery';
+import { passwordProblem } from '../../../lib/password-policy';
 import { supabaseServer } from '../../../lib/supabase-server';
 
 interface UpdateBody {

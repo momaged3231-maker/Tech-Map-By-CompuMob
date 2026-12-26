@@ -19,11 +19,6 @@ export type RecoveryLink =
   | { ok: true; session: RecoverySession }
   | { ok: false; message: string };
 
-/**
- * The password rule lives in one place so the reset screen and the forced-change
- * screen cannot drift apart.
- */
-export { MIN_PASSWORD_LENGTH, passwordProblem } from './password-policy';
 
 /**
  * Read `#access_token=…&refresh_token=…&type=recovery`, or the error Supabase puts

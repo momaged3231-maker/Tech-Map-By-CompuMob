@@ -38,18 +38,33 @@ const COMMON_PASSWORDS = new Set([
   'techmap-demo-2026',
 ]);
 
-/** A run of one repeated character, or a straight sequence on the keyboard or in the alphabet. */
+/**
+ * A run of one repeated character, or a straight run up or down the digits, the
+ * alphabet or a keyboard row. Written as a walk rather than a substring test because
+ * a password that wraps ("012345678901") is the same habit as one that does not.
+ */
 function isSimpleSequence(password: string): boolean {
   const lower = password.toLowerCase();
+  if (lower.length < 3) return false;
   if (/^(.)\1*$/.test(lower)) return true;
-  const sequences = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm'];
-  for (const sequence of sequences) {
-    for (let start = 0; start + lower.length <= sequence.length; start += 1) {
-      if (sequence.slice(start, start + lower.length) === lower) return true;
-    }
-    for (let start = 0; start + lower.length <= sequence.length; start += 1) {
-      const slice = sequence.slice(start, start + lower.length);
-      if (slice.split('').reverse().join('') === lower) return true;
+  const rows = ['0123456789', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  for (const row of rows) {
+    for (const step of [1, -1]) {
+      let walks = true;
+      for (let i = 1; i < lower.length; i += 1) {
+        const previous = row.indexOf(lower[i - 1] ?? '');
+        const next = row.indexOf(lower[i] ?? '');
+        if (previous === -1 || next === -1) {
+          walks = false;
+          break;
+        }
+        const moved = (next - previous + row.length) % row.length;
+        if (moved !== (step + row.length) % row.length) {
+          walks = false;
+          break;
+        }
+      }
+      if (walks) return true;
     }
   }
   return false;

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { bffFetch } from '../../lib/session-client';
-import { passwordProblem, readRecoveryFragment, type RecoverySession } from '../../lib/recovery';
+import { passwordProblem } from '../../lib/password-policy';
+import { readRecoveryFragment, type RecoverySession } from '../../lib/recovery';
 
 /**
  * Where a reset link lands.

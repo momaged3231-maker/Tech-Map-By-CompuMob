@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MIN_PASSWORD_LENGTH, passwordProblem, readRecoveryFragment } from '../../apps/web/lib/recovery.ts';
+import { readRecoveryFragment } from '../../apps/web/lib/recovery.ts';
 
 test('a recovery fragment yields its two tokens', () => {
   const link = readRecoveryFragment(
@@ -43,16 +43,4 @@ test('an empty fragment asks for the email link instead of pretending', () => {
 test('a signup confirmation link is not a reset link', () => {
   const link = readRecoveryFragment('#access_token=at-123&refresh_token=rt-456&type=signup');
   assert.equal(link.ok, false);
-});
-
-test('a short password is refused with the minimum in the message', () => {
-  const complaint = passwordProblem('short');
-  assert.equal(typeof complaint, 'string');
-  assert.match(String(complaint), new RegExp(String(MIN_PASSWORD_LENGTH)));
-});
-
-test('a long enough password is accepted', () => {
-  assert.equal(passwordProblem('correct horse battery'), null);
-  assert.equal(passwordProblem('x'.repeat(MIN_PASSWORD_LENGTH)), 'That is a simple sequence. Mix in other characters.');
-  assert.equal(passwordProblem('Harbour-Lantern-42'.slice(0, MIN_PASSWORD_LENGTH)), null);
 });

@@ -77,6 +77,28 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 
 /**
+ * Re-authenticates and returns the fresh access token.
+ *
+ * The API refuses a reveal unless the token proves the person proved who they are in
+ * the last five minutes, and a refreshed token keeps the old proof time. So the
+ * credentials card calls this with the password the person just typed and sends the
+ * token it returns as `x-techmap-step-up`. The password goes to the BFF, never to the
+ * API, and is not kept here.
+ */
+export async function signInForStepUp(email: string, password: string): Promise<string> {
+  const response = await bffFetch('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { accessToken?: string; error?: { message?: string } };
+  if (!response.ok || !body.accessToken) {
+    throw new Error(body.error?.message ?? 'That password was not accepted');
+  }
+  accessToken = body.accessToken;
+  return body.accessToken;
+}
+
+/**
  * Installs a token the BFF handed back. The MFA verify response carries an aal2 token; without
  * this the module keeps the aal1 token from sign-in, every later call is refused with
  * MFA_REQUIRED, and the step-up screen looks like it did nothing.

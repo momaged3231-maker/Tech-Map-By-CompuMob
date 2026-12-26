@@ -45,6 +45,13 @@ export const apiEnvSchema = z.object({
   MAIL_FROM: z.string().optional(),
   // Where an invitation link points. Defaults to the local web app in development.
   APP_BASE_URL: z.string().url().optional(),
+  // Device credential encryption. The keyring is `version:base64key` pairs (or the
+  // same as a JSON object); every key must be 32 bytes. Absent means the credential
+  // endpoints answer 503 rather than storing a secret in clear. The key is never in
+  // the database and never in the repository, only in this process's environment.
+  TECHMAP_CREDENTIAL_KEYS: z.string().optional(),
+  // Which key new rows are sealed with. Raising it is how a rotation starts.
+  TECHMAP_CREDENTIAL_KEY_VERSION: z.coerce.number().int().positive().default(1),
   // Database access. Absent means the API runs without a database (tests, CI);
   // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
   DATABASE_URL: z.string().min(1).optional(),

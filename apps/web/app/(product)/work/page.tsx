@@ -5,7 +5,6 @@ import Link from 'next/link';
 import type { SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import {
-  Badge,
   Card,
   CardBody,
   CardHead,

@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 
@@ -68,6 +70,7 @@ public static class SnmpConfigCommand
                 AuthPasswordProtected: null,
                 PrivacyPasswordProtected: null);
             File.WriteAllText(path, JsonSerializer.Serialize(stored, Json));
+            RestrictToSystemAndAdmins(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
         {
@@ -130,4 +133,29 @@ public static class SnmpConfigCommand
                 Encoding.UTF8.GetBytes(value),
                 optionalEntropy: null,
                 scope: DataProtectionScope.LocalMachine));
+
+    private static void RestrictToSystemAndAdmins(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var fileInfo = new FileInfo(path);
+            var security = fileInfo.GetAccessControl();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            security.SetAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, AccessControlType.Allow));
+            security.SetAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, AccessControlType.Allow));
+            fileInfo.SetAccessControl(security);
+        }
+        catch (Exception) when (OperatingSystem.IsWindows())
+        {
+            // Best effort: DPAPI still protects the content; ACL hardening reduces exposure.
+        }
+    }
 }

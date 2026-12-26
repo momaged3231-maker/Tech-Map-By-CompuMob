@@ -73,7 +73,7 @@ public static class EnrollCommand
             (api.Scheme != Uri.UriSchemeHttps && api.Scheme != Uri.UriSchemeHttp))
         {
             Console.Error.WriteLine(
-                $"The API address is not a full http or https address: \"{settings.ApiBaseUrl}\".");
+                $"The API address must be a full https address: \"{settings.ApiBaseUrl}\".");
             return 2;
         }
 
@@ -116,18 +116,22 @@ public static class EnrollCommand
                     OsVersion: Environment.OSVersion.VersionString),
                 CancellationToken.None);
 
+            // Persist SiteId before writing the token/status. The service refuses to start with an
+            // empty SiteId, and a failure here must not leave the machine "enrolled" but unusable.
+            string? written = null;
+            if (!string.Equals(settings.SiteId, response.SiteId, StringComparison.OrdinalIgnoreCase))
+            {
+                written = WriteSetting(dataDirectory, "SiteId", response.SiteId);
+            }
+
             tokens.Write(response.Token);
             Status.Write(dataDirectory, "enrolled", null, SpoolDepth(dataDirectory), OldestSpooled(dataDirectory));
 
             Console.WriteLine();
             Console.WriteLine($"Enrolled. This machine now reports for {response.SiteName} ({response.SiteId}).");
             Console.WriteLine($"The token expires {response.TokenExpiresAt:yyyy-MM-dd}. It is stored on this machine only.");
-
-            // The service refuses to start with an empty SiteId, and nothing can fill it in
-            // before this reply exists, so the reply fills it in here.
-            if (!string.Equals(settings.SiteId, response.SiteId, StringComparison.OrdinalIgnoreCase))
+            if (written is not null)
             {
-                var written = WriteSetting(dataDirectory, "SiteId", response.SiteId);
                 Console.WriteLine($"SiteId written to {written}.");
             }
 

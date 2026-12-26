@@ -1,4 +1,6 @@
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 
 namespace TechMap.Connector.Service;
@@ -45,6 +47,34 @@ public sealed class TokenStore
     {
         var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(token), null, DataProtectionScope.LocalMachine);
         File.WriteAllBytes(_path, encrypted);
+        RestrictToSystemAndAdmins(_path);
+    }
+
+    private static void RestrictToSystemAndAdmins(string path)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var fileInfo = new FileInfo(path);
+            var security = fileInfo.GetAccessControl();
+            security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+
+            security.SetAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, AccessControlType.Allow));
+            security.SetAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, AccessControlType.Allow));
+
+            fileInfo.SetAccessControl(security);
+        }
+        catch (Exception) when (OperatingSystem.IsWindows())
+        {
+            // Best effort: DPAPI still protects the content; ACL hardening reduces exposure.
+        }
     }
 
     public void Clear()

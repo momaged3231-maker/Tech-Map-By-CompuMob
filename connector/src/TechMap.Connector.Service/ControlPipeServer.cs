@@ -82,10 +82,14 @@ public sealed class ControlPipeServer : BackgroundService
 
                 await server.WaitForConnectionAsync(stoppingToken);
 
+                using var connectionCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                connectionCts.CancelAfter(TimeSpan.FromSeconds(5));
+                var token = connectionCts.Token;
+
                 using var reader = new StreamReader(server);
                 using var writer = new StreamWriter(server) { AutoFlush = true };
 
-                var line = await reader.ReadLineAsync(stoppingToken);
+                var line = await reader.ReadLineAsync(token);
                 var reply = ControlPipe.UnknownReply;
 
                 if (ControlPipe.IsScanRequest(line))
@@ -102,11 +106,15 @@ public sealed class ControlPipeServer : BackgroundService
                     }
                 }
 
-                await writer.WriteLineAsync(reply.AsMemory(), stoppingToken);
+                await writer.WriteLineAsync(reply.AsMemory(), token);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (OperationCanceledException)
             {
-                break;
+                // A client that connected and went silent must not block the next request.
             }
             catch (Exception exception)
             {

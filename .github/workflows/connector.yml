@@ -99,8 +99,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force artifacts | Out-Null
-          .\.wix\wix.exe build connector/installer/TechMap.Connector.Installer.wxs -arch x64 -o artifacts/TechMap.Connector.msi
-          Get-Item artifacts/TechMap.Connector.msi | Select-Object Name, Length
+          [xml]$props = Get-Content connector/Directory.Build.props
+          $version = $props.Project.PropertyGroup.Version
+          if (-not $version) { throw "Connector version not found in connector/Directory.Build.props" }
+          .\.wix\wix.exe build connector/installer/TechMap.Connector.Installer.wxs -arch x64 -d ProductVersion=$version -o artifacts/TechMap.Connector.msi
+          Get-Item artifacts/TechMap.Connector.msi | Select-Object Name, Length, @{n='ProductVersion';e={$version}}
 
       # The point of the job: a file a person can download from the run page and run.
       - name: Upload the MSI

@@ -45,6 +45,7 @@ public sealed class ConnectorWorker : BackgroundService
     private readonly ConnectorRuntime _runtime;
     private readonly ILogger<ConnectorWorker> _log;
     private readonly string _agentVersion;
+    private DateTimeOffset _sendBlockedUntil;
 
     public ConnectorWorker(
         IConnectorApi api,
@@ -88,25 +89,28 @@ public sealed class ConnectorWorker : BackgroundService
                     await ScanAsync(stoppingToken);
                 }
 
-                var spooledBefore = _spool.Count;
-                await FlushAsync(stoppingToken);
-
-                // A send that worked deletes the spooled file, so the count on disk is right the
-                // moment it happens - but the number the window shows comes from status.json,
-                // which is only rewritten when the agent's state changes. Without this line the
-                // rail kept saying "13 items waiting to be sent" long after the thirteenth had
-                // been delivered, until the next heartbeat fifteen minutes later.
-                if (_spool.Count != spooledBefore)
+                if (DateTimeOffset.UtcNow >= _sendBlockedUntil)
                 {
-                    // The pass worked, so the status says so: idle, with no code and no sentence
-                    // left over from a failure that is over.
-                    Status.Write(
-                        _settings.ResolvedDataDirectory,
-                        PassOutcome.Success(
-                            _spool.Count,
-                            _spool.OldestAt,
-                            Status.ReadLastRun(_settings.ResolvedDataDirectory),
-                            _settings.ApiBaseUrl));
+                    var spooledBefore = _spool.Count;
+                    await FlushAsync(stoppingToken);
+
+                    // A send that worked deletes the spooled file, so the count on disk is right the
+                    // moment it happens - but the number the window shows comes from status.json,
+                    // which is only rewritten when the agent's state changes. Without this line the
+                    // rail kept saying "13 items waiting to be sent" long after the thirteenth had
+                    // been delivered, until the next heartbeat fifteen minutes later.
+                    if (_spool.Count != spooledBefore)
+                    {
+                        // The pass worked, so the status says so: idle, with no code and no sentence
+                        // left over from a failure that is over.
+                        Status.Write(
+                            _settings.ResolvedDataDirectory,
+                            PassOutcome.Success(
+                                _spool.Count,
+                                _spool.OldestAt,
+                                Status.ReadLastRun(_settings.ResolvedDataDirectory),
+                                _settings.ApiBaseUrl));
+                    }
                 }
             }
             // Only the host's own shutdown token ends the loop. An OperationCanceledException
@@ -183,6 +187,9 @@ public sealed class ConnectorWorker : BackgroundService
                 lastScan?.DevicesIdentified),
             cancellationToken);
 
+        // A successful authenticated call proves the token is currently accepted.
+        _sendBlockedUntil = DateTimeOffset.MinValue;
+
         // Sending the heartbeat is not a scan, so it must not clear a scan's failure: it used
         // to write "idle" here unconditionally, which erased a fault the heartbeat had just
         // reported and left the next one saying everything was fine. It refreshes the counts
@@ -198,7 +205,8 @@ public sealed class ConnectorWorker : BackgroundService
 
         if (response.ScanRequested)
         {
-            _log.LogInformation("The server asked for a scan; it will run on the next loop.");
+            _log.LogInformation("The server asked for a scan; requesting it now.");
+            _runtime.RequestScan();
         }
     }
 
@@ -227,6 +235,8 @@ public sealed class ConnectorWorker : BackgroundService
         var handshake = await _api.HandshakeAsync(
             new HandshakeRequest(_agentVersion, _spool.Count, Status.ReadLastRun(_settings.ResolvedDataDirectory)),
             cancellationToken);
+
+        _sendBlockedUntil = DateTimeOffset.MinValue;
 
         if (handshake.Consent is null)
         {
@@ -553,6 +563,13 @@ public sealed class ConnectorWorker : BackgroundService
                 }
 
                 await _spool.RemoveAsync(item.Id, cancellationToken);
+                _sendBlockedUntil = DateTimeOffset.MinValue;
+            }
+            catch (JsonException exception)
+            {
+                // A damaged local item can never be sent; dropping it unblocks the queue.
+                _log.LogError(exception, "Dropping damaged spool item {ItemId} ({Kind})", item.Id, item.Kind);
+                await _spool.RemoveAsync(item.Id, cancellationToken);
             }
             catch (ConnectorApiException exception) when (RetryPolicy.IsRetryable((int)exception.StatusCode))
             {
@@ -561,6 +578,21 @@ public sealed class ConnectorWorker : BackgroundService
                 await _spool.RecordFailureAsync(item.Id, cancellationToken);
                 ReportSendFailure(exception, item.Kind);
                 lastRefusal = exception;
+            }
+            catch (ConnectorApiException exception) when (RetryPolicy.IsTerminal((int)exception.StatusCode))
+            {
+                // Token revoked/expired, consent lapsed, or agent too old: no other queued item
+                // will succeed either, and hammering the API is not a recovery.
+                await _spool.RecordFailureAsync(item.Id, cancellationToken);
+                ReportSendFailure(exception, item.Kind);
+                lastRefusal = exception;
+                _sendBlockedUntil = DateTimeOffset.UtcNow + TimeSpan.FromMinutes(15);
+                _log.LogWarning(
+                    "Stopping this send pass after terminal refusal {Code} for {ItemId}; retrying after {BlockedUntil:u}",
+                    exception.Code,
+                    item.Id,
+                    _sendBlockedUntil);
+                break;
             }
             catch (ConnectorApiException exception)
             {
@@ -587,6 +619,12 @@ public sealed class ConnectorWorker : BackgroundService
                         item.Id,
                         item.Attempts + 1);
                 }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // A bad local payload or unexpected failure must not wedge the queue.
+                await _spool.RecordFailureAsync(item.Id, cancellationToken);
+                _log.LogError(exception, "Could not send spool item {ItemId} ({Kind}); leaving it for retry", item.Id, item.Kind);
             }
         }
 

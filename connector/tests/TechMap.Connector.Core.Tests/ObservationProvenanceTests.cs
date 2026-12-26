@@ -78,6 +78,22 @@ public sealed class ObservationProvenanceTests
     }
 
     [Fact]
+    public void A_null_seeded_field_is_filled_by_the_ladder_value()
+    {
+        var fields = new Dictionary<string, string?> { ["vendor"] = null, ["model"] = null, ["sysName"] = null };
+
+        ObservationProvenance.Apply(fields, new[]
+        {
+            Value("vendor", "HUAWEI TECHNOLOGIES CO.,LTD", DiscoveryMethod.MacOui, "8C:0D:76"),
+            Value("name", "router-1", DiscoveryMethod.ReverseDns),
+        });
+
+        Assert.Equal("HUAWEI TECHNOLOGIES CO.,LTD", fields["vendor"]);
+        Assert.Equal("router-1", fields["name"]);
+        Assert.Null(fields["sysName"]);
+    }
+
+    [Fact]
     public void The_evidence_line_reads_as_a_person_would_say_it()
     {
         var fields = ObservationProvenance.Apply(

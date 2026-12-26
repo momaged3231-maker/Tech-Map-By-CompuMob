@@ -26,10 +26,26 @@ public sealed class FileSpoolStore : ISpoolStore
         _maxItems = maxItems;
         _now = now ?? (() => DateTimeOffset.UtcNow);
         Directory.CreateDirectory(_directory);
-        _sequence = Files().Count();
+        _sequence = NextSequenceSeed();
     }
 
     public int Count => Files().Count();
+
+    private long NextSequenceSeed()
+    {
+        long max = 0;
+        foreach (var file in Files())
+        {
+            var name = Path.GetFileNameWithoutExtension(file);
+            var dash = name.IndexOf('-');
+            if (dash > 0 && long.TryParse(name[..dash], NumberStyles.None, CultureInfo.InvariantCulture, out var value))
+            {
+                max = Math.Max(max, value);
+            }
+        }
+
+        return max;
+    }
 
     public DateTimeOffset? OldestAt
     {
@@ -101,7 +117,12 @@ public sealed class FileSpoolStore : ISpoolStore
             }
             catch (JsonException)
             {
-                // A damaged item is skipped, not fatal: the rest of the spool still sends.
+                // A damaged item cannot be sent and would wedge the queue forever; quarantine it.
+                Quarantine(path);
+            }
+            catch (IOException)
+            {
+                // A transient read failure should not block healthy items.
             }
         }
 
@@ -142,7 +163,14 @@ public sealed class FileSpoolStore : ISpoolStore
         }
         catch (JsonException)
         {
-            // Nothing to record on a file that cannot be read.
+            // A damaged item cannot be updated; quarantine it so it does not wedge the queue.
+            Quarantine(path);
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
         }
     }
 
@@ -154,6 +182,27 @@ public sealed class FileSpoolStore : ISpoolStore
     }
 
     private IEnumerable<string> Files() => Directory.EnumerateFiles(_directory, "*.json");
+
+    private static void Quarantine(string path)
+    {
+        try
+        {
+            var bad = path + ".bad";
+            if (File.Exists(bad))
+            {
+                File.Delete(bad);
+            }
+
+            File.Move(path, bad);
+        }
+        catch (IOException)
+        {
+            // Best effort: leaving it is better than crashing the loop.
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
+    }
 
     private async Task<DateTimeOffset?> DropOldestAsync(CancellationToken cancellationToken)
     {

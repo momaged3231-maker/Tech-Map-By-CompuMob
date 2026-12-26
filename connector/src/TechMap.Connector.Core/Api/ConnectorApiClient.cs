@@ -158,6 +158,19 @@ public sealed class ConnectorApiClient : IConnectorApi
                 await _delay(RetryPolicy.DelayFor(attempt), cancellationToken);
                 continue;
             }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                // HttpClient.Timeout surfaces as TaskCanceledException/OperationCanceledException
+                // that is not the caller's token. Treat it as an unreachable attempt so the same
+                // retry/abandon policy applies instead of wedging the flush loop.
+                if (attempt >= attempts)
+                {
+                    throw new ConnectorApiException(HttpStatusCode.GatewayTimeout, "TIMEOUT", "The API did not answer in time.");
+                }
+
+                await _delay(RetryPolicy.DelayFor(attempt), cancellationToken);
+                continue;
+            }
 
             using (response)
             {

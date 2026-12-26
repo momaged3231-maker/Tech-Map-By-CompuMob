@@ -82,7 +82,27 @@ public static class SettingsWriter
     }
 
     /// <summary>The elevated half: no window, one write, one exit code.</summary>
-    public static int ApplyHeadless(string payloadPath) => Apply(payloadPath);
+    public static int ApplyHeadless(string payloadPath)
+    {
+        if (!ServiceControl.IsElevated)
+        {
+            Console.Error.WriteLine("Applying connector settings requires an elevated process.");
+            return 2;
+        }
+
+        var fullPath = Path.GetFullPath(payloadPath);
+        var temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var name = Path.GetFileName(fullPath);
+        if (!fullPath.StartsWith(temp, StringComparison.OrdinalIgnoreCase) ||
+            !name.StartsWith("techmap-settings-", StringComparison.OrdinalIgnoreCase) ||
+            !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.Error.WriteLine("The settings payload path is not valid.");
+            return 2;
+        }
+
+        return Apply(fullPath);
+    }
 
     /// <summary>
     /// Protects a community string for the machine, so the file the service reads holds a value
@@ -173,8 +193,14 @@ public static class SettingsWriter
     {
         try
         {
-            var payload = JsonSerializer.Deserialize<Payload>(File.ReadAllText(payloadPath));
-            if (payload is null)
+            var raw = File.ReadAllText(payloadPath);
+            if (raw.Length > 64 * 1024)
+            {
+                return 1;
+            }
+
+            var payload = JsonSerializer.Deserialize<Payload>(raw);
+            if (payload is null || !IsSafeSettingsJson(payload.SettingsJson) || !IsSafeSnmpJson(payload.SnmpJson))
             {
                 return 1;
             }
@@ -198,6 +224,87 @@ public static class SettingsWriter
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
             return 1;
+        }
+    }
+
+    private static bool IsSafeSettingsJson(string json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("Connector", out var connector) || connector.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!connector.TryGetProperty("ApiBaseUrl", out var api) || api.ValueKind != JsonValueKind.String)
+            {
+                return false;
+            }
+
+            var address = api.GetString();
+            if (!ApiAddress.TryNormalise(address, out var normalised, out _))
+            {
+                return false;
+            }
+
+            // Match the service's own rule: the site token must not be sent over plain HTTP.
+            if (!Uri.TryCreate(normalised, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                return false;
+            }
+
+            if (!connector.TryGetProperty("ScanIntervalMinutes", out var interval) || !interval.TryGetInt32(out var minutes))
+            {
+                return false;
+            }
+
+            return minutes >= ConnectorSettingsDraft.MinimumScanIntervalMinutes &&
+                   minutes <= ConnectorSettingsDraft.MaximumScanIntervalMinutes;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsSafeSnmpJson(string? json)
+    {
+        if (json is null)
+        {
+            return true;
+        }
+
+        try
+        {
+            if (json.Length > 16 * 1024)
+            {
+                return false;
+            }
+
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (!document.RootElement.TryGetProperty("version", out var version) || version.GetString() != "2c")
+            {
+                return false;
+            }
+
+            if (!document.RootElement.TryGetProperty("communityProtected", out var community) ||
+                community.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(community.GetString()))
+            {
+                return false;
+            }
+
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 

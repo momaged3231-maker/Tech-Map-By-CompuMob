@@ -15,7 +15,6 @@ public sealed class SettingsDraftTests
     [Theory]
     [InlineData("https://techmapapi-production.up.railway.app")]
     [InlineData("https://techmapapi-production.up.railway.app/")]
-    [InlineData("http://10.0.0.5:8080")]
     public void AcceptsAServerAddress(string value)
     {
         Assert.True(ApiAddress.TryNormalise(value, out var address, out var problem), problem);
@@ -41,6 +40,7 @@ public sealed class SettingsDraftTests
     [InlineData("")]
     [InlineData("techmap.example.com")]
     [InlineData("ftp://techmap.example.com")]
+    [InlineData("http://10.0.0.5:8080")]
     [InlineData("https://user:pass@techmap.example.com")]
     [InlineData("https://techmap.example.com/?a=1")]
     public void RefusesWhatIsNotAServerAddress(string value)

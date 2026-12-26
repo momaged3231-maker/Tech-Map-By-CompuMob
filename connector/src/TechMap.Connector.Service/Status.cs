@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TechMap.Connector.Core.Diagnostics;
 
 namespace TechMap.Connector.Service;
 
@@ -51,6 +52,25 @@ public static class Status
         File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
     }
 
+    /// <summary>
+    /// Writes a status the caller decided on. The decision itself lives in Core (PassOutcome),
+    /// so the rule "a success clears the reason" is testable without a Windows service.
+    /// </summary>
+    public static void Write(string dataDirectory, ConnectorStatus status)
+    {
+        Directory.CreateDirectory(dataDirectory);
+        var snapshot = new Snapshot(
+            status.State ?? "idle",
+            status.Code,
+            status.SpoolDepth,
+            status.OldestSpooledAt,
+            status.LastRunAt,
+            status.UpdatedAt,
+            status.Detail,
+            status.ApiBaseUrl);
+        File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
+    }
+
     public static Snapshot? Read(string dataDirectory)
     {
         var path = Path.Combine(dataDirectory, "status.json");
@@ -73,17 +93,22 @@ public static class Status
 
     public static DateTimeOffset? ReadLastRun(string dataDirectory) => Read(dataDirectory)?.LastRunAt;
 
+    /// <summary>
+    /// The scan finished, so whatever went wrong before is over: this writes idle with nothing
+    /// attached. It used to carry the previous state and reason forward, which is how a
+    /// connector that had failed once kept reporting a failure it had recovered from.
+    /// </summary>
     public static void WriteLastRun(string dataDirectory, DateTimeOffset finishedAt)
     {
         var current = Read(dataDirectory);
         var snapshot = new Snapshot(
-            current?.State ?? "idle",
-            current?.Code,
+            "idle",
+            null,
             current?.SpoolDepth ?? 0,
             current?.OldestSpooledAt,
             finishedAt,
             DateTimeOffset.UtcNow,
-            current?.Detail,
+            null,
             current?.ApiBaseUrl);
         File.WriteAllText(Path.Combine(dataDirectory, "status.json"), JsonSerializer.Serialize(snapshot, Json));
     }

@@ -142,6 +142,18 @@ export class HeartbeatDto {
   @IsString()
   @Length(1, 40)
   agentVersion!: string;
+
+  /** The last scan this machine completed, so a heartbeat alone says whether it is scanning. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 100)
+  lastRunKey?: string;
+
+  /** How many devices that scan identified. Zero is a fact, not an absence. */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  devicesIdentified?: number;
 }
 
 export class UpdateSiteDiscoveryDto {

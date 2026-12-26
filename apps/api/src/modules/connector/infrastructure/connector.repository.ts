@@ -314,6 +314,8 @@ export class ConnectorRepository {
     lastRunAt: Date | null;
     lastErrorCode: string | null;
     lastErrorMessage: string | null;
+    lastRunKey: string | null;
+    devicesIdentified: number | null;
     agentVersion: string;
     receivedAt: Date;
   } | null> {
@@ -324,11 +326,13 @@ export class ConnectorRepository {
       last_run_at: Date | null;
       last_error_code: string | null;
       last_error_message: string | null;
+      last_run_key: string | null;
+      devices_identified: number | null;
       agent_version: string;
       received_at: Date;
     }>(
       `select state, spool_depth, oldest_spooled_at, last_run_at, last_error_code, last_error_message,
-              agent_version, received_at
+              last_run_key, devices_identified, agent_version, received_at
          from connector_heartbeats
         where tenant_id = $1 and site_id = $2
         order by received_at desc
@@ -344,6 +348,8 @@ export class ConnectorRepository {
       lastRunAt: row.last_run_at,
       lastErrorCode: row.last_error_code,
       lastErrorMessage: row.last_error_message,
+      lastRunKey: row.last_run_key,
+      devicesIdentified: row.devices_identified,
       agentVersion: row.agent_version,
       receivedAt: row.received_at,
     };
@@ -361,14 +367,16 @@ export class ConnectorRepository {
       lastRunAt: string | null;
       lastErrorCode: string | null;
       lastErrorMessage: string | null;
+      lastRunKey: string | null;
+      devicesIdentified: number | null;
       agentVersion: string;
     },
   ): Promise<void> {
     await client.query(
       `insert into connector_heartbeats
          (tenant_id, site_id, token_id, state, spool_depth, oldest_spooled_at, last_run_at,
-          last_error_code, last_error_message, agent_version)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          last_error_code, last_error_message, agent_version, last_run_key, devices_identified)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         input.tenantId,
         input.siteId,
@@ -380,6 +388,8 @@ export class ConnectorRepository {
         input.lastErrorCode,
         input.lastErrorMessage,
         input.agentVersion,
+        input.lastRunKey,
+        input.devicesIdentified,
       ],
     );
   }

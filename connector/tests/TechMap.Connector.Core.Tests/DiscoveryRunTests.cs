@@ -124,4 +124,49 @@ public sealed class DiscoveryRunTests
 
         Assert.True(result.HostsProbed <= DiscoveryRun.MaxDevicesPerRun);
     }
+
+    [Fact]
+    public async Task DoesNotSendLadderProbesToOutOfScopeAddresses()
+    {
+        var walker = new FakeWalker((_, _) => new[] { new SnmpObject("1.3.6.1.2.1.1.5.0", "sw") });
+        var ports = new RecordingPortScanner();
+        var http = new RecordingHttpReader();
+        var ladder = new LadderProbes(new NoopMulticast(), http, ports, ceiling: TimeSpan.FromSeconds(5));
+        var run = new DiscoveryRun(SubnetScope.Parse(new[] { "10.20.30.0/24" }), walker, new FixedClock(), ladder);
+
+        await run.ExecuteAsync(new[] { "10.20.30.2", "10.20.99.9" }, "run-1", CancellationToken.None);
+
+        Assert.Contains("10.20.30.2", ports.Addresses);
+        Assert.DoesNotContain("10.20.99.9", ports.Addresses);
+        Assert.DoesNotContain("10.20.99.9", http.Addresses);
+    }
+}
+
+internal sealed class RecordingPortScanner : IPortScanner
+{
+    public List<string> Addresses { get; } = new();
+
+    public Task<IReadOnlyList<int>> OpenAsync(string address, IReadOnlyList<int> ports, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        Addresses.Add(address);
+        return Task.FromResult<IReadOnlyList<int>>(Array.Empty<int>());
+    }
+}
+
+internal sealed class RecordingHttpReader : IHttpReader
+{
+    public List<string> Addresses { get; } = new();
+
+    public Task<string?> GetAsync(string url, CancellationToken cancellationToken)
+    {
+        var host = new Uri(url).Host;
+        Addresses.Add(host);
+        return Task.FromResult<string?>(null);
+    }
+}
+
+internal sealed class NoopMulticast : IMulticastExchange
+{
+    public Task<IReadOnlyList<MulticastAnswer>> ExchangeAsync(int port, byte[] request, TimeSpan window, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<MulticastAnswer>>(Array.Empty<MulticastAnswer>());
 }

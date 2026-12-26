@@ -4,13 +4,16 @@ using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
+using TechMap.Connector.Core.Control;
 using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Spool;
 using TechMap.Connector.Service;
 using TechMap.Connector.Snmp;
 
-// The name the installer registers, the tray looks for, and the event log shows.
-const string ServiceName = "TechMap Connector";
+// The SCM service name the installer registers and the tray/UI look for. The event-log source
+// keeps the readable spaced name (registered/displayed separately).
+const string ServiceName = ServiceCommands.ServiceName;
+const string EventLogSourceName = "TechMap Connector";
 
 // Setting the SNMP credentials is a local act, done once by a technician in a console, and
 // handled before the host is built so that writing a community string never starts the
@@ -51,7 +54,7 @@ if (WindowsServiceHelpers.IsWindowsService())
 {
     try
     {
-        builder.Logging.AddEventLog(eventLog => eventLog.SourceName = ServiceName);
+        builder.Logging.AddEventLog(eventLog => eventLog.SourceName = EventLogSourceName);
     }
     catch (Exception exception)
     {

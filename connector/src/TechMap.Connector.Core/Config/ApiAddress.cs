@@ -42,9 +42,9 @@ public static class ApiAddress
             return false;
         }
 
-        if (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)
+        if (uri.Scheme != Uri.UriSchemeHttps)
         {
-            problem = "It must start with https:// (or http:// on a closed network).";
+            problem = "It must start with https://. The site token is not sent over plain HTTP.";
             return false;
         }
 

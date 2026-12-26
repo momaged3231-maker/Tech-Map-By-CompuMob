@@ -62,9 +62,33 @@ public sealed class WindowsSweeper : IHostSweeper
             return Array.Empty<ArpEntry>();
         }
 
-        var output = await process.StandardOutput.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
+        try
+        {
+            var outputTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
+            var errorTask = process.StandardError.ReadToEndAsync(cancellationToken);
+            await Task.WhenAll(outputTask, errorTask).WaitAsync(cancellationToken);
+            await process.WaitForExitAsync(cancellationToken);
+            return ArpTableParser.Parse(outputTask.Result);
+        }
+        catch (OperationCanceledException)
+        {
+            TryKill(process);
+            throw;
+        }
+    }
 
-        return ArpTableParser.Parse(output);
+    private static void TryKill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+            }
+        }
+        catch (Exception)
+        {
+            // Best effort; the sweep must not crash because cleanup failed.
+        }
     }
 }

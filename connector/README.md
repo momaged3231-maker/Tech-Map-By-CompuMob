@@ -56,8 +56,9 @@ download the `TechMap.Connector.msi` artifact, and run
 server to report to (prefilled with the production API, so a normal install just presses
 Continue) and then for the enrollment code, which is echoed as it is typed so a slip is
 visible. The installer copies the two executables to Program
-Files, registers the service and starts it, and puts the tray in the Start menu and the
-all-users Startup folder. Enrolling the machine stays a separate act, done from the tray,
+Files, registers the service (stopped), and puts the tray in the Start menu and the
+all-users Startup folder. Start the service after enrolment (from the connector window or
+Services) or reboot. Enrolling the machine stays a separate act, done from the tray,
 because the person with the enrollment code is standing at the machine.
 
 The address it asks for is the server alone, e.g. `https://techmapapi-production.up.railway.app`:

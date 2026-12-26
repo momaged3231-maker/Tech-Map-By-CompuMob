@@ -64,8 +64,11 @@ public sealed class DiscoveryRun
         var probed = 0;
 
         // The ladder runs once for the whole network: the probes are multicast, not per address,
-        // and asking each address the same question would be a scan of its own.
-        var found = await RunLadderAsync(targets, refusals, () => errors++, cancellationToken);
+        // and asking each address the same question would be a scan of its own. Per-address
+        // probing (ports/HTTP/names) still happens inside the ladder, so only consented targets
+        // are passed to it; an out-of-scope address is refused below, never probed here.
+        var ladderTargets = targets.Where(_scope.Allows).Take(MaxDevicesPerRun).ToList();
+        var found = await RunLadderAsync(ladderTargets, refusals, () => errors++, cancellationToken);
 
         foreach (var target in targets)
         {

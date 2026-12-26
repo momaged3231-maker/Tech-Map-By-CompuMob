@@ -29,7 +29,7 @@ public static class ObservationProvenance
             var key = value.Field;
             if (claimed.Add(key))
             {
-                if (!fields.ContainsKey(key))
+                if (!fields.TryGetValue(key, out var existing) || string.IsNullOrWhiteSpace(existing))
                 {
                     fields[key] = value.Value;
                 }

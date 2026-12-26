@@ -66,6 +66,39 @@ public sealed class SpoolTests : IDisposable
         Assert.Equal(1, (await spool.PeekAsync(1, CancellationToken.None))[0].Attempts);
     }
 
+    [Fact]
+    public async Task QuarantinesDamagedItemsSoTheQueueDoesNotWedge()
+    {
+        var spool = new FileSpoolStore(_directory);
+        await spool.EnqueueAsync("run", "{\"n\":1}", CancellationToken.None);
+        var bad = Path.Combine(_directory, "0000000002-run.json");
+        await File.WriteAllTextAsync(bad, "{not json");
+
+        var items = await spool.PeekAsync(10, CancellationToken.None);
+
+        Assert.Single(items);
+        Assert.Contains("\"n\":1", items[0].Json, StringComparison.Ordinal);
+        Assert.False(File.Exists(bad));
+        Assert.True(File.Exists(bad + ".bad"));
+    }
+
+    [Fact]
+    public async Task NewStoreDoesNotReuseIdsAfterOlderItemsWereDropped()
+    {
+        var spool = new FileSpoolStore(_directory, maxItems: 2);
+        await spool.EnqueueAsync("run", "{\"n\":1}", CancellationToken.None);
+        await spool.EnqueueAsync("run", "{\"n\":2}", CancellationToken.None);
+        await spool.EnqueueAsync("run", "{\"n\":3}", CancellationToken.None); // drops n:1
+
+        var reopened = new FileSpoolStore(_directory, maxItems: 2);
+        await reopened.EnqueueAsync("run", "{\"n\":4}", CancellationToken.None);
+
+        var items = await reopened.PeekAsync(10, CancellationToken.None);
+        Assert.Equal(2, items.Count);
+        Assert.Contains(items, item => item.Json.Contains("\"n\":3", StringComparison.Ordinal));
+        Assert.Contains(items, item => item.Json.Contains("\"n\":4", StringComparison.Ordinal));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))

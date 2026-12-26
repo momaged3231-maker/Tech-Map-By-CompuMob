@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using TechMap.Connector.Core.Api;
+using TechMap.Connector.Core.Diagnostics;
 
 namespace TechMap.Connector.Tray;
 
@@ -93,16 +94,7 @@ public sealed class TrayContext : ApplicationContext
         _icon.Text = Truncate($"TechMap Connector: {Describe(snapshot.State)}{offline}");
     }
 
-    private static string Describe(string state) => state switch
-    {
-        "enrolled" => "enrolled, no run yet",
-        "scanning" => "scanning now",
-        "no-consent" => "not allowed to scan this site",
-        "no-credentials" => "SNMP credentials are not set",
-        "send-failed" => "found devices but could not send them",
-        "stopped" => "stopped: needs attention",
-        _ => "idle",
-    };
+    private static string Describe(string state) => ConnectorState.Describe(state);
 
     /// <summary>Whether a token has ever been written here; the tray only looks, never reads it.</summary>
     private bool Enrolled() => File.Exists(Path.Combine(_dataDirectory, "token.dat"));
@@ -135,7 +127,7 @@ public sealed class TrayContext : ApplicationContext
             (api.Scheme != Uri.UriSchemeHttps && api.Scheme != Uri.UriSchemeHttp))
         {
             MessageBox.Show(
-                $"That is not a full http or https address: \"{address}\".",
+                $"That is not a full https address: \"{address}\".",
                 "TechMap Connector",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
@@ -145,7 +137,16 @@ public sealed class TrayContext : ApplicationContext
         try
         {
             var arguments = $"enroll --api \"{address.TrimEnd('/')}\"";
-            Process.Start(new ProcessStartInfo(exe, arguments) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(exe, arguments)
+            {
+                UseShellExecute = true,
+                // Enrollment writes token/status/settings under ProgramData.
+                Verb = "runas",
+            });
+        }
+        catch (System.ComponentModel.Win32Exception exception) when (exception.NativeErrorCode == 1223)
+        {
+            // The administrator prompt was declined; nothing changed.
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {

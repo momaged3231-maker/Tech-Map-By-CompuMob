@@ -23,6 +23,7 @@ export default function ChangePasswordPage() {
   const [confirmation, setConfirmation] = useState('');
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
 
   const email = me.data?.email ?? null;
   const ruleProblem = password === '' ? null : passwordProblem(password, email);
@@ -54,7 +55,9 @@ export default function ChangePasswordPage() {
       clearApiCache();
       router.replace('/customers');
     } catch (error) {
-      setProblem(error instanceof Error ? error.message : 'That password was not accepted.');
+      const message = error instanceof Error ? error.message : 'That password was not accepted.';
+      setNeedsCode(/two-factor/i.test(message));
+      setProblem(message);
     } finally {
       setBusy(false);
     }
@@ -92,6 +95,12 @@ export default function ChangePasswordPage() {
               onChange={(event) => setConfirmation(event.target.value)}
             />
           </Field>
+          {needsCode || me.data?.mfaRequired ? (
+            <p className="page-sub">
+              This account has two-factor on, so the code comes first.{' '}
+              <a href="/mfa">Enter your two-factor code</a>, then come back to this page.
+            </p>
+          ) : null}
           {ruleProblem ? <p className="page-sub">{ruleProblem}</p> : null}
           {problem ? <p className="page-sub" style={{ color: 'var(--danger, #b42318)' }}>{problem}</p> : null}
           <button className="btn" type="submit" disabled={busy || password === '' || confirmation === ''}>

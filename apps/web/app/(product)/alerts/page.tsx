@@ -14,7 +14,8 @@ import {
   Segmented,
 } from '@/components/ui';
 import { IconAlert } from '@/components/ui/icons';
-import { useApi } from '@/lib/use-api';
+import { apiFetch } from '@/lib/session-client';
+import { readApiError, useApi } from '@/lib/use-api';
 
 type AlertKind = 'device_down' | 'device_back_up' | 'site_lost_contact' | 'undocumented_device';
 
@@ -106,6 +107,37 @@ export default function AlertsPage() {
   const [status, setStatus] = useState<'open' | 'all'>('open');
 
   const alerts = useApi<AlertRow[]>(`/api/v1/alerts?status=${status === 'open' ? 'open' : 'all'}&limit=200`);
+  const [message, setMessage] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  /**
+   * One press: the alert becomes a fault on the work list.
+   *
+   * The API answers a second press with the fault that already exists, so the button says so
+   * rather than opening the same outage twice.
+   */
+  async function turnIntoFault(alert: AlertRow) {
+    setBusyId(alert.id);
+    setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/alerts/${alert.id}/fault`, { method: 'POST' });
+      if (response.ok) {
+        setMessage('That is now a fault on the work list.');
+        alerts.reload();
+        return;
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'FAULT_EXISTS'
+          ? 'That alert is already a fault on the work list.'
+          : (problem.message ?? 'That did not work. Try again.'),
+      );
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    } finally {
+      setBusyId(null);
+    }
+  }
   const rows = alerts.data ?? [];
   const open = rows.filter((alert) => alert.resolvedAt === null).length;
 
@@ -115,6 +147,12 @@ export default function AlertsPage() {
         title="Alerts"
         subtitle="What changed on the network: a documented device that stopped answering, a site that went quiet all at once, and something plugged in that nobody documented."
       />
+
+      {message ? (
+        <div className="alert alert--info" role="status">
+          <div className="alert__body">{message}</div>
+        </div>
+      ) : null}
 
       <div className="toolbar">
         <Segmented
@@ -161,6 +199,9 @@ export default function AlertsPage() {
                   <th scope="col">Device</th>
                   <th scope="col">Site</th>
                   <th scope="col">State</th>
+                  <th scope="col" className="table__actions">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -214,6 +255,20 @@ export default function AlertsPage() {
                           <Badge tone="warning" dot>
                             Open
                           </Badge>
+                        )}
+                      </td>
+                      <td data-label="Actions" className="table__actions">
+                        {alert.kind === 'device_back_up' ? (
+                          <span className="muted small">Nothing to do</span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn--sm"
+                            disabled={busyId === alert.id}
+                            onClick={() => turnIntoFault(alert)}
+                          >
+                            {busyId === alert.id ? 'Working…' : 'Turn into a fault'}
+                          </button>
                         )}
                       </td>
                     </tr>

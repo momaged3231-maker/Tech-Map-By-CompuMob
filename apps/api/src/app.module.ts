@@ -14,6 +14,7 @@ import { HealthModule } from './modules/health/health.module';
 import { SearchModule } from './modules/search/search.module';
 import { ConnectorModule } from './modules/connector/connector.module';
 import { CredentialsModule } from './modules/credentials/credentials.module';
+import { AlertsModule } from './modules/alerts/alerts.module';
 
 /**
  * Root composition module.
@@ -38,6 +39,7 @@ import { CredentialsModule } from './modules/credentials/credentials.module';
     SearchModule,
     ConnectorModule,
     CredentialsModule,
+    AlertsModule,
   ],
 })
 export class AppModule {}

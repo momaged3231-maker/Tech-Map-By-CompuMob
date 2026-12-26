@@ -80,7 +80,12 @@ function harness(options: { insertedKeys?: string[]; discoveryAllowed?: boolean 
   // them, so a no-op port is enough to construct the service.
   const audit = { record: async () => undefined } as unknown as AuditPort;
 
-  return { service: new ConnectorService(unitOfWork, repository, audit), calls, consents, settingsWrites };
+  return {
+    service: new ConnectorService(unitOfWork, repository, audit, { evaluateAfterScan: async () => ({ opened: 0, resolved: 0 }) } as never),
+    calls,
+    consents,
+    settingsWrites,
+  };
 }
 
 describe('Connector secrets (unit)', () => {
@@ -298,6 +303,7 @@ describe('Reviewing what a scan found (unit)', () => {
       unitOfWork as unknown as UnitOfWork,
       repository as unknown as ConnectorRepository,
       audit as unknown as AuditPort,
+      { evaluateAfterScan: async () => ({ opened: 0, resolved: 0 }) } as never,
     );
     return { service, audits };
   }

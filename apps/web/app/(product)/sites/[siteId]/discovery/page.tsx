@@ -180,7 +180,11 @@ export default function DiscoveryReviewPage() {
                   <li key={candidate.id} className="review-item">
                     <div className="review-head">
                       <p className="review-title">
-                        {seen.name ?? seen.sysName ?? seen.macAddress ?? candidate.deviceKey}
+                        {seen.name ??
+                          seen.sysName ??
+                          [seen.vendor, seen.model].filter(Boolean).join(' ') ||
+                          seen.macAddress ??
+                          candidate.deviceKey}
                       </p>
                       <Badge tone="muted">
                         seen {seen.observationCount} {seen.observationCount === 1 ? 'time' : 'times'}

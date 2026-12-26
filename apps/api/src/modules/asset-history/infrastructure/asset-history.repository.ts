@@ -61,7 +61,7 @@ export class AssetHistoryRepository {
             (a.target_type = 'asset' and a.target_id = $2)
             -- An interface, an address or a stored login is audited against its own id, and
             -- names the asset it belongs to in the metadata. Both belong in this asset's story.
-            or a.metadata->>'assetId' = $2
+            or a.metadata->>'assetId' = ($2::uuid)::text
           )
         order by a.created_at desc
         limit $3`,

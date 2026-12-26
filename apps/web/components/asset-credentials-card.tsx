@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { AssetCredentialSummary, AssetSummary, RevealedCredential } from '@techmap/contracts';
 import { Badge, Card, CardBody, CardHead, EmptyState, Field, ResourceAlerts } from '@/components/ui';
-import { apiFetch, signInForStepUp } from '@/lib/session-client';
+import { apiFetch, completeStepUp, startStepUp } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
 
 interface Envelope<T> {
@@ -32,6 +32,11 @@ export function AssetCredentialsCard({ asset }: { asset: AssetSummary }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [revealed, setRevealed] = useState<RevealedCredential | null>(null);
+  // The step-up has two stages when the account has two-factor on it: the password, then the
+  // code. Keeping the stage in state is what lets the panel ask for the code without leaving
+  // the card, and without the page's own session being touched.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -109,7 +114,29 @@ export function AssetCredentialsCard({ asset }: { asset: AssetSummary }) {
     setError('');
     setNotice('');
     setPassword('');
+    setCode('');
+    setNeedsCode(false);
     if (me.data?.email) setEmail(me.data.email);
+  }
+
+  async function revealWith(stepUpToken: string) {
+    if (!revealFor) return;
+    const response = await apiFetch(`/api/v1/credentials/${revealFor.id}/reveal`, {
+      method: 'POST',
+      headers: { 'x-techmap-step-up': stepUpToken },
+    });
+    if (!response.ok) {
+      const problem = await readApiError(response);
+      setError(problem.message ?? 'Could not reveal this password.');
+      return;
+    }
+    const body = (await response.json()) as Envelope<RevealedCredential>;
+    setRevealed(body.data);
+    setPassword('');
+    setCode('');
+    setNeedsCode(false);
+    setRevealFor(null);
+    credentials.reload();
   }
 
   async function confirmReveal() {
@@ -117,23 +144,30 @@ export function AssetCredentialsCard({ asset }: { asset: AssetSummary }) {
     setBusy(true);
     setError('');
     try {
-      const stepUpToken = await signInForStepUp(email.trim(), password);
-      const response = await apiFetch(`/api/v1/credentials/${revealFor.id}/reveal`, {
-        method: 'POST',
-        headers: { 'x-techmap-step-up': stepUpToken },
-      });
-      if (!response.ok) {
-        const problem = await readApiError(response);
-        setError(problem.message ?? 'Could not reveal this password.');
+      const started = await startStepUp(email.trim(), password);
+      if (started.needsMfa) {
+        // A password alone cannot reach the assurance level a reveal needs on this account.
+        // Ask for the code here rather than sending the person away from the card.
+        setNeedsCode(true);
         return;
       }
-      const body = (await response.json()) as Envelope<RevealedCredential>;
-      setRevealed(body.data);
-      setPassword('');
-      setRevealFor(null);
-      credentials.reload();
+      await revealWith(started.token as string);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'That password was not accepted.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitCode() {
+    if (!revealFor) return;
+    setBusy(true);
+    setError('');
+    try {
+      const stepUpToken = await completeStepUp(code.trim());
+      await revealWith(stepUpToken);
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : 'That code was not accepted.');
     } finally {
       setBusy(false);
     }
@@ -189,32 +223,74 @@ export function AssetCredentialsCard({ asset }: { asset: AssetSummary }) {
 
       {revealFor ? (
         <CardBody>
-          <Field label="Your password" htmlFor="step-up-password" hint="Re-enter it to prove it is you. The API never sees it.">
-            <input
-              id="step-up-email"
-              className="input"
-              type="email"
-              placeholder="Your email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <input
-              id="step-up-password"
-              className="input"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-            />
-          </Field>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn" disabled={busy || password === ''} onClick={confirmReveal}>
-              {busy ? 'Checking' : `Reveal ${revealFor.label}`}
-            </button>
-            <button type="button" className="btn btn--ghost" onClick={() => setRevealFor(null)}>
-              Cancel
-            </button>
-          </div>
+          {needsCode ? (
+            <>
+              <Field
+                label="Your two-factor code"
+                htmlFor="step-up-code"
+                hint="This account has two-factor on, so the code comes after the password."
+              >
+                <input
+                  id="step-up-code"
+                  className="input"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={8}
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                />
+              </Field>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={busy || code.trim() === ''}
+                  onClick={submitCode}
+                >
+                  {busy ? 'Checking' : `Verify and reveal ${revealFor.label}`}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--ghost"
+                  onClick={() => {
+                    setNeedsCode(false);
+                    setCode('');
+                  }}
+                >
+                  Use the password again
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <Field label="Your password" htmlFor="step-up-password" hint="Re-enter it to prove it is you. The API never sees it.">
+                <input
+                  id="step-up-email"
+                  className="input"
+                  type="email"
+                  placeholder="Your email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                />
+                <input
+                  id="step-up-password"
+                  className="input"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </Field>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button type="button" className="btn" disabled={busy || password === ''} onClick={confirmReveal}>
+                  {busy ? 'Checking' : `Reveal ${revealFor.label}`}
+                </button>
+                <button type="button" className="btn btn--ghost" onClick={() => setRevealFor(null)}>
+                  Cancel
+                </button>
+              </div>
+            </>
+          )}
         </CardBody>
       ) : null}
 

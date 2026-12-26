@@ -5,6 +5,26 @@ import { BFF_HEADER, csrfProblem } from './csrf';
 export const SESSION_SECONDS = 8 * 60 * 60;
 export const REFRESH_COOKIE = 'techmap_refresh';
 
+/**
+ * The half-finished step-up: a password was accepted, a code has not been.
+ *
+ * It is a cookie of its own, scoped to the step-up routes and short-lived, so that asking
+ * somebody for a password cannot touch their session. Before this, a step-up that stopped at
+ * the code step replaced the session token with the password-only one, and every screen
+ * behind it started refusing work.
+ */
+export const STEPUP_COOKIE = 'techmap_stepup';
+
+export function stepUpCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax' as const,
+    path: '/auth/step-up',
+    maxAge: 10 * 60,
+  };
+}
+
 export { BFF_HEADER };
 
 export function refreshCookieOptions() {

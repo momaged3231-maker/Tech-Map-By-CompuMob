@@ -17,6 +17,7 @@ import { CredentialsModule } from './modules/credentials/credentials.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { AddressPlanModule } from './modules/address-plan/address-plan.module';
 import { AssetHistoryModule } from './modules/asset-history/asset-history.module';
+import { WorkModule } from './modules/work/work.module';
 
 /**
  * Root composition module.
@@ -44,6 +45,7 @@ import { AssetHistoryModule } from './modules/asset-history/asset-history.module
     AlertsModule,
     AddressPlanModule,
     AssetHistoryModule,
+    WorkModule,
   ],
 })
 export class AppModule {}

@@ -19,6 +19,7 @@ import {
   IconAlert,
   IconAssets,
   IconAudit,
+  IconCheck,
   IconClose,
   IconConnections,
   IconCustomers,
@@ -69,6 +70,10 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
     ],
   },
   {
+    label: 'Service',
+    items: [{ href: '/work', label: 'Work', icon: <IconCheck size={16} /> }],
+  },
+  {
     label: 'Records',
     items: [
       { href: '/documents', label: 'Documents', icon: <IconDocuments size={16} /> },
@@ -91,6 +96,7 @@ const SECTION_TITLES: Record<string, string> = {
   projects: 'Projects',
   assets: 'Assets',
   alerts: 'Alerts',
+  work: 'Work',
   networks: 'Networks',
   connections: 'Connections',
   documents: 'Documents',

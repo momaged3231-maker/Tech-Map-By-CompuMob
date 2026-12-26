@@ -37,7 +37,20 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   if (problem) return jsonError(400, 'PASSWORD_TOO_WEAK', problem);
 
   const updated = await supabase.auth.updateUser({ password });
-  if (updated.error) return jsonError(400, 'PASSWORD_REJECTED', updated.error.message);
+  if (updated.error) {
+    // An account with two-factor cannot change its password on an aal1 session. Say
+    // what to do instead of passing the provider's sentence through: the change
+    // screen is the only screen this person can reach, so a dead end here is a
+    // locked account.
+    if (/aal2/i.test(updated.error.message)) {
+      return jsonError(
+        403,
+        'MFA_REQUIRED',
+        'Enter your two-factor code first, then choose the new password.',
+      );
+    }
+    return jsonError(400, 'PASSWORD_REJECTED', updated.error.message);
+  }
 
   const response = NextResponse.json({ status: 'updated' });
   response.cookies.set(REFRESH_COOKIE, session.data.session.refresh_token, refreshCookieOptions());

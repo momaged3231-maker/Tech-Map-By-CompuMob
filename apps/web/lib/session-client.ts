@@ -77,24 +77,49 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 
 /**
- * Re-authenticates and returns the fresh access token.
+ * Re-authentication for a reveal, in two steps when the account needs them.
  *
- * The API refuses a reveal unless the token proves the person proved who they are in
- * the last five minutes, and a refreshed token keeps the old proof time. So the
- * credentials card calls this with the password the person just typed and sends the
- * token it returns as `x-techmap-step-up`. The password goes to the BFF, never to the
- * API, and is not kept here.
+ * The API refuses a reveal unless the token proves the person proved who they are in the last
+ * five minutes, and a refreshed token keeps the old proof time. So the card asks for the
+ * password and sends the token it gets back as `x-techmap-step-up`. The password goes to the
+ * BFF, never to the API, and is not kept here.
+ *
+ * Two things this deliberately does not do: it does not install the returned token as the
+ * page's token, and it does not fall back to a password-only token for an account with
+ * two-factor. Both used to happen, and one refused reveal left the whole page signed in at
+ * the wrong assurance level.
  */
-export async function signInForStepUp(email: string, password: string): Promise<string> {
-  const response = await bffFetch('/auth/login', {
+export interface StepUpStart {
+  token: string | null;
+  needsMfa: boolean;
+}
+
+export async function startStepUp(email: string, password: string): Promise<StepUpStart> {
+  const response = await bffFetch('/auth/step-up', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
   });
+  const body = (await response.json().catch(() => ({}))) as {
+    accessToken?: string;
+    needsMfa?: boolean;
+    error?: { message?: string };
+  };
+  if (!response.ok) throw new Error(body.error?.message ?? 'That password was not accepted');
+  if (body.needsMfa) return { token: null, needsMfa: true };
+  if (!body.accessToken) throw new Error('That password was not accepted');
+  return { token: body.accessToken, needsMfa: false };
+}
+
+/** The code step: returns the aal2 token the reveal needs. */
+export async function completeStepUp(code: string): Promise<string> {
+  const response = await bffFetch('/auth/step-up/verify', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
   const body = (await response.json().catch(() => ({}))) as { accessToken?: string; error?: { message?: string } };
   if (!response.ok || !body.accessToken) {
-    throw new Error(body.error?.message ?? 'That password was not accepted');
+    throw new Error(body.error?.message ?? 'That code was not accepted.');
   }
-  accessToken = body.accessToken;
   return body.accessToken;
 }
 

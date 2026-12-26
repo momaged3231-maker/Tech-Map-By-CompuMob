@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthenticatedRequest } from '../auth.guard';
 import type { MembershipRepository } from '../membership.repository';
@@ -23,6 +24,8 @@ function harness(profile: { email: string | null; displayName: string | null } |
     getProfile: jest.fn(async () => profile),
     ensureProfile,
     setDisplayName,
+    passwordPolicyVersion: jest.fn(async () => 1),
+    recordPasswordPolicy: jest.fn(async () => undefined),
   } as unknown as MembershipRepository;
   return { controller: new MeController(memberships), setDisplayName, ensureProfile };
 }
@@ -86,5 +89,22 @@ describe('MeController (unit)', () => {
 
     expect(setDisplayName).toHaveBeenCalledWith('user-1', null, null);
     expect(response.data.displayName).toBeNull();
+  });
+});
+
+describe('MeController password policy', () => {
+  it('tells the client whether the account has satisfied the policy', async () => {
+    const { controller } = harness({ email: 'mo@x.test', displayName: 'Mo Maged' });
+    const response = await controller.me(request({ sub: 'user-1', email: 'mo@x.test', aal: 'aal2' }));
+    expect(response.data.passwordPolicy).toEqual({ current: true, version: 1 });
+  });
+
+  it('records the version the app reports, and refuses one it does not know', async () => {
+    const { controller } = harness({ email: 'mo@x.test', displayName: null });
+    const recorded = await controller.recordPasswordPolicy(request({ sub: 'user-1', aal: 'aal2' }), { version: 1 });
+    expect(recorded.data).toEqual({ current: true, version: 1 });
+    await expect(
+      controller.recordPasswordPolicy(request({ sub: 'user-1', aal: 'aal2' }), { version: 99 }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 });

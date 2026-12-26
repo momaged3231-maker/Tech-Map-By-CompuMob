@@ -182,7 +182,7 @@ export default function DiscoveryReviewPage() {
                       <p className="review-title">
                         {seen.name ??
                           seen.sysName ??
-                          [seen.vendor, seen.model].filter(Boolean).join(' ') ||
+                          ([seen.vendor, seen.model].filter(Boolean).join(' ') || null) ??
                           seen.macAddress ??
                           candidate.deviceKey}
                       </p>

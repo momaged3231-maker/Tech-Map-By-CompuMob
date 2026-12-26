@@ -188,12 +188,14 @@ describe('evaluateAlerts: the site rule', () => {
   it('leaves the device alerts alone when only a few devices go missing', () => {
     const runs = runsNewestFirst(6);
     const watched = manyCameras(10);
-    // Three of the ten are missing from the newest scan: 30%, below the site threshold.
+    // Three of the ten have missed the last three scans after answering the three before:
+    // 3 of the 7 that answered the previous scan is 43%, below the site threshold, so these
+    // stay three device alerts rather than one site alert.
     const gone = watched.slice(0, 3);
     const stayed = watched.slice(3);
     const observed = [
       ...stayed.flatMap((device) => observedIn(runs, device)),
-      ...gone.flatMap((device) => observedIn(runs.slice(1), device)),
+      ...gone.flatMap((device) => observedIn(runs.slice(3), device)),
     ];
 
     const evaluation = evaluateAlerts({
@@ -235,11 +237,11 @@ describe('evaluateAlerts: the site rule', () => {
     const openAlerts: OpenAlert[] = [
       { id: 'site-alert', kind: 'site_lost_contact', assetId: null, candidateId: null },
     ];
-    // One device answers the newest scan, so contact is back; the other nine stay quiet and
-    // keep their own alerts out of it.
+    // Eight of the ten answer the newest scan: two missing is well under the site threshold,
+    // so contact is back and the site alert closes.
     const observed = [
-      ...watched.slice(1).flatMap((device) => observedIn(runs.slice(1), device)),
-      ...observedIn([runs[0] as ScanRun], watched[0] as WatchedDevice),
+      ...watched.flatMap((device) => observedIn(runs.slice(1), device)),
+      ...watched.slice(0, 8).flatMap((device) => observedIn([runs[0] as ScanRun], device)),
     ];
 
     const evaluation = evaluateAlerts({

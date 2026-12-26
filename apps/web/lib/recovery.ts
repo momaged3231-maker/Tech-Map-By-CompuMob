@@ -19,8 +19,6 @@ export type RecoveryLink =
   | { ok: true; session: RecoverySession }
   | { ok: false; message: string };
 
-/** The shortest password we accept when someone is setting a new one. */
-export const MIN_PASSWORD_LENGTH = 8;
 
 /**
  * Read `#access_token=…&refresh_token=…&type=recovery`, or the error Supabase puts
@@ -48,10 +46,3 @@ export function readRecoveryFragment(hash: string): RecoveryLink {
   return { ok: true, session: { accessToken, refreshToken } };
 }
 
-/** Null when the password is acceptable, otherwise what to tell the person. */
-export function passwordProblem(password: string): string | null {
-  if (password.length < MIN_PASSWORD_LENGTH) {
-    return `Use at least ${MIN_PASSWORD_LENGTH} characters.`;
-  }
-  return null;
-}

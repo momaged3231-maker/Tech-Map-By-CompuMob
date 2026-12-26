@@ -129,6 +129,22 @@ export async function refreshAccessToken(): Promise<string | null> {
   return refreshInFlight;
 }
 
+/**
+ * Changes the signed-in person's password. The password goes to the BFF, which applies
+ * the rule and asks the identity provider; the API never sees it. The API is told
+ * afterwards, through /me/password-policy, that the change happened.
+ */
+export async function changePassword(password: string): Promise<void> {
+  const response = await bffFetch('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ password }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { error?: { message?: string } };
+  if (!response.ok) {
+    throw new Error(body.error?.message ?? 'That password was not accepted.');
+  }
+}
+
 export async function signOut(): Promise<void> {
   accessToken = null;
   refreshInFlight = null;

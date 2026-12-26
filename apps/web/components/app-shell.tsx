@@ -136,6 +136,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     setNavOpen(false);
   }, [pathname]);
 
+  // An account whose password the product has not checked goes to the change screen
+  // and stays there. The API refuses every tenant call for that account anyway; this
+  // is what stops the shell from painting a frame around a wall of errors.
+  useEffect(() => {
+    if (me.data && me.data.passwordPolicy.current === false && pathname !== '/password') {
+      router.replace('/password');
+    }
+  }, [me.data, pathname, router]);
+
   const membership = me.data?.memberships?.[0] ?? null;
   const who = me.data?.displayName ?? me.data?.email ?? 'Signed in';
   const section = pathname.split('/').filter(Boolean)[0] ?? '';

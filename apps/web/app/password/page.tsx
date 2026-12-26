@@ -81,7 +81,7 @@ export default function ChangePasswordPage() {
           <Field
             label="Repeat it"
             htmlFor="confirm-password"
-            error={mismatch ? 'The two passwords are not the same.' : undefined}
+            {...(mismatch ? { error: 'The two passwords are not the same.' } : {})}
           >
             <input
               id="confirm-password"

@@ -2,7 +2,7 @@ import { Inject, Injectable, NotFoundException, ServiceUnavailableException } fr
 import { assertCan } from '../../../auth/permissions';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
-import { buildAddressPlan, type AddressPlan } from './address-plan';
+import { buildAddressPlan, type AddressPlan } from '../../network/application/address-plan';
 import { AddressPlanRepository } from '../infrastructure/address-plan.repository';
 
 /**

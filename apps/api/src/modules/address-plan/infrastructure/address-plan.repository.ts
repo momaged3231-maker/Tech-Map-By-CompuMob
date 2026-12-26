@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
-import type { RecordedAddress } from '../application/address-plan';
+import type { RecordedAddress } from '../../network/application/address-plan';
 
 export interface PlanSegment {
   id: string;

@@ -20,6 +20,7 @@ import {
 } from '@/components/ui';
 import { IconAssets } from '@/components/ui/icons';
 import { AssetRecorderCard, AssetSpecsCard } from '@/components/asset-specs-card';
+import { AssetCredentialsCard } from '@/components/asset-credentials-card';
 import { NvrChannelGrid } from '@/components/nvr-channel-grid';
 import { categoryLabel } from '@/lib/asset-category';
 import { useApi, usePagedApi } from '@/lib/use-api';
@@ -161,6 +162,8 @@ export default function AssetDetailPage() {
           }}
         />
       ) : null}
+
+      {record ? <AssetCredentialsCard asset={record} /> : null}
 
       {record?.category === 'nvr' ? <NvrChannelGrid nvr={record} refreshKey={specVersion} /> : null}
 

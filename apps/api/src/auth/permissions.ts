@@ -14,7 +14,8 @@ export type Resource =
   | 'vlan'
   | 'connection'
   | 'membership'
-  | 'audit';
+  | 'audit'
+  | 'credential';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -25,6 +26,17 @@ export type Action = 'read' | 'create' | 'update';
  * allowlist per action, so a role added later gets nothing until it is listed.
  */
 const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[]>>>> = {
+  /**
+   * A stored device credential. Reading means seeing that one exists and its
+   * username, which is harmless and useful; the secret is behind the reveal
+   * endpoint, whose roles live in credentials.policy.ts. Delete is the one action
+   * this matrix cannot express, so it is checked there too.
+   */
+  credential: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
   customer: {
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],

@@ -7,6 +7,12 @@ export interface VerifiedToken {
   sessionId?: string;
   issuedAt: number;
   expiresAt: number;
+  /**
+   * When the person last actually proved who they are (the newest `amr` timestamp),
+   * not when this token was minted: a refreshed token keeps the old moment. Absent
+   * when the token does not carry it, and a step-up then fails closed.
+   */
+  authenticatedAt?: number;
 }
 
 export interface TokenVerifier {

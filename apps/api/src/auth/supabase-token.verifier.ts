@@ -44,6 +44,22 @@ export class SupabaseTokenVerifier implements TokenVerifier {
     const aal = payload.aal === 'aal2' ? 'aal2' : payload.aal === 'aal1' ? 'aal1' : null;
     if (!aal) throw new UnauthorizedException('Invalid or expired token');
 
+    // The newest real authentication, from `amr`. Supabase writes one entry per
+    // method used in the session; the latest timestamp is when the person last
+    // proved who they are. A refresh does not move it, which is exactly what the
+    // credential step-up needs.
+    let authenticatedAt: number | undefined;
+    if (Array.isArray(payload.amr)) {
+      for (const entry of payload.amr) {
+        if (typeof entry === 'object' && entry !== null) {
+          const stamp = (entry as { timestamp?: unknown }).timestamp;
+          if (typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0) {
+            authenticatedAt = authenticatedAt === undefined ? stamp : Math.max(authenticatedAt, stamp);
+          }
+        }
+      }
+    }
+
     // Optional claims are added only when present: exactOptionalPropertyTypes
     // rejects an explicit undefined for an optional property.
     return {
@@ -54,6 +70,7 @@ export class SupabaseTokenVerifier implements TokenVerifier {
       expiresAt: typeof payload.exp === 'number' ? payload.exp : 0,
       ...(typeof payload.email === 'string' ? { email: payload.email } : {}),
       ...(typeof payload.session_id === 'string' ? { sessionId: payload.session_id } : {}),
+      ...(authenticatedAt === undefined ? {} : { authenticatedAt }),
     };
   }
 }

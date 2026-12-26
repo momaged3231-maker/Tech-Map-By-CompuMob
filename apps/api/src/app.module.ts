@@ -13,6 +13,7 @@ import { TopologyModule } from './modules/topology/topology.module';
 import { HealthModule } from './modules/health/health.module';
 import { SearchModule } from './modules/search/search.module';
 import { ConnectorModule } from './modules/connector/connector.module';
+import { CredentialsModule } from './modules/credentials/credentials.module';
 
 /**
  * Root composition module.
@@ -36,6 +37,7 @@ import { ConnectorModule } from './modules/connector/connector.module';
     ArchiveModule,
     SearchModule,
     ConnectorModule,
+    CredentialsModule,
   ],
 })
 export class AppModule {}

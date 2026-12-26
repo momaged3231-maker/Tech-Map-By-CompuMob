@@ -602,3 +602,28 @@ export interface SearchResults {
   /** The types actually searched: a type the caller cannot read is left out. */
   searchedTypes: SearchEntityType[];
 }
+
+/**
+ * A login stored for one asset. The secret is not part of this type: it exists in one
+ * response only, the reveal, and nowhere a list can reach.
+ */
+export interface AssetCredentialSummary {
+  id: string;
+  assetId: string;
+  /** What the login is for, e.g. "Web admin". Unique per asset. */
+  label: string;
+  username: string;
+  createdAt: string;
+  updatedAt: string;
+  /** When this credential was last revealed, and by whom is in the audit trail. */
+  lastRevealedAt: string | null;
+}
+
+/** The one response that carries a password. It is shown once and not stored by the client. */
+export interface RevealedCredential {
+  id: string;
+  assetId: string;
+  username: string;
+  secret: string;
+  revealedAt: string;
+}

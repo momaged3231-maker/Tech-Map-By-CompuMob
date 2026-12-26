@@ -108,6 +108,13 @@ public sealed class NameResolvers : INameResolver
             var answer = await client.ReceiveAsync(limit.Token);
             return NetBiosQuery.ParseName(answer.Buffer);
         }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The 700ms limit expired with no answer. That is a quiet address, not a shutdown:
+            // letting it escape made ConnectorWorker break out of its loop as if the service
+            // were stopping, leaving the agent "Running" but never scanning again.
+            return null;
+        }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return null;

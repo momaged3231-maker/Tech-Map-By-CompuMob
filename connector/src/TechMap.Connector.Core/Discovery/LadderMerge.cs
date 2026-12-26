@@ -124,6 +124,16 @@ public static class LadderMerge
                 return;
             }
 
+            // A discovery answer can carry a hostname (an mDNS SRV host like
+            // "KM63FB82.local", for example). Devices here are keyed by IP: the server
+            // stores the address in an inet column, and consent is expressed as CIDRs, so
+            // a name is not an address this agent may report. Dropping it keeps one bad
+            // answer from failing a whole observation batch.
+            if (!System.Net.IPAddress.TryParse(address, out _))
+            {
+                return;
+            }
+
             if (!byAddress.TryGetValue(address!, out var values))
             {
                 values = new List<ObservedValue>();

@@ -7,6 +7,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { isIP } from 'node:net';
 import type { PoolClient } from 'pg';
 import { assertCan } from '../../../auth/permissions';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
@@ -683,6 +684,8 @@ export function toDeviceClaim(observation: ObservationInput): DeviceClaim {
     ? observation.deviceKey.slice(4)
     : text(fields.mac);
 
+  const address = text(observation.source.address);
+
   return {
     deviceKey: observation.deviceKey,
     assetTag: text(fields.assetTag),
@@ -694,6 +697,9 @@ export function toDeviceClaim(observation: ObservationInput): DeviceClaim {
     model: text(fields.model),
     name: text(fields.name),
     evidence: text(fields.evidence),
-    address: text(observation.source.address),
+    // last_address is an inet column. An mDNS SRV host or any other name is not an
+    // address, and passing it through used to fail the whole observation batch with a
+    // Postgres cast error rather than costing that one claim its address.
+    address: address && isIP(address) !== 0 ? address : null,
   };
 }

@@ -109,7 +109,10 @@ public sealed class ConnectorWorker : BackgroundService
                             _settings.ApiBaseUrl));
                 }
             }
-            catch (OperationCanceledException)
+            // Only the host's own shutdown token ends the loop. An OperationCanceledException
+            // from inside a pass (a probe timeout, for example) is a failed pass, not a stop:
+            // treating it as shutdown used to kill the worker while the service stayed Running.
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
                 break;
             }

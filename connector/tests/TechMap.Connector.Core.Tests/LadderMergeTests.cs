@@ -89,6 +89,29 @@ public sealed class LadderMergeTests
     }
 
     [Fact]
+    public void A_hostname_is_not_a_device_address()
+    {
+        // An mDNS SRV host can be a .local name. Devices are keyed by IP (the server's
+        // last_address column is inet), so that answer is dropped rather than reported.
+        var answers = new LadderAnswers
+        {
+            Mdns = new[]
+            {
+                new MdnsService
+                {
+                    Service = "_ipp._tcp.local",
+                    InstanceName = "KYOCERA._ipp._tcp.local",
+                    Host = "KM63FB82.local",
+                    Port = 631,
+                    Text = new Dictionary<string, string> { ["ty"] = "TASKalfa" },
+                },
+            },
+        };
+
+        Assert.Empty(LadderMerge.Merge(answers));
+    }
+
+    [Fact]
     public void Devices_come_back_in_address_order_with_nine_before_ten()
     {
         var answers = new LadderAnswers

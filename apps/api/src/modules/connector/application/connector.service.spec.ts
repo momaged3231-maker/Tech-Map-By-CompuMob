@@ -141,6 +141,13 @@ describe('Connector observations (unit)', () => {
     expect(claim.address).toBe('10.20.30.2');
     expect(claim.assetTag).toBeNull();
   });
+
+  it('drops a hostname instead of sending it to an inet column', () => {
+    const claim = toDeviceClaim(
+      splitObservations([{ ...valid, source: { address: 'KM63FB82.local' } }]).accepted[0]!,
+    );
+    expect(claim.address).toBeNull();
+  });
 });
 
 describe('ConnectorService (unit)', () => {

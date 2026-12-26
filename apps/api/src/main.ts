@@ -17,7 +17,9 @@ async function bootstrap(): Promise<void> {
     origin: parseCorsOrigins(env.CORS_ORIGINS),
     credentials: false,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id'],
+    // X-Techmap-Step-Up carries the second token a credential reveal needs. Without it
+    // here the browser's preflight is refused and the reveal never leaves the page.
+    allowedHeaders: ['Authorization', 'Content-Type', 'Idempotency-Key', 'X-Request-Id', 'X-Techmap-Step-Up'],
   });
 
   const openApiConfig = new DocumentBuilder()

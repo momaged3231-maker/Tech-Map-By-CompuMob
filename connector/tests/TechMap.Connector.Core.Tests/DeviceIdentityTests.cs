@@ -57,6 +57,12 @@ public sealed class DeviceIdentityTests
     [Theory]
     [InlineData("1.3.6.1.4.1.9.1.1208", "Cisco")]
     [InlineData("1.3.6.1.4.1.41112.1.4", "Ubiquiti")]
+    [InlineData("1.3.6.1.4.1.39165.1.2", "Hikvision")]
+    [InlineData("1.3.6.1.4.1.37496.1", "Dahua")]
+    [InlineData("1.3.6.1.4.1.11863.1", "TP-Link")]
+    [InlineData("1.3.6.1.4.1.1347.2", "Kyocera")]
+    [InlineData("1.3.6.1.4.1.1248.1", "Seiko Epson")]
+    [InlineData("1.3.6.1.4.1.6889.1", "Avaya")]
     [InlineData("1.3.6.1.4.1.99999.1", null)]
     public void NamesTheVendorOnlyWhenTheEnterpriseNumberIsKnown(string oid, string? expected)
     {

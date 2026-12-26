@@ -89,6 +89,29 @@ public sealed class LadderMergeTests
     }
 
     [Fact]
+    public void A_upnp_description_declares_the_device_type()
+    {
+        var answers = new LadderAnswers
+        {
+            Ssdp = new[] { ("10.0.0.1", new SsdpResponse
+            {
+                SearchTarget = "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+                Description = new SsdpDeviceDescription
+                {
+                    DeviceType = "urn:schemas-upnp-org:device:InternetGatewayDevice:1",
+                    FriendlyName = "Gateway",
+                },
+            }) },
+        };
+
+        var device = Assert.Single(LadderMerge.Merge(answers));
+        var type = Assert.Single(device.Values, v => v.Field == "type");
+
+        Assert.Equal("Router", type.Value);
+        Assert.Equal(EvidenceSource.Observed, type.Source);
+    }
+
+    [Fact]
     public void A_hostname_is_not_a_device_address()
     {
         // An mDNS SRV host can be a .local name. Devices are keyed by IP (the server's

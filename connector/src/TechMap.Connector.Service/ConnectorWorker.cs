@@ -339,6 +339,7 @@ public sealed class ConnectorWorker : BackgroundService
                 .Select(device => device.Vendor is null && MacVendor.Value(device.Mac) is { } vendor
                     ? device with { Vendor = vendor.Value, Values = device.Values.Append(vendor).ToList() }
                     : device)
+                .Select(DeviceTypes.Enrich)
                 .ToList();
 
             var result = new DiscoveryRunResult

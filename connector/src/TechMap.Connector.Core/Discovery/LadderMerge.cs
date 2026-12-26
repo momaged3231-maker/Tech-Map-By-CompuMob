@@ -175,6 +175,11 @@ public static class LadderMerge
                 {
                     Add(address, Value("model", description.ModelName, EvidenceSource.Observed, DiscoveryMethod.Ssdp, "its UPnP description"));
                 }
+
+                if (SsdpType(description.DeviceType) is { } type)
+                {
+                    Add(address, Value("type", type, EvidenceSource.Observed, DiscoveryMethod.Ssdp, "its UPnP device type"));
+                }
             }
         }
 
@@ -240,6 +245,18 @@ public static class LadderMerge
         return devices
             .OrderBy(device => SortKey(device.Address), StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>A device class UPnP declared about itself, when the description says one.</summary>
+    private static string? SsdpType(string deviceType)
+    {
+        if (deviceType.Contains("printer", StringComparison.OrdinalIgnoreCase)) return "Printer";
+        if (deviceType.Contains("InternetGatewayDevice", StringComparison.OrdinalIgnoreCase) ||
+            deviceType.Contains("WANDevice", StringComparison.OrdinalIgnoreCase)) return "Router";
+        if (deviceType.Contains("NetworkCamera", StringComparison.OrdinalIgnoreCase)) return "Camera";
+        if (deviceType.Contains("NAS", StringComparison.OrdinalIgnoreCase)) return "NAS";
+        if (deviceType.Contains("MediaServer", StringComparison.OrdinalIgnoreCase)) return "Media Server";
+        return null;
     }
 
     /// <summary>The DNS-SD services that only a printer publishes.</summary>

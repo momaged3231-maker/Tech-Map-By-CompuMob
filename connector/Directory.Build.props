@@ -16,6 +16,6 @@
       from a new one were indistinguishable. This is the build that carries the discovery ladder;
       the durable fix is for CI to stamp the run number in here, which needs a workflow edit.
     -->
-    <Version>1.1.5</Version>
+    <Version>1.1.6</Version>
   </PropertyGroup>
 </Project>

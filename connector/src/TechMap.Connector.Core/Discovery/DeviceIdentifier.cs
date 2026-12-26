@@ -90,10 +90,48 @@ public static class DeviceIdentifier
     }
 
     /// <summary>
-    /// The vendor table is short on purpose. An unknown enterprise number is reported as
-    /// null rather than guessed, because a wrong vendor in a candidate wastes a person's
-    /// attention.
+    /// Enterprise numbers from the IANA registry, covering the network, CCTV and printer
+    /// makers Compu Mob actually meets. An unknown number is null, never guessed: a wrong
+    /// vendor in a candidate wastes a person's attention.
     /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> EnterpriseVendors = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["9"] = "Cisco",
+        ["11"] = "Hewlett-Packard",
+        ["171"] = "D-Link",
+        ["253"] = "Xerox",
+        ["311"] = "Microsoft",
+        ["367"] = "Ricoh",
+        ["368"] = "Axis Communications",
+        ["890"] = "ZyXEL",
+        ["1248"] = "Seiko Epson",
+        ["1347"] = "Kyocera",
+        ["1916"] = "Extreme Networks",
+        ["2011"] = "Huawei",
+        ["2435"] = "Brother",
+        ["2636"] = "Juniper",
+        ["30065"] = "Arista",
+        ["3683"] = "Honeywell",
+        ["3967"] = "Bosch",
+        ["4526"] = "Netgear",
+        ["6574"] = "Synology",
+        ["6889"] = "Avaya",
+        ["8072"] = "net-snmp",
+        ["10642"] = "Zebra",
+        ["11863"] = "TP-Link",
+        ["12356"] = "Fortinet",
+        ["14823"] = "Aruba",
+        ["14988"] = "MikroTik",
+        ["20998"] = "Honeywell",
+        ["24681"] = "QNAP",
+        ["36849"] = "Hanwha Vision",
+        ["37496"] = "Dahua",
+        ["39165"] = "Hikvision",
+        ["39747"] = "Uniview",
+        ["41112"] = "Ubiquiti",
+        ["60913"] = "Tiandy",
+    };
+
     public static string? VendorFrom(string? sysObjectId)
     {
         if (string.IsNullOrWhiteSpace(sysObjectId))
@@ -101,21 +139,17 @@ public static class DeviceIdentifier
             return null;
         }
 
-        return sysObjectId.Trim() switch
+        var oid = sysObjectId.Trim();
+        const string prefix = "1.3.6.1.4.1.";
+        if (!oid.StartsWith(prefix, StringComparison.Ordinal))
         {
-            var oid when oid.StartsWith("1.3.6.1.4.1.9.", StringComparison.Ordinal) => "Cisco",
-            var oid when oid.StartsWith("1.3.6.1.4.1.311.", StringComparison.Ordinal) => "Microsoft",
-            var oid when oid.StartsWith("1.3.6.1.4.1.41112.", StringComparison.Ordinal) => "Ubiquiti",
-            var oid when oid.StartsWith("1.3.6.1.4.1.6889.", StringComparison.Ordinal) => "Aruba",
-            var oid when oid.StartsWith("1.3.6.1.4.1.4526.", StringComparison.Ordinal) => "Netgear",
-            var oid when oid.StartsWith("1.3.6.1.4.1.8072.", StringComparison.Ordinal) => "Linux host",
-            var oid when oid.StartsWith("1.3.6.1.4.1.11.", StringComparison.Ordinal) => "HPE",
-            var oid when oid.StartsWith("1.3.6.1.4.1.12356.", StringComparison.Ordinal) => "Fortinet",
-            var oid when oid.StartsWith("1.3.6.1.4.1.14988.", StringComparison.Ordinal) => "MikroTik",
-            var oid when oid.StartsWith("1.3.6.1.4.1.890.", StringComparison.Ordinal) => "Zyxel",
-            var oid when oid.StartsWith("1.3.6.1.4.1.6574.", StringComparison.Ordinal) => "Synology",
-            _ => null,
-        };
+            return null;
+        }
+
+        var rest = oid[prefix.Length..];
+        var dot = rest.IndexOf('.');
+        var enterprise = dot < 0 ? rest : rest[..dot];
+        return EnterpriseVendors.TryGetValue(enterprise, out var vendor) ? vendor : null;
     }
 
     /// <summary>

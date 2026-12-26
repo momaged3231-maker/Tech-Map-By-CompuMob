@@ -111,9 +111,10 @@ describe('CredentialService', () => {
   it('stores the secret sealed, never in clear', async () => {
     const { service, repository, context: ctx } = build();
     await service.create(ctx, ASSET, { label: 'Web admin', username: 'admin', secret: 'correct-horse' });
-    const call = repository.insert.mock.calls[0] as unknown as [{ ciphertext: Buffer; nonce: Buffer }];
-    expect(call[0].ciphertext.toString('utf8')).not.toContain('correct-horse');
-    expect(call[0].nonce.length).toBe(12);
+    // insert(client, input): the sealed value is the second argument.
+    const call = repository.insert.mock.calls[0] as unknown as [unknown, { ciphertext: Buffer; nonce: Buffer }];
+    expect(call[1].ciphertext.toString('utf8')).not.toContain('correct-horse');
+    expect(call[1].nonce.length).toBe(12);
   });
 
   it('deletes the row rather than flagging it', async () => {

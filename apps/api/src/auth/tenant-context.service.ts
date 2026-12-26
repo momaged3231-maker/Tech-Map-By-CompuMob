@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import type { VerifiedToken } from './token-verifier.port';
 import { MembershipRepository } from './membership.repository';
+import { PASSWORD_POLICY_VERSION } from '@techmap/contracts';
 
 export interface TenantContext {
   tenantId: string;
@@ -17,6 +18,18 @@ export class TenantContextService {
   constructor(private readonly memberships: MembershipRepository) {}
 
   async resolve(auth: VerifiedToken, requestedTenantId?: string): Promise<TenantContext> {
+    // A password the app has never checked sends the person to the change screen
+    // first. This is the one funnel every tenant-scoped call passes through, so the
+    // refusal cannot be forgotten in a new controller; /me and the change endpoint
+    // do not come through here, which is what makes the screen reachable.
+    const policy = await this.memberships.passwordPolicyVersion(auth.sub);
+    if (policy < PASSWORD_POLICY_VERSION) {
+      throw new ForbiddenException({
+        message: 'Set a new password before using TechMap',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+    }
+
     const active = (await this.memberships.listForUser(auth.sub)).filter((m) => m.status === 'active');
 
     if (active.length === 0) {

@@ -11,6 +11,37 @@ import type { MembershipSummary } from '@techmap/contracts';
 export class MembershipRepository {
   constructor(@Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null) {}
 
+  /**
+   * The password policy version this person last satisfied. 0 means their password
+   * was never set through the app, so nothing here has judged it.
+   */
+  async passwordPolicyVersion(userId: string): Promise<number> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    return this.unitOfWork.withUserContext(userId, async (client) => {
+      const { rows } = await client.query<{ password_policy_version: number }>(
+        'select password_policy_version from users where id = $1',
+        [userId],
+      );
+      return rows[0]?.password_policy_version ?? 0;
+    });
+  }
+
+  /**
+   * Records that the person set a password the app checked. The version is written
+   * with the row so a later policy can re-ask everyone by raising it.
+   */
+  async recordPasswordPolicy(userId: string, version: number): Promise<void> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    await this.unitOfWork.withUserContext(userId, async (client) => {
+      await client.query(
+        `update users
+            set password_policy_version = $2, password_changed_at = now(), updated_at = now()
+          where id = $1`,
+        [userId, version],
+      );
+    });
+  }
+
   /** The caller's own profile. No tenant claim: it is the row the RLS policy allows. */
   async getProfile(userId: string): Promise<{ email: string | null; displayName: string | null } | null> {
     if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');

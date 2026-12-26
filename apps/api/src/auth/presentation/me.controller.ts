@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsOptional, IsString, MaxLength } from 'class-validator';
-import type { MeResponse } from '@techmap/contracts';
+import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { PASSWORD_POLICY_VERSION, type MeData, type MeResponse } from '@techmap/contracts';
 import { getRequestId } from '../../common/http/request-id';
 import { AuthGuard, type AuthenticatedRequest } from '../auth.guard';
 import { isPrivilegedRole } from '../mfa.policy';
@@ -13,6 +13,12 @@ import { MembershipRepository } from '../membership.repository';
  * tenant-scoped is returned, and the response tells the client whether a step-up
  * is required.
  */
+class RecordPasswordPolicyDto {
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
 class UpdateProfileDto {
   /** Null clears it, so a person can go back to being their address. */
   @IsOptional()
@@ -51,10 +57,42 @@ export class MeController {
         displayName: profile?.displayName ?? null,
         aal: auth.aal,
         mfaRequired: auth.aal !== 'aal2' && active.some((m) => isPrivilegedRole(m.role)),
+        passwordPolicy: {
+          current: (await this.memberships.passwordPolicyVersion(auth.sub)) >= PASSWORD_POLICY_VERSION,
+          version: PASSWORD_POLICY_VERSION,
+        },
         memberships: active,
       },
       meta: { requestId: getRequestId(request) },
     };
+  }
+
+  /**
+   * Records that the person set a password the app checked.
+   *
+   * The password itself never reaches this API: the browser changes it with the
+   * identity provider and tells the API that it happened. So this endpoint is the
+   * one place the product's claim rests on its own client, and that is worth saying
+   * plainly: it is a record of a step the app performed, not a proof of the
+   * password's characters. The gate it lifts is the point.
+   */
+  @Post('password-policy')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Record that this account now satisfies the password policy' })
+  async recordPasswordPolicy(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: RecordPasswordPolicyDto,
+  ): Promise<{ data: MeData['passwordPolicy'] }> {
+    const auth = request.auth;
+    if (!auth) throw new Error('AuthGuard did not attach a token');
+    if (body.version !== PASSWORD_POLICY_VERSION) {
+      throw new BadRequestException({
+        message: 'Unknown password policy version',
+        code: 'PASSWORD_POLICY_VERSION_UNKNOWN',
+      });
+    }
+    await this.memberships.recordPasswordPolicy(auth.sub, PASSWORD_POLICY_VERSION);
+    return { data: { current: true, version: PASSWORD_POLICY_VERSION } };
   }
 
   @Patch()

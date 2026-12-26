@@ -57,6 +57,17 @@ export interface MembershipSummary {
   status: string;
 }
 
+/**
+ * The password policy the product enforces. Raising it re-asks every account,
+ * because the version each person satisfied is recorded on their row.
+ */
+export const PASSWORD_POLICY_VERSION = 1;
+
+/** What the rule checks, and what it does not, in words a person can repeat. */
+export const PASSWORD_RULE_SUMMARY =
+  'At least 12 characters, not a common password, not your email address and not a simple sequence. ' +
+  'It is not checked against known breached passwords.';
+
 export interface MeData {
   userId: string;
   email?: string;
@@ -64,6 +75,8 @@ export interface MeData {
   displayName: string | null;
   aal: 'aal1' | 'aal2';
   mfaRequired: boolean;
+  /** Whether this person has set a password the app checked. */
+  passwordPolicy: { current: boolean; version: number };
   memberships: MembershipSummary[];
 }
 

@@ -109,6 +109,46 @@ public sealed class DiagnosticsTests : IDisposable
         Assert.False(read.Devices[1].AnsweredIcmp);
     }
 
+    [Fact]
+    public void TheWindowShowsTheLadderNameAndTypeAndHowTheyWereFound()
+    {
+        var scan = new LastScan(
+            DateTimeOffset.Parse("2026-12-26T17:35:28Z"),
+            DateTimeOffset.Parse("2026-12-26T17:35:28Z"),
+            HostsProbed: 254,
+            HostsResponding: 19,
+            DevicesIdentified: 1,
+            Errors: 0,
+            Subnets: new[] { "10.0.0.0/24" },
+            Devices: new[]
+            {
+                new LastScanDevice(
+                    "10.0.0.109", "00:17:c8:63:fb:82", null, null, null, "icmp+arp", true,
+                    Name: "Kyocera TASKalfa 4052ci", Type: "Printer",
+                    Methods: new[] { "ping and ARP", "mDNS", "WS-Discovery" }),
+            });
+
+        var path = LastScan.PathFor(_directory);
+        File.WriteAllText(path, JsonSerializer.Serialize(scan, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+
+        var read = LastScan.Read(_directory);
+
+        Assert.NotNull(read);
+        Assert.Equal("Kyocera TASKalfa 4052ci (Printer)", read!.Devices[0].DisplayName);
+        Assert.Equal("ping and ARP, mDNS, WS-Discovery", read.Devices[0].FoundBy);
+    }
+
+    [Fact]
+    public void ATypeAloneNamesAnUnnamedDevice()
+    {
+        var device = new LastScanDevice(
+            "10.0.0.84", "e4:e6:6c:35:d4:9a", null, null, null, "icmp+arp", true,
+            Type: "Camera", Methods: new[] { "ping and ARP", "WS-Discovery" });
+
+        Assert.Equal("Camera", device.DisplayName);
+        Assert.Equal("ping and ARP, WS-Discovery", device.FoundBy);
+    }
+
     [Theory]
     [InlineData("enrolled", "enrolled, no scan yet")]
     [InlineData("scanning", "scanning now")]

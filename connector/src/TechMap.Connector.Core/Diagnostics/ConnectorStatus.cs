@@ -97,20 +97,54 @@ public sealed record LastScanDevice(
     string? Vendor,
     string? Model,
     string Method,
-    bool AnsweredIcmp)
+    bool AnsweredIcmp,
+    // What the discovery ladder learned, beyond SNMP. Optional so older status files still read.
+    string? Name = null,
+    string? Type = null,
+    IReadOnlyList<string>? Methods = null)
 {
-    /// <summary>The best name there is: what SNMP called it, else what it is, else nothing.</summary>
-    public string DisplayName =>
-        FirstNonEmpty(SysName, Join(Vendor, Model), Mac is null ? null : $"device at {Address}") ?? Address;
+    /// <summary>
+    /// The best name there is, with the type the device announced when we know it: SNMP's
+    /// sysName first, then the ladder's own name (mDNS, WS-Discovery, a web page title,
+    /// NetBIOS, reverse DNS), then vendor and model, then the type alone.
+    /// </summary>
+    public string DisplayName
+    {
+        get
+        {
+            var head = FirstNonEmpty(SysName, Name, Join(Vendor, Model), Type);
+            if (head is null)
+            {
+                return Mac is null ? Address : $"device at {Address}";
+            }
 
-    /// <summary>"snmp", "icmp+arp", "arp" or "icmp", in words a technician reads.</summary>
-    public string FoundBy => Method switch
+            return string.IsNullOrWhiteSpace(Type) || string.Equals(head, Type, StringComparison.OrdinalIgnoreCase)
+                ? head
+                : $"{head} ({Type})";
+        }
+    }
+
+    /// <summary>How the agent came to know this device and its name, in words a technician reads.</summary>
+    public string FoundBy
+    {
+        get
+        {
+            if (Methods is { Count: > 0 })
+            {
+                return string.Join(", ", Methods.Select(Word));
+            }
+
+            return Word(Method);
+        }
+    }
+
+    private static string Word(string method) => method switch
     {
         "snmp" => "SNMP",
         "icmp+arp" => "ping and ARP",
         "icmp" => "ping",
         "arp" => "ARP cache",
-        _ => Method,
+        _ => method,
     };
 
     private static string? FirstNonEmpty(params string?[] values) =>
@@ -159,6 +193,25 @@ public static class DiscoveryMethodNames
         DiscoveryMethod.Icmp => "icmp",
         DiscoveryMethod.IcmpAndArp => "icmp+arp",
         _ => "snmp",
+    };
+
+    /// <summary>The probe that produced a value, in the words the connector window shows.</summary>
+    public static string Describe(DiscoveryMethod method) => method switch
+    {
+        DiscoveryMethod.Snmp => "SNMP",
+        DiscoveryMethod.Arp => "ARP cache",
+        DiscoveryMethod.Icmp => "ping",
+        DiscoveryMethod.IcmpAndArp => "ping and ARP",
+        DiscoveryMethod.WsDiscovery => "WS-Discovery",
+        DiscoveryMethod.Onvif => "ONVIF",
+        DiscoveryMethod.Ssdp => "SSDP",
+        DiscoveryMethod.Mdns => "mDNS",
+        DiscoveryMethod.PortProbe => "a port probe",
+        DiscoveryMethod.ReverseDns => "reverse DNS",
+        DiscoveryMethod.NetBios => "NetBIOS",
+        DiscoveryMethod.HttpTitle => "its web page",
+        DiscoveryMethod.MacOui => "the MAC prefix",
+        _ => "discovery",
     };
 }
 

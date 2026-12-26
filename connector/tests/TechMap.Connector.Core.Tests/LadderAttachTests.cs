@@ -69,6 +69,26 @@ public sealed class LadderAttachTests
     }
 
     [Fact]
+    public void A_device_keeps_its_existing_values_beside_the_ladder_values()
+    {
+        var snmp = Value("sysName", "SWITCH-01", DiscoveryMethod.Snmp);
+        var devices = new[] { Device("10.0.0.31", "SWITCH-01") with { Values = new[] { snmp } } };
+        var found = new[]
+        {
+            new LadderDevice
+            {
+                Address = "10.0.0.31",
+                Values = new[] { Value("name", "FRONT DESK", DiscoveryMethod.HttpTitle) },
+            },
+        };
+
+        var device = Assert.Single(LadderAttach.Apply(devices, found));
+
+        Assert.Contains(device.Values, v => v.Field == "sysName" && v.Method == DiscoveryMethod.Snmp);
+        Assert.Contains(device.Values, v => v.Field == "name" && v.Method == DiscoveryMethod.HttpTitle);
+    }
+
+    [Fact]
     public void A_device_with_nothing_from_the_ladder_is_untouched()
     {
         var devices = new[] { Device("10.0.0.9", "SWITCH") };

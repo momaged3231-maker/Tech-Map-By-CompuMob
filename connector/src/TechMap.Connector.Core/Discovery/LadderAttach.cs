@@ -33,7 +33,7 @@ public static class LadderAttach
                     continue;
                 }
 
-                var replaced = existing with { Values = ladderDevice.Values };
+                var replaced = existing with { Values = existing.Values.Concat(ladderDevice.Values).ToList() };
                 result[index] = replaced;
                 byAddress[ladderDevice.Address] = replaced;
                 continue;

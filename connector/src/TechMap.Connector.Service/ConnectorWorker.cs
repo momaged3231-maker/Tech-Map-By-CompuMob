@@ -397,14 +397,7 @@ public sealed class ConnectorWorker : BackgroundService
             result.Errors,
             subnets,
             result.Devices
-                .Select(device => new LastScanDevice(
-                    device.Address,
-                    device.Mac,
-                    device.SysName,
-                    device.Vendor,
-                    device.Model,
-                    DiscoveryMethodNames.Of(device.Method),
-                    device.AnsweredIcmp ?? false))
+                .Select(device => DescribeDevice(device))
                 .ToList(),
             RunKey: result.RunId);
 
@@ -419,6 +412,39 @@ public sealed class ConnectorWorker : BackgroundService
             _log.LogWarning("Could not write last-scan.json: {Message}", exception.Message);
         }
     }
+
+    /// <summary>
+    /// One row for the connector window, built from everything the pass learned about the
+    /// device, not just SNMP. Without this the window showed "device at 10.0.0.x" and
+    /// "ping and ARP" for a camera or printer that mDNS or WS-Discovery had named.
+    /// </summary>
+    private static LastScanDevice DescribeDevice(DiscoveredDevice device)
+    {
+        var methods = new List<string> { DiscoveryMethodNames.Describe(device.Method) };
+        foreach (var value in device.Values)
+        {
+            var word = DiscoveryMethodNames.Describe(value.Method);
+            if (!methods.Contains(word, StringComparer.Ordinal))
+            {
+                methods.Add(word);
+            }
+        }
+
+        return new LastScanDevice(
+            device.Address,
+            device.Mac,
+            device.SysName,
+            device.Vendor ?? Field(device, "vendor"),
+            device.Model ?? Field(device, "model"),
+            DiscoveryMethodNames.Of(device.Method),
+            device.AnsweredIcmp ?? false,
+            Name: device.SysName ?? Field(device, "name"),
+            Type: Field(device, "type"),
+            Methods: methods);
+    }
+
+    private static string? Field(DiscoveredDevice device, string field) =>
+        device.Values.FirstOrDefault(value => value.Field == field)?.Value;
 
     /// <summary>
     /// What the sweep found, enriched where SNMP could name it.

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../../auth/auth.module';
+import { AlertsModule } from '../alerts/alerts.module';
 import { RequestContextFactory } from '../../auth/request-context.factory';
 import { TenantContextService } from '../../auth/tenant-context.service';
 import { ConnectorService } from './application/connector.service';
@@ -14,7 +15,7 @@ import {
 import { ConnectorReviewController } from './presentation/connector-review.controller';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, AlertsModule],
   controllers: [
     ConnectorEnrollController,
     ConnectorController,

@@ -16,6 +16,7 @@ import type { MeData } from '@techmap/contracts';
 import { useApi } from '@/lib/use-api';
 import { signOut } from '@/lib/session-client';
 import {
+  IconAlert,
   IconAssets,
   IconAudit,
   IconClose,
@@ -62,6 +63,7 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
     label: 'Inventory',
     items: [
       { href: '/assets', label: 'Assets', icon: <IconAssets size={16} /> },
+      { href: '/alerts', label: 'Alerts', icon: <IconAlert size={16} /> },
       { href: '/networks', label: 'Networks', icon: <IconNetworks size={16} /> },
       { href: '/connections', label: 'Connections', icon: <IconConnections size={16} /> },
     ],
@@ -88,6 +90,7 @@ const SECTION_TITLES: Record<string, string> = {
   locations: 'Locations',
   projects: 'Projects',
   assets: 'Assets',
+  alerts: 'Alerts',
   networks: 'Networks',
   connections: 'Connections',
   documents: 'Documents',

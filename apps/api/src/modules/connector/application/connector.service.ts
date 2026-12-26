@@ -12,6 +12,7 @@ import { assertCan } from '../../../auth/permissions';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { UnitOfWork } from '../../../database/unit-of-work';
+import { AlertsService } from '../../alerts/application/alerts.service';
 import type { ConnectorContext } from '../auth/connector-auth.guard';
 import {
   hashSecret,
@@ -53,6 +54,7 @@ export class ConnectorService {
     @Inject(UnitOfWork) private readonly unitOfWork: UnitOfWork | null,
     private readonly repository: ConnectorRepository,
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
+    private readonly alerts: AlertsService,
   ) {}
 
   private get db(): UnitOfWork {
@@ -475,6 +477,15 @@ export class ConnectorService {
           claims: accepted
             .filter((observation) => observation.kind === 'device')
             .map((observation) => toDeviceClaim(observation)),
+        });
+
+        // The scan has landed, so the site's alerts are decided now, in this transaction:
+        // either the batch is stored and the alerts it implies exist, or neither happened.
+        // Latency is the scan interval, which the screen says out loud.
+        await this.alerts.evaluateAfterScan(client, {
+          tenantId: connector.tenantId,
+          siteId: connector.siteId,
+          runId: run.id,
         });
 
         return {

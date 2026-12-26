@@ -331,6 +331,16 @@ public sealed class ConnectorWorker : BackgroundService
 
             devices = LadderAttach.Apply(devices, LadderMerge.Merge(answers));
 
+            // A device that answered only ping and ARP still has a MAC in the ARP cache, and
+            // the IEEE registry can name its maker. Without this, a router or switch that
+            // speaks no discovery protocol showed up as "device at 10.0.0.1" with no clue
+            // what it is, both here and on the server.
+            devices = devices
+                .Select(device => device.Vendor is null && MacVendor.Value(device.Mac) is { } vendor
+                    ? device with { Vendor = vendor.Value, Values = device.Values.Append(vendor).ToList() }
+                    : device)
+                .ToList();
+
             var result = new DiscoveryRunResult
             {
                 RunId = runId,

@@ -23,6 +23,7 @@ import { AssetRecorderCard, AssetSpecsCard } from '@/components/asset-specs-card
 import { AssetCredentialsCard } from '@/components/asset-credentials-card';
 import { NvrChannelGrid } from '@/components/nvr-channel-grid';
 import { categoryLabel } from '@/lib/asset-category';
+import { AssetHistoryCard } from '@/components/asset-history-card';
 import { useApi, usePagedApi } from '@/lib/use-api';
 
 const day = (value: string) =>
@@ -164,6 +165,8 @@ export default function AssetDetailPage() {
       ) : null}
 
       {record ? <AssetCredentialsCard asset={record} /> : null}
+
+      {assetId ? <AssetHistoryCard assetId={assetId} /> : null}
 
       {record?.category === 'nvr' ? <NvrChannelGrid nvr={record} refreshKey={specVersion} /> : null}
 

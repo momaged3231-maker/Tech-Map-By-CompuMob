@@ -145,7 +145,7 @@ export default function NetworkDetailPage() {
                         {segment.gateway ?? '—'}
                       </td>
                       <td data-label="VLAN" className="muted">
-                        {segment.vlanId ? segment.vlanId.slice(0, 8) : '—'}
+                        {segment.vlanNumber === null ? '—' : `${segment.vlanNumber} · ${segment.vlanName ?? ''}`}
                       </td>
                       <td data-label="Addresses">
                         <Link

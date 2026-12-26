@@ -104,7 +104,11 @@ export default function AddressPlanPage() {
 
       <Card>
         <CardHead
-          title={data ? `${data.counts.used} used, ${data.counts.conflicting} conflicting, ${data.counts.free ?? '—'} free` : 'The block'}
+          title={
+            data
+              ? `${data.counts.used} used, ${data.counts.conflicting} conflicting, ${data.counts.reserved} reserved, ${data.counts.free ?? '—'} free`
+              : 'The block'
+          }
           sub={
             data
               ? `${data.totalAddresses ?? '—'} addresses in the block, ${data.usableAddresses ?? '—'} of them assignable. The subnet's gateway counts as used by definition.`

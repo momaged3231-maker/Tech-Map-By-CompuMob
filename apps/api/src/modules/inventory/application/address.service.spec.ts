@@ -106,4 +106,46 @@ describe('AddressService (unit)', () => {
       service.create(context, { interfaceId: 'interface-1', address: '10.0.0.5', isPrimary: false }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
+
+  it('refuses an address another interface already has, and names the holder', async () => {
+    const { service, repository } = harness();
+    repository.otherClaims.mockResolvedValueOnce([
+      {
+        interfaceId: 'interface-2',
+        interfaceName: 'eth0',
+        assetTag: 'TM-000007',
+        assetName: 'Lobby camera',
+      },
+    ] as never);
+
+    let response: unknown;
+    try {
+      await service.create(context, { interfaceId: 'interface-1', address: '10.20.20.40', isPrimary: false });
+    } catch (error) {
+      response = (error as ConflictException).getResponse();
+    }
+
+    expect(response).toMatchObject({ code: 'ADDRESS_IN_USE' });
+    expect(JSON.stringify(response)).toContain('TM-000007');
+    expect(repository.insertAddress).not.toHaveBeenCalled();
+  });
+
+  it('records the duplicate only when the person says they know', async () => {
+    const { service, repository } = harness();
+    repository.otherClaims.mockResolvedValueOnce([
+      { interfaceId: 'interface-2', interfaceName: 'eth0', assetTag: 'TM-000007', assetName: 'Lobby camera' },
+    ] as never);
+
+    await service.create(context, {
+      interfaceId: 'interface-1',
+      address: '10.20.20.40',
+      isPrimary: false,
+      acknowledgeConflict: true,
+    });
+
+    expect(repository.insertAddress).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ acknowledgedConflict: true }),
+    );
+  });
 });

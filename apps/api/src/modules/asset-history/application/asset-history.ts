@@ -82,7 +82,7 @@ const iso = (value: Date | string): string =>
  * The action code stays on the row, so a person can find the same event in the audit trail;
  * what they read first is what happened.
  */
-export function describeAction(action: string, metadata: Record<string, unknown>): string {
+export function describeAction(action: string): string {
   const known: Record<string, string> = {
     'asset.created': 'Documented',
     'asset.updated': 'Changed the record',
@@ -140,7 +140,7 @@ export function buildAssetHistory(input: HistoryInput): AssetHistory {
       id: `audit:${row.id}`,
       at: iso(row.createdAt),
       source: 'audit',
-      title: describeAction(row.action, row.metadata),
+      title: describeAction(row.action),
       code: row.action,
       detail: describeDetail(row.action, row.metadata),
       actorEmail: row.actorEmail,

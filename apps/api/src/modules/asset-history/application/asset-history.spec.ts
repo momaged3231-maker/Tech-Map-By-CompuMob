@@ -20,9 +20,9 @@ const audit = (id: string, action: string, at: string, metadata: Record<string, 
 
 describe('buildAssetHistory', () => {
   it('reads an action as a sentence and keeps the code', () => {
-    expect(describeAction('asset.created', {})).toBe('Documented');
-    expect(describeAction('interface_address.created', {})).toBe('Recorded an address');
-    expect(describeAction('site.renamed', {})).toBe('Renamed');
+    expect(describeAction('asset.created')).toBe('Documented');
+    expect(describeAction('interface_address.created')).toBe('Recorded an address');
+    expect(describeAction('site.renamed')).toBe('Renamed');
   });
 
   it('merges the audit trail, the scans and the alerts into one order', () => {

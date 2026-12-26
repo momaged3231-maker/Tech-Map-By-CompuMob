@@ -53,5 +53,6 @@ test('a short password is refused with the minimum in the message', () => {
 
 test('a long enough password is accepted', () => {
   assert.equal(passwordProblem('correct horse battery'), null);
-  assert.equal(passwordProblem('x'.repeat(MIN_PASSWORD_LENGTH)), null);
+  assert.equal(passwordProblem('x'.repeat(MIN_PASSWORD_LENGTH)), 'That is a simple sequence. Mix in other characters.');
+  assert.equal(passwordProblem('Harbour-Lantern-42'.slice(0, MIN_PASSWORD_LENGTH)), null);
 });

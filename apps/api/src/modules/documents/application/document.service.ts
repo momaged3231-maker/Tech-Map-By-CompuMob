@@ -301,7 +301,9 @@ export class DocumentService {
     const found = await this.db.withTenantContext(claimsFor(context), (client) =>
       this.repository.findDocument(client, context.tenantId, documentId),
     );
-    if (!found) throw new NotFoundException('Document not found');
+    // A deleted document leaves its own page as well as the lists: the row survives for
+    // the audit, but nobody should be handed a live-looking file that was withdrawn.
+    if (!found || found.deletedAt) throw new NotFoundException('Document not found');
     return found;
   }
 

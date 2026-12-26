@@ -87,7 +87,9 @@ export default function DocumentDetailPage() {
         subtitle={
           record
             ? `${record.originalFilename} · version ${record.version}${record.isCurrent ? ' · current' : ''}`
-            : 'Loading this document…'
+            : document.error
+              ? 'This document is not available.'
+              : 'Loading this document…'
         }
         actions={
           record ? (

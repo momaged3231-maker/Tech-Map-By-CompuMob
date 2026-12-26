@@ -410,6 +410,9 @@ export interface SegmentSummary {
   name: string;
   gateway: string | null;
   vlanId: string | null;
+  /** The VLAN's number and name, so a screen can show what a person named. */
+  vlanNumber: number | null;
+  vlanName: string | null;
   provenance: Provenance;
 }
 

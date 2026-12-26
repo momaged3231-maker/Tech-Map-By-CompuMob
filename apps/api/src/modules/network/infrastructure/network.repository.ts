@@ -39,6 +39,8 @@ interface SegmentRow {
   name: string;
   gateway: string | null;
   vlan_id: string | null;
+  vlan_number?: number | null;
+  vlan_name?: string | null;
   provenance: Provenance;
 }
 
@@ -77,6 +79,17 @@ interface EndpointRow {
 const VLAN_COLUMNS = 'id, site_id, vlan_number, name, description, provenance';
 const NETWORK_COLUMNS = 'id, site_id, name, kind, description, provenance, archived_at';
 const SEGMENT_COLUMNS = 'id, network_id, text(cidr) as cidr, name, host(gateway) as gateway, vlan_id, provenance';
+/**
+ * A subnet with the VLAN a person named.
+ *
+ * The screen used to print the first eight characters of the VLAN's uuid, because the
+ * row carried only the id. The number and the name are one join away, and a technician
+ * reading a subnet wants "10 · MB-DATA", not a fragment of an identifier.
+ */
+const SEGMENT_SELECT = `s.id, s.network_id, text(s.cidr) as cidr, s.name, host(s.gateway) as gateway,
+       s.vlan_id, s.provenance, v.vlan_number, v.name as vlan_name`;
+const SEGMENT_FROM = `network_segments s
+  left join vlans v on v.id = s.vlan_id and v.tenant_id = s.tenant_id`;
 const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance, created_at';
 const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
 /**
@@ -140,6 +153,8 @@ const toSegment = (row: SegmentRow): SegmentSummary => ({
   name: row.name,
   gateway: row.gateway,
   vlanId: row.vlan_id,
+  vlanNumber: row.vlan_number ?? null,
+  vlanName: row.vlan_name ?? null,
   provenance: row.provenance,
 });
 
@@ -353,19 +368,20 @@ export class NetworkRepository {
   ): Promise<Paged<SegmentSummary>> {
     return pagedQuery<SegmentRow, SegmentSummary>({
       client,
-      select: SEGMENT_COLUMNS,
-      from: 'network_segments',
-      where: ['tenant_id = $1', 'network_id = $2'],
+      select: SEGMENT_SELECT,
+      from: SEGMENT_FROM,
+      idExpr: 's.id',
+      where: ['s.tenant_id = $1', 's.network_id = $2'],
       values: [tenantId, options.networkId],
       page: options.page,
-      search: { expr: 'name', value: options.search ?? null },
+      search: { expr: 's.name', value: options.search ?? null },
       map: toSegment,
     });
   }
 
   async findSegment(client: PoolClient, tenantId: string, segmentId: string): Promise<SegmentSummary | null> {
     const { rows } = await client.query<SegmentRow>(
-      `select ${SEGMENT_COLUMNS} from network_segments where tenant_id = $1 and id = $2`,
+      `select ${SEGMENT_SELECT} from ${SEGMENT_FROM} where s.tenant_id = $1 and s.id = $2`,
       [tenantId, segmentId],
     );
     const row = rows[0];

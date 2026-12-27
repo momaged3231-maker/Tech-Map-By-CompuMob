@@ -28,10 +28,12 @@ public sealed class RouterCommandExecutor
         var driver = RouterDriverRegistry.Get(target.DriverId)
             ?? throw new InvalidOperationException($"no driver registered for '{target.DriverId}'");
 
+        // One session for the capability check and the command itself.
+        var session = new RouterSession(target, new HttpClient());
+
         var required = RequiredCapability(command.Action);
         if (required.HasValue)
         {
-            var session = new RouterSession(target, new HttpClient());
             var capabilities = await driver.GetCapabilitiesAsync(session, cancellationToken);
             if (!capabilities.Supports(required.Value))
             {
@@ -45,8 +47,7 @@ public sealed class RouterCommandExecutor
             }
         }
 
-        var sessionForCall = new RouterSession(target, new HttpClient());
-        return await driver.ExecuteAsync(command, sessionForCall, cancellationToken);
+        return await driver.ExecuteAsync(command, session, cancellationToken);
     }
 
     private static RouterCapability? RequiredCapability(RouterCommandAction action) => action switch

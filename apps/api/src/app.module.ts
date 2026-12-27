@@ -18,6 +18,7 @@ import { AlertsModule } from './modules/alerts/alerts.module';
 import { AddressPlanModule } from './modules/address-plan/address-plan.module';
 import { AssetHistoryModule } from './modules/asset-history/asset-history.module';
 import { WorkModule } from './modules/work/work.module';
+import { RouterManagementModule } from './modules/router-management/router-management.module';
 
 /**
  * Root composition module.
@@ -46,6 +47,7 @@ import { WorkModule } from './modules/work/work.module';
     AddressPlanModule,
     AssetHistoryModule,
     WorkModule,
+    RouterManagementModule,
   ],
 })
 export class AppModule {}

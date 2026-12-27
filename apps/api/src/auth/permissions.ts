@@ -15,7 +15,8 @@ export type Resource =
   | 'connection'
   | 'membership'
   | 'audit'
-  | 'credential';
+  | 'credential'
+  | 'router';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -110,6 +111,14 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: [],
     update: [],
+  },
+  // Router management: reading a device's capabilities is as harmless as any
+  // read; queueing a command or a schedule is a write, and the actions that
+  // change a device need an explicit confirm from the requester.
+  router: {
+    read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
+    create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+    update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
   },
 };
 

@@ -11,7 +11,39 @@ using TechMap.Connector.Core.Diagnostics;
 namespace TechMap.Connector.Ui;
 
 /// <summary>One row in the device table.</summary>
-public sealed record DeviceRow(string Address, string Mac, string Name, string FoundBy, string Icmp);
+public sealed class DeviceRow : INotifyPropertyChanged
+{
+    private bool _selected;
+
+    public DeviceRow(string address, string mac, string name, string foundBy, string icmp, string status)
+    {
+        Address = address;
+        Mac = mac;
+        Name = name;
+        FoundBy = foundBy;
+        Icmp = icmp;
+        Status = status;
+    }
+
+    public string Address { get; }
+    public string Mac { get; }
+    public string Name { get; }
+    public string FoundBy { get; }
+    public string Icmp { get; }
+    public string Status { get; }
+    public bool Selected
+    {
+        get => _selected;
+        set
+        {
+            if (_selected == value) return;
+            _selected = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Selected)));
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
 
 /// <summary>What Windows says about the service, in words the rail can show.</summary>
 internal sealed record ServiceState(string Text, bool Running, bool Installed);
@@ -333,22 +365,37 @@ public sealed class MainViewModel : INotifyPropertyChanged
             Responding = lastScan.HostsResponding.ToString("N0");
             Found = lastScan.DevicesIdentified.ToString("N0");
 
+            var deviceStatus = status?.State == "scanning" ? "Scanning"
+                : (status?.SpoolDepth ?? 0) > 0 ? "Queued"
+                : "Reported";
+
             var rows = lastScan.Devices
                 .Select(device => new DeviceRow(
                     device.Address,
                     device.Mac ?? "-",
                     device.DisplayName,
                     device.FoundBy,
-                    device.AnsweredIcmp ? "yes" : "no"))
+                    device.AnsweredIcmp ? "yes" : "no",
+                    deviceStatus))
                 .ToList();
 
             Devices.Clear();
             foreach (var row in rows)
             {
+                row.PropertyChanged += (_, args) =>
+                {
+                    if (args.PropertyName == nameof(DeviceRow.Selected))
+                    {
+                        OnPropertyChanged(nameof(SelectedCount));
+                        OnPropertyChanged(nameof(HasSelection));
+                    }
+                };
                 Devices.Add(row);
             }
 
             HasDevices = rows.Count > 0;
+            OnPropertyChanged(nameof(SelectedCount));
+            OnPropertyChanged(nameof(HasSelection));
             EmptyText = "The scan found nothing on these ranges. Every address was probed; none answered a ping and none was in this machine's ARP cache. " +
                         "A device that blocks ICMP and is not in the ARP cache cannot be found at all.";
         }
@@ -459,6 +506,52 @@ public sealed class MainViewModel : INotifyPropertyChanged
         }
     }
 
+    public int SelectedCount => Devices.Count(device => device.Selected);
+
+    public void SelectAll(bool selected)
+    {
+        foreach (var device in Devices)
+        {
+            device.Selected = selected;
+        }
+
+        OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(HasSelection));
+    }
+
+    public bool HasSelection => SelectedCount > 0;
+
+    public string ExportSelectedCsv(string path)
+    {
+        var selected = Devices.Where(device => device.Selected).ToList();
+        if (selected.Count == 0)
+        {
+            return "No devices selected.";
+        }
+
+        var lines = new List<string> { "Address,MAC,Name,FoundBy,ICMP,Status" };
+        foreach (var device in selected)
+        {
+            lines.Add(string.Join(",",
+                Csv(device.Address), Csv(device.Mac), Csv(device.Name),
+                Csv(device.FoundBy), Csv(device.Icmp), Csv(device.Status)));
+        }
+
+        File.WriteAllText(path, string.Join(Environment.NewLine, lines), System.Text.Encoding.UTF8);
+        return $"Exported {selected.Count} device(s).";
+    }
+
+    private static string Csv(string value)
+    {
+        if (value.Contains(',', StringComparison.Ordinal) || value.Contains('"', StringComparison.Ordinal) ||
+            value.Contains('\n', StringComparison.Ordinal) || value.Contains('\r', StringComparison.Ordinal))
+        {
+            return "\"" + value.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        }
+
+        return value;
+    }
+
     /// <summary>
     /// The agent's own lines. The service writes them to the Application event log under its
     /// name, which is the only place a service without a console can speak.
@@ -516,8 +609,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
             using var client = new NamedPipeClientStream(".", ControlPipe.Name, PipeDirection.InOut, PipeOptions.Asynchronous);
             await client.ConnectAsync(3000);
 
-            using var writer = new StreamWriter(client) { AutoFlush = true };
-            using var reader = new StreamReader(client);
+            using var writer = new StreamWriter(client, System.Text.Encoding.UTF8, 1024, leaveOpen: true) { AutoFlush = true };
+            using var reader = new StreamReader(client, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 1024, leaveOpen: true);
 
             await writer.WriteLineAsync(ControlPipe.ScanVerb);
             var reply = await reader.ReadLineAsync();
@@ -528,7 +621,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             return "The service is not running, so nothing can scan. Start it with the button in the rail, then press Scan now.";
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or ObjectDisposedException)
         {
             return $"the service could not be reached: {exception.Message}";
         }

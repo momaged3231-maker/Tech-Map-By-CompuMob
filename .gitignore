@@ -16,3 +16,5 @@ connector/**/bin/
 connector/**/obj/
 connector/installer/payload/
 *.msi
+.wix/
+artifacts/

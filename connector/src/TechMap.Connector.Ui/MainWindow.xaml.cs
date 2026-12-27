@@ -1,9 +1,11 @@
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Threading;
 using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Control;
+using TechMap.Connector.Core.Diagnostics;
 
 namespace TechMap.Connector.Ui;
 
@@ -142,42 +144,81 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void OnScanNow(object sender, RoutedEventArgs e)
+    private void OnScanNow(object sender, RoutedEventArgs e)
     {
-        // Whether the button can be pressed is the view's decision, not this handler's: it is
-        // disabled while the request is in flight and while a scan is running, and the rail
-        // says which of those it is.
-        _view.ScanRequesting = true;
-        ScanButton.Content = "Asking the service...";
+        if (!_view.ScanEnabled)
+        {
+            return;
+        }
 
+        var window = new ScanWindow { Owner = this };
+        window.ShowDialog();
+        _view.Refresh();
+    }
+
+    private async void OnExportToWeb(object sender, RoutedEventArgs e)
+    {
+        var lastScan = TechMap.Connector.Core.Diagnostics.LastScan.Read(SettingsWriter.DataDirectory);
+        if (lastScan is null)
+        {
+            MessageBox.Show(this, "لا يوجد فحص بعد. اعمل Scan أولاً ثم صدّر للويب.", "TechMap Connector",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        ExportWebButton.IsEnabled = false;
+        ExportWebButton.Content = "Exporting...";
         try
         {
             var reply = await _view.ScanNowAsync();
-            ScanButton.Content = reply.StartsWith("OK", StringComparison.OrdinalIgnoreCase)
-                ? "Scanning..."
-                : "Scan now";
-
-            if (!reply.StartsWith("OK", StringComparison.OrdinalIgnoreCase))
+            if (reply.StartsWith("OK", StringComparison.OrdinalIgnoreCase) || reply.StartsWith("BUSY", StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show(
-                    this,
-                    reply,
-                    "TechMap Connector",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
+                MessageBox.Show(this,
+                    "تم بدء الإرسال للويب (Scan + send). تابع الحالة من شاشة Scan أو حالة الـ connector.",
+                    "TechMap Connector", MessageBoxButton.OK, MessageBoxImage.Information);
             }
-
+            else
+            {
+                MessageBox.Show(this, reply, "TechMap Connector", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
             _view.Refresh();
         }
         finally
         {
-            _view.ScanRequesting = false;
-
-            // The label comes back after a moment either way: a scan can take minutes, and a
-            // button stuck on "Scanning..." for that long reads as a frozen window.
-            await Task.Delay(TimeSpan.FromSeconds(3));
-            ScanButton.Content = "Scan now";
+            ExportWebButton.IsEnabled = true;
+            ExportWebButton.Content = "Export to web";
         }
+    }
+
+    private void OnSelectAllDevices(object sender, RoutedEventArgs e)
+    {
+        var allSelected = _view.Devices.Count > 0 && _view.Devices.All(device => device.Selected);
+        _view.SelectAll(!allSelected);
+    }
+
+    private void OnExportSelected(object sender, RoutedEventArgs e)
+    {
+        var selectedCount = _view.Devices.Count(device => device.Selected);
+        if (selectedCount == 0)
+        {
+            MessageBox.Show(this, "Select one or more devices first.", "TechMap Connector", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = $"techmap-devices-{DateTime.Now:yyyyMMdd-HHmm}.csv",
+            Filter = "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+            DefaultExt = ".csv",
+        };
+
+        if (dialog.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        var message = _view.ExportSelectedCsv(dialog.FileName);
+        MessageBox.Show(this, message, "TechMap Connector", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     private void OnOpenPanel(object sender, RoutedEventArgs e) => Open("https://tech-map-by-compumob-production.up.railway.app/sites");

@@ -170,6 +170,23 @@ export async function changePassword(password: string): Promise<void> {
   }
 }
 
+/**
+ * Starts "Sign in with Google" and leaves the page for Google's consent screen.
+ *
+ * The BFF hands back the URL to visit; the PKCE verifier stays in an HttpOnly cookie, so
+ * nothing about the flow is readable from this side. The call never returns a session - the
+ * person comes back through /auth/callback, which sets the same refresh cookie a password
+ * sign-in sets. A refusal here is a configuration problem on the server, not a bad password.
+ */
+export async function startGoogleSignIn(): Promise<void> {
+  const response = await bffFetch('/auth/oauth/google', { method: 'POST' });
+  const body = (await response.json().catch(() => ({}))) as { url?: string; error?: { message?: string } };
+  if (!response.ok || !body.url) {
+    throw new Error(body.error?.message ?? 'Google sign-in could not start.');
+  }
+  window.location.assign(body.url);
+}
+
 export async function signOut(): Promise<void> {
   accessToken = null;
   refreshInFlight = null;

@@ -181,6 +181,14 @@ export interface AssetSpecField {
   kind: 'text' | 'number' | 'enum' | 'date';
   unit?: string;
   options?: readonly string[];
+  /**
+   * No longer asked for. A retired field keeps its definition so an asset that already
+   * recorded it still validates and still reads, but no screen offers it and no report
+   * prints it. Retiring is the only way to stop asking for a field without emptying the
+   * column: the specs object takes any key, so dropping the definition would make every
+   * existing value unreadable and every save that still carried one a 422.
+   */
+  retired?: boolean;
 }
 
 /**
@@ -191,8 +199,10 @@ export interface AssetSpecField {
 export const ASSET_SPEC_FIELDS: Record<AssetCategory, readonly AssetSpecField[]> = {
   camera: [
     { key: 'resolution', label: 'Resolution', kind: 'text' },
-    { key: 'lens', label: 'Lens', kind: 'text' },
-    { key: 'night_ir_range_m', label: 'Night / IR range', kind: 'number', unit: 'm' },
+    // Retired 2026-12-29: the owner records neither, and asking for them made every
+    // camera read "Not recorded" twice. Values already stored stay stored.
+    { key: 'lens', label: 'Lens', kind: 'text', retired: true },
+    { key: 'night_ir_range_m', label: 'Night / IR range', kind: 'number', unit: 'm', retired: true },
     { key: 'ip_rating', label: 'IP rating', kind: 'enum', options: ['IP66', 'IP67', 'IP68', 'indoor', 'other'] },
     { key: 'firmware_version', label: 'Firmware version', kind: 'text' },
   ],
@@ -224,6 +234,23 @@ export const ASSET_SPEC_FIELDS: Record<AssetCategory, readonly AssetSpecField[]>
   ],
   other: [],
 };
+
+/**
+ * The fields a screen offers today, in the order it shows them. Retired fields are left
+ * out of the form and out of the documents, so the list a person sees is the list the
+ * product still asks for.
+ */
+export function activeSpecFields(category: AssetCategory): readonly AssetSpecField[] {
+  return (ASSET_SPEC_FIELDS[category] ?? []).filter((field) => !field.retired);
+}
+
+/**
+ * The fields kept only so an asset that recorded them still reads. They are never
+ * offered, and a save has to carry them through rather than drop them.
+ */
+export function retiredSpecFields(category: AssetCategory): readonly AssetSpecField[] {
+  return (ASSET_SPEC_FIELDS[category] ?? []).filter((field) => field.retired === true);
+}
 
 /** A recorded field value. Numbers stay numbers so sorting and units are honest. */
 export type AssetSpecs = Record<string, string | number>;

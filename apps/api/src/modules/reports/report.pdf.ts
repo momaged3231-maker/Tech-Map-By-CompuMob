@@ -1,3 +1,4 @@
+import { activeSpecFields } from '@techmap/contracts';
 import type { ReportAsset, SiteReportDocument } from './report.types';
 import { formatReportTime } from './report.clock';
 import { countOf } from './report.words';
@@ -48,21 +49,25 @@ function seatOf(report: SiteReportDocument, assetTag: string): string {
 
 function columnsFor(category: string): { headers: string[]; widths: number[]; row: (asset: ReportAsset, report: SiteReportDocument) => string[] } {
   switch (category) {
-    case 'camera':
+    case 'camera': {
+      // Cameras are printed as blocks further down, because a camera carries more facts
+      // than a page has room for as columns. This shape is the fallback, and it follows
+      // the same field list the product asks for, so a retired field cannot reappear in
+      // a client's document by being hardcoded here.
+      const fields = activeSpecFields('camera');
+      const fixed = 52 + 109 + 46;
+      const width = Math.floor((499 - fixed) / Math.max(fields.length, 1));
       return {
-        headers: ['Tag', 'Name', 'Resolution', 'Lens', 'IR', 'IP rating', 'Firmware', 'Recorder'],
-        widths: [52, 109, 62, 62, 44, 62, 62, 46],
+        headers: ['Tag', 'Name', ...fields.map((field) => field.label), 'Recorder'],
+        widths: [52, 109, ...fields.map(() => width), 46],
         row: (asset, report) => [
           asset.assetTag,
           asset.name,
-          spec(asset, 'resolution'),
-          spec(asset, 'lens'),
-          spec(asset, 'night_ir_range_m', 'm'),
-          spec(asset, 'ip_rating'),
-          spec(asset, 'firmware_version'),
+          ...fields.map((field) => spec(asset, field.key, field.unit)),
           seatOf(report, asset.assetTag),
         ],
       };
+    }
     case 'nvr':
       return {
         headers: ['Tag', 'Name', 'Channels', 'Storage', 'Cameras on it', 'Status'],
@@ -232,19 +237,15 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
       if (category === 'camera') {
         // A camera carries more facts than a page has room for as columns, and a fact
         // cut to "Not reco..." is worse than no column at all. So each camera is a
-        // block: who it is on one line, what was recorded underneath, wrapped.
+        // block: who it is on one line, what was recorded underneath, wrapped. The
+        // fields are the ones the product still asks for, in the same order as the form.
+        const fields = activeSpecFields('camera');
         for (const asset of assets) {
           const seat = seatOf(report, asset.assetTag);
           const where = seat === NOT_RECORDED ? 'Not on a recorder channel' : `On ${seat}`;
           layout.entry(
             `${asset.assetTag}  ${asset.name}  -  ${where}`,
-            [
-              `Resolution: ${spec(asset, 'resolution')}`,
-              `Lens: ${spec(asset, 'lens')}`,
-              `IR: ${spec(asset, 'night_ir_range_m', 'm')}`,
-              `IP rating: ${spec(asset, 'ip_rating')}`,
-              `Firmware: ${spec(asset, 'firmware_version')}`,
-            ].join(' | '),
+            fields.map((field) => `${field.label}: ${spec(asset, field.key, field.unit)}`).join(' | '),
           );
         }
         continue;

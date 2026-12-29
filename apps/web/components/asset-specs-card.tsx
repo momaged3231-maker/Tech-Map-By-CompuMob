@@ -2,8 +2,9 @@
 
 import { useState } from 'react';
 import {
-  ASSET_SPEC_FIELDS,
   ASSET_STATUSES,
+  activeSpecFields,
+  retiredSpecFields,
   type AssetCategory,
   type AssetSpecs,
   type AssetStatus,
@@ -21,6 +22,10 @@ import { readApiError, useApi } from '@/lib/use-api';
  * A field nobody filled in reads "Not recorded" instead of being hidden, because on
  * an as-built the gap is the useful fact. The form is the same field list the API
  * validates, so nothing can be offered here that the API would refuse.
+ *
+ * The save replaces the whole set of fields, which is why the retired ones are carried
+ * through: a camera that recorded a lens before that field was retired keeps the value
+ * when its resolution is edited.
  */
 export function AssetSpecsCard({
   asset,
@@ -30,7 +35,8 @@ export function AssetSpecsCard({
   onSaved: () => void;
 }) {
   const category: AssetCategory = asset.category;
-  const fields = ASSET_SPEC_FIELDS[category] ?? [];
+  const fields = activeSpecFields(category);
+  const retiredKeys = retiredSpecFields(category).map((field) => field.key);
   const [editing, setEditing] = useState(false);
   const [status, setStatus] = useState<AssetStatus>(asset.status);
   const [draft, setDraft] = useState<Record<string, string>>(() =>
@@ -46,6 +52,11 @@ export function AssetSpecsCard({
     setError('');
     try {
       const specs: AssetSpecs = {};
+      // Fields the product no longer asks for stay exactly as they were recorded.
+      for (const key of retiredKeys) {
+        const stored = asset.specs?.[key];
+        if (stored !== undefined) specs[key] = stored;
+      }
       for (const field of fields) {
         const value = (draft[field.key] ?? '').trim();
         if (value === '') continue;

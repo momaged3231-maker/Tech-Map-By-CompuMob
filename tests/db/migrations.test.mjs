@@ -472,6 +472,37 @@ test('one interface holds many addresses, v4 and v6, without duplicates', async 
   );
 });
 
+test('a tenant starts with the manufacturer catalogue, and keeps a name a person adds', async () => {
+  const seeded = await db.query(`select name from manufacturers where tenant_id = '${TENANT_A}' order by name`);
+  const names = seeded.rows.map((row) => row.name);
+  // The gear this business installs: cameras and recorders, network, printers.
+  for (const name of ['Hikvision', 'Tiandy', 'Dahua', 'Uniview', 'TP-Link', 'MikroTik', 'ZKTeco', 'HP', 'Epson']) {
+    assert.ok(names.includes(name), `${name} is in the seeded list`);
+  }
+  assert.ok(names.length >= 40, 'the list is a catalogue, not three names');
+
+  // A name the catalogue never heard of is a normal row: the list is a starting point.
+  await db.query(`insert into manufacturers (tenant_id, name) values ('${TENANT_A}', 'Acme Vision')`);
+
+  // Re-running the seed changes nothing: no duplicates, and nothing a person added is lost.
+  const before = await db.query(`select count(*)::int as n from manufacturers where tenant_id = '${TENANT_A}'`);
+  await db.query('select seed_tenant_manufacturers($1)', [TENANT_A]);
+  const after = await db.query(`select count(*)::int as n from manufacturers where tenant_id = '${TENANT_A}'`);
+  assert.equal(after.rows[0].n, before.rows[0].n);
+
+  // Every tenant has its own copy.
+  const other = await db.query(`select count(*)::int as n from manufacturers where tenant_id = '${TENANT_B}'`);
+  assert.ok(other.rows[0].n >= 40);
+});
+
+test('a tenant role cannot seed another tenant', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () => db.query(`select seed_tenant_manufacturers('${TENANT_B}')`)),
+    /permission denied/i,
+    'seeding writes into a named tenant, so no tenant role may call it',
+  );
+});
+
 test('no DELETE grant exists on the slice B tables', async () => {
   for (const table of ['manufacturers', 'device_models', 'assets', 'network_interfaces', 'interface_addresses']) {
     await assert.rejects(

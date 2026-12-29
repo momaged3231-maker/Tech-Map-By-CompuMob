@@ -7,6 +7,7 @@ import {
   ASSET_SPEC_FIELDS,
   ASSET_STATUSES,
   INTERFACE_KINDS,
+  activeSpecFields,
   type AssetCategory,
   type AssetSpecs,
   type AssetStatus,
@@ -177,6 +178,41 @@ export default function AssetsPage() {
     void loadModels(manufacturerId);
   }, [manufacturerId, loadModels]);
 
+  /**
+   * A manufacturer the list does not have yet.
+   *
+   * The picker is a window on this tenant's own list, not a fixed set of names, so a
+   * name that is missing is added from the form it is needed on. That is the whole
+   * point: no list a developer wrote can cover every camera, router and printer a
+   * person actually installs.
+   */
+  async function addManufacturer(term: string): Promise<{ id: string; label: string } | null> {
+    setMessage('');
+    try {
+      const response = await apiFetch('/api/v1/manufacturers', {
+        method: 'POST',
+        body: JSON.stringify({ name: term }),
+      });
+      if (response.status === 201) {
+        const body = (await response.json()) as { data: Manufacturer };
+        manufacturers.reload();
+        return { id: body.data.id, label: body.data.name };
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED'
+          ? 'Your role cannot add a manufacturer.'
+          : problem.code === 'MANUFACTURER_TAKEN'
+            ? `"${term}" is already in the list. Search for it and pick it.`
+            : (problem.message ?? 'That did not work.'),
+      );
+      return null;
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+      return null;
+    }
+  }
+
   async function send(path: string, body: unknown, onDone: () => void) {
     setMessage('');
     try {
@@ -302,7 +338,7 @@ export default function AssetsPage() {
                   ))}
                 </select>
               </Field>
-              {(ASSET_SPEC_FIELDS[newCategory] ?? []).map((field) => (
+              {(activeSpecFields(newCategory) ?? []).map((field) => (
                 <Field
                   key={field.key}
                   label={field.unit ? `${field.label} (${field.unit})` : field.label}
@@ -348,7 +384,7 @@ export default function AssetsPage() {
                   ))}
                 </select>
               </Field>
-              <Field label="Manufacturer" htmlFor="asset-manufacturer">
+              <Field label="Manufacturer" htmlFor="asset-manufacturer" hint="Not in the list? Type the name and add it.">
                 <EntityPicker
                   id="asset-manufacturer"
                   label="Manufacturer"
@@ -356,6 +392,7 @@ export default function AssetsPage() {
                   value={manufacturerId}
                   onChange={setManufacturerId}
                   emptyLabel="None"
+                  onCreate={addManufacturer}
                 />
               </Field>
               <Field label="Model" htmlFor="asset-model">

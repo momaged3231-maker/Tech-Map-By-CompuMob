@@ -9,6 +9,9 @@ export interface ComboOption {
   hint?: string | undefined;
 }
 
+/** The sentinel id of the "add the name you typed" row: never a real record id. */
+const CREATE_ID = '__create__';
+
 /**
  * The one picker in the product.
  *
@@ -34,6 +37,8 @@ export function Combobox({
   loading,
   allLabel,
   emptyText = 'Nothing matches that search.',
+  selectedLabel,
+  onCreate,
 }: {
   id?: string | undefined;
   label: string;
@@ -47,6 +52,13 @@ export function Combobox({
   loading?: boolean | undefined;
   allLabel?: string | undefined;
   emptyText?: string | undefined;
+  /** The name of the current selection when the list no longer carries it. */
+  selectedLabel?: string | undefined;
+  /**
+   * Offers the typed term as a new entry when the list has nothing matching it. The
+   * list stops being a closed set: a name nobody added yet is one keystroke away.
+   */
+  onCreate?: ((term: string) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
@@ -55,11 +67,20 @@ export function Combobox({
   const searchInput = useRef<HTMLInputElement>(null);
   const listId = useId();
 
-  const entries: ComboOption[] = allLabel
-    ? [{ id: '', label: allLabel }, ...options]
-    : options;
+  const typed = (term ?? '').trim();
+  const offerCreate =
+    onCreate !== undefined &&
+    typed !== '' &&
+    !options.some((option) => option.label.trim().toLowerCase() === typed.toLowerCase());
+
+  const entries: ComboOption[] = [
+    ...(allLabel ? [{ id: '', label: allLabel }] : []),
+    ...options,
+    ...(offerCreate ? [{ id: CREATE_ID, label: `Add "${typed}"`, hint: 'new entry' }] : []),
+  ];
 
   const selected = options.find((option) => option.id === value) ?? null;
+  const shown = allLabel && !value ? allLabel : (selected?.label ?? (value ? selectedLabel : undefined) ?? placeholder);
 
   useEffect(() => {
     if (!open) return;
@@ -91,6 +112,12 @@ export function Combobox({
   }, [open]);
 
   function pick(entry: ComboOption) {
+    if (entry.id === CREATE_ID) {
+      onCreate?.(typed);
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
     onChange(entry.id);
     setOpen(false);
     button.current?.focus();
@@ -115,8 +142,8 @@ export function Combobox({
           }
         }}
       >
-        <span className={selected || (allLabel && !value) ? 'combo__value' : 'combo__value muted'}>
-          {allLabel && !value ? allLabel : (selected?.label ?? placeholder)}
+        <span className={selected || (allLabel && !value) || (value && selectedLabel) ? 'combo__value' : 'combo__value muted'}>
+          {shown}
         </span>
         <IconChevronDown size={14} />
       </button>
@@ -154,8 +181,7 @@ export function Combobox({
             {loading ? <span className="combo__note">Loading…</span> : null}
             {!loading && entries.length === 0 ? (
               <span className="combo__note">{emptyText}</span>
-            ) : null}
-            {entries.map((entry, index) => {
+            ) : null}            {entries.map((entry, index) => {
               const isSelected = entry.id === value || (entry.id === '' && !value);
               return (
                 <button

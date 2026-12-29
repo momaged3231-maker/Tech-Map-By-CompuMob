@@ -197,8 +197,11 @@ describe('renderSiteReportPdf', () => {
     );
     expect(text).toContain('CAM-01  Gate camera  -  On NVR-01 ch 1');
     expect(text).toContain('Resolution: 4 MP');
-    expect(text).toContain('Lens: 2.8 mm');
-    expect(text).toContain('Firmware: Not recorded');
+    expect(text).toContain('Firmware version: Not recorded');
+    // Lens and Night / IR range were retired on 2026-12-29: the value is still stored on
+    // the asset, and the document no longer asks a client to read it.
+    expect(text).not.toContain('Lens:');
+    expect(text).not.toContain('IR:');
   });
 
   it('says a person recorded every line only when that is true', () => {

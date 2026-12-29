@@ -1,6 +1,24 @@
+import { activeSpecFields, retiredSpecFields } from '@techmap/contracts';
 import { channelCountOf, validateSpecs } from './asset-specs';
 
 describe('asset specs', () => {
+  it('stops asking for the retired camera fields, and still accepts what was recorded', () => {
+    // Lens and Night / IR range were retired on 2026-12-29. A camera recorded before
+    // that keeps both values: the API still knows the fields, so a save that carries
+    // them is not refused and nothing already stored becomes unreadable.
+    expect(activeSpecFields('camera').map((field) => field.key)).toEqual([
+      'resolution',
+      'ip_rating',
+      'firmware_version',
+    ]);
+    expect(retiredSpecFields('camera').map((field) => field.key)).toEqual(['lens', 'night_ir_range_m']);
+    expect(validateSpecs('camera', { lens: '2.8 mm', night_ir_range_m: '30', resolution: '4 MP' })).toEqual({
+      lens: '2.8 mm',
+      night_ir_range_m: 30,
+      resolution: '4 MP',
+    });
+  });
+
   it('keeps the fields the category lists, as numbers and strings', () => {
     const specs = validateSpecs('camera', {
       resolution: '4 MP',

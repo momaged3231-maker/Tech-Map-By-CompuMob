@@ -85,7 +85,32 @@ The three cases that actually broke, and the rule for each:
 Text is never clipped to hide a problem. If something is too long for where it sits, the layout
 changes, not the string.
 
-## 6. Dates, numbers, and empty values
+## 6. Panels that open from a control
+
+A picker, a dropdown or a row menu is not part of the box it sits in, and must never be
+clipped or covered by it. Build them on `AnchoredPopover` (`apps/web/components/ui/popover.tsx`):
+it renders the panel at the end of `<body>`, positions it against the control in viewport
+coordinates, flips it above the control when there is no room below, keeps it inside the
+window, and follows the page or the table while it scrolls.
+
+Why it is a rule and not a preference: a card is `overflow: hidden` (that is what keeps its
+rounded corners) and a table scrolls its rows inside `.table-wrap`. A panel positioned inside
+either one is cut off at the box's edge and painted under the next card, and no `z-index`
+can undo clipping - the browser cuts the pixels before stacking matters. This is what Mo
+photographed on 2026-12-30 on Diagrams: the Add-a-node asset picker opened 310px tall under a
+card that ended 184px above the bottom of its own list.
+
+- Never give a panel `position: absolute` inside a card, a table or a scroll box.
+- The panel's look stays in `globals.css` (`.combo__popover`, `.menu__popover`); only its
+  coordinates are set from JavaScript, and that is the one sanctioned inline style in the app
+  besides the connection "Ends" cell.
+- An owner that closes on an outside click must also check the panel element, because the
+  panel is no longer a descendant of the control. `AnchoredPopover` takes `panelRef` for this.
+- If a new overlay cannot use `AnchoredPopover`, it needs a reason in the review: the failure
+  it reintroduces is invisible in a screenshot of the page at rest and only shows up with the
+  panel open near the bottom of a card.
+
+## 7. Dates, numbers, and empty values
 
 - A date is rendered by one helper per screen (`day()` for a day, `when()` for a timestamp).
   Two formats on one screen is a bug: the Work screen printed a fault's day as `2026-12-22` and
@@ -93,13 +118,13 @@ changes, not the string.
 - An absent value is an em dash, not an empty cell and not the word "undefined".
 - Numbers in tables use `font-variant-numeric: tabular-nums`.
 
-## 7. Failure screens are part of the product
+## 8. Failure screens are part of the product
 
 `app/error.tsx` and `app/not-found.tsx` render inside the product's own frame (the sign-in card
 and the shared buttons). A failure that arrives as unstyled browser text with a native button
 reads as a broken product rather than a broken screen, and these pages appear in front of clients.
 
-## 8. What we took from the design-skill repositories, and what we rejected
+## 9. What we took from the design-skill repositories, and what we rejected
 
 Checked 2026-12-30: `LeoStehlik/no-slop-ui`, `pbakaus/impeccable`, `anthropics/skills`,
 `flohoeller/affectui`, `Leonxlnx/taste-skill`, `Nutlope/hallmark`, `agshinrajabov/no-slop-design`,
@@ -124,7 +149,7 @@ Rejected, with the reason:
   both deliberately, and both read clearly at this density. Changing them would be a redesign,
   which this pass was not.
 
-## 9. Arabic and right-to-left (for waselerp, not for TechMap)
+## 10. Arabic and right-to-left (for waselerp, not for TechMap)
 
 TechMap is English and left-to-right (`app/layout.tsx`, `lang="en"`), so nothing above is RTL
 specific. It is written with logical properties (`margin-inline-start`, `inset-inline-end`) and

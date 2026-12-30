@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { IconCheck, IconChevronDown, IconSearch } from './icons';
+import { AnchoredPopover } from './popover';
 
 export interface ComboOption {
   id: string;
@@ -65,6 +66,9 @@ export function Combobox({
   const root = useRef<HTMLSpanElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
+  // The panel renders at the end of <body>, so this is how the control can tell a click
+  // inside it from a click on the page.
+  const panel = useRef<HTMLDivElement | null>(null);
   const listId = useId();
 
   const typed = (term ?? '').trim();
@@ -85,7 +89,9 @@ export function Combobox({
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (root.current?.contains(target) || panel.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -148,8 +154,13 @@ export function Combobox({
         <IconChevronDown size={14} />
       </button>
 
-      {open ? (
-        <span className="combo__popover">
+      <AnchoredPopover
+        anchorRef={button}
+        panelRef={panel}
+        open={open}
+        className="combo__popover"
+        id={`${listId}-panel`}
+      >
           {onTerm ? (
             <span className="combo__search">
               <IconSearch size={14} />
@@ -201,8 +212,7 @@ export function Combobox({
               );
             })}
           </span>
-        </span>
-      ) : null}
+      </AnchoredPopover>
     </span>
   );
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { AnchoredPopover } from './popover';
 
 /**
  * The overflow for a table row.
@@ -18,7 +19,7 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const popover = useRef<HTMLSpanElement>(null);
+  const popover = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -28,7 +29,9 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
     first?.focus();
 
     const onPointer = (event: MouseEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (root.current?.contains(target) || popover.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -39,7 +42,9 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
     };
     // Tabbing past the last item closes the menu instead of leaving it open behind the cursor.
     const onFocusOut = (event: FocusEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (root.current?.contains(target) || popover.current?.contains(target)) return;
+      setOpen(false);
     };
 
     document.addEventListener('mousedown', onPointer);
@@ -66,11 +71,19 @@ export function RowMenu({ label, children }: { label: string; children: ReactNod
       >
         ⋯
       </button>
-      {open ? (
-        <span ref={popover} className="menu__popover" role="menu" aria-label={label} onClick={() => setOpen(false)}>
-          {children}
-        </span>
-      ) : null}
+      <AnchoredPopover
+        anchorRef={trigger}
+        panelRef={popover}
+        open={open}
+        align="end"
+        maxWidth={280}
+        className="menu__popover"
+        role="menu"
+        ariaLabel={label}
+        onClick={() => setOpen(false)}
+      >
+        {children}
+      </AnchoredPopover>
     </span>
   );
 }

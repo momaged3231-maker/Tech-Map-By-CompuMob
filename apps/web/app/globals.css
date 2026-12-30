@@ -1248,7 +1248,10 @@ textarea.input:focus {
 
 .kv {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 160px was narrow enough that a serial number (26 characters in the mono face)
+     and a camera's name both broke mid-token. 200px holds the longest identifier the
+     product stores on one line and still fits six columns on a 1440px screen. */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 14px 24px;
 }
 
@@ -1445,6 +1448,19 @@ textarea.input:focus {
     color: var(--text-3);
     text-align: start;
     flex: none;
+  }
+
+  /* A long value (an email, a hostname) is a flex child here, and a flex child
+     refuses to shrink below its own content unless it is told to. Without this the
+     address ran 161px past the right edge of a 390px phone. */
+  .table tbody td > *,
+  .table tbody th > * {
+    min-width: 0;
+  }
+
+  .table tbody td,
+  .table tbody th {
+    overflow-wrap: anywhere;
   }
 
   .table__actions {
@@ -2198,4 +2214,41 @@ textarea {
   .auth__card {
     padding: var(--space-5);
   }
+}
+
+/* ------------------------------------------------------------------------
+ * Identifiers and unbreakable strings.
+ *
+ * A browser breaks a line at a hyphen and after a dot, so a tag written TM-000101
+ * stacked into "TM-" over "000101", and an address written 10.20.120.14 broke after
+ * "10.20.120". Both are single tokens to the person reading them: an asset tag, an
+ * IP, a MAC, a serial, a CIDR. Inside the data tables a monospace value is never
+ * allowed to wrap; if the row genuinely does not fit, the table scrolls inside its
+ * own box (see .table-wrap) instead of the token breaking apart.
+ * --------------------------------------------------------------------- */
+
+.table .mono,
+.table th.mono,
+.table td.mono,
+.kv__value.mono,
+.kv__value .mono {
+  white-space: nowrap;
+}
+
+/* The other half of the same problem: a string with no spaces in it - a URL, a
+   filename, an email address pasted into a card - used to push its card wider than
+   the column it sits in. `break-word` only breaks a word that would otherwise
+   overflow, so ordinary prose is untouched and identifiers keep their shape. */
+.card__body,
+.card__head,
+.card__foot,
+.alert__body,
+.empty__text,
+.page-sub {
+  overflow-wrap: break-word;
+}
+
+.table td,
+.table th {
+  overflow-wrap: break-word;
 }

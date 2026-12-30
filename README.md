@@ -19,13 +19,14 @@ records in them.
 - Role: viewer. The demo account reads everything and changes nothing; this
   password is meant to be public, so treat it as a demo credential and not a secret.
 
-The demo tenant holds two customers:
+The demo tenant holds three customers:
 
 - **Mirage Bay Resort** (a hotel): two sites, Main Building and Beach Annex; five
   assets (a core switch, an edge router, a lobby access point, an annex switch and
   an annex firewall); eight interfaces with MAC addresses; seven IP addresses; a LAN,
   a segment and a VLAN on each site; four documented connections; two diagrams.
 - **Cairo Fresh Markets**: a second customer, so the lists show more than one row.
+- **Compu Mob**: a third customer, added 27 Dec 2026.
 
 ## Screens
 

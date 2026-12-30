@@ -13,6 +13,7 @@ than something verified on the live system, it says so.
   with dependency checks) and `GET /health/live`.
 - **Demo sign-in:** `demo@techmap.demo` / `TechMap-Demo-2026`. Viewer role: reads everything,
   changes nothing. It is public on purpose (it is in the README) and is not a secret.
+  If it ever stops working, `docs/DEMO-ACCOUNT.md` says how to check the account and reset it.
 - **Database:** Supabase project `gfcctsfgadsupekbkwfe`. A second Supabase project,
   `rcpfmsyfkuyupznqev` ("Techmap"), exists and is **out of bounds** — the owner's instruction.
 - **Hosting:** Railway, two services (web and api), deploying on push to `master`. A Vercel

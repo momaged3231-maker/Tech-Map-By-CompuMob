@@ -2199,3 +2199,39 @@ textarea {
     padding: var(--space-5);
   }
 }
+
+/* ------------------------------------------------------------------------
+ * Identifiers and unbreakable strings.
+ *
+ * A browser breaks a line at a hyphen and after a dot, so a tag written TM-000101
+ * stacked into "TM-" over "000101", and an address written 10.20.120.14 broke after
+ * "10.20.120". Both are single tokens to the person reading them: an asset tag, an
+ * IP, a MAC, a serial, a CIDR. Inside the data tables a monospace value is never
+ * allowed to wrap; if the row genuinely does not fit, the table scrolls inside its
+ * own box (see .table-wrap) instead of the token breaking apart.
+ * --------------------------------------------------------------------- */
+
+.table .mono,
+.table th.mono,
+.table td.mono,
+.kv__value.mono {
+  white-space: nowrap;
+}
+
+/* The other half of the same problem: a string with no spaces in it - a URL, a
+   filename, an email address pasted into a card - used to push its card wider than
+   the column it sits in. `break-word` only breaks a word that would otherwise
+   overflow, so ordinary prose is untouched and identifiers keep their shape. */
+.card__body,
+.card__head,
+.card__foot,
+.alert__body,
+.empty__text,
+.page-sub {
+  overflow-wrap: break-word;
+}
+
+.table td,
+.table th {
+  overflow-wrap: break-word;
+}

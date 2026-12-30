@@ -211,7 +211,7 @@ export default function WorkPage() {
                               <option value="">Choose the visit…</option>
                               {siteVisits.map((visit) => (
                                 <option key={visit.id} value={visit.id}>
-                                  {visit.performedOn} · {visit.summary.slice(0, 60)}
+                                  {day(visit.performedOn)} · {visit.summary.slice(0, 60)}
                                 </option>
                               ))}
                             </select>
@@ -303,7 +303,7 @@ export default function WorkPage() {
                 {visitRows.map((visit) => (
                   <tr key={visit.id}>
                     <td data-label="Day" className="mono nowrap">
-                      {visit.performedOn}
+                      {day(visit.performedOn)}
                     </td>
                     <td data-label="Site">
                       <Link href={`/sites/${visit.siteId}`}>{visit.siteName}</Link>

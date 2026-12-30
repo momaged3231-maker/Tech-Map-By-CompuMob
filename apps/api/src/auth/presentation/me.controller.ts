@@ -1,10 +1,10 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { PASSWORD_POLICY_VERSION, type MeData, type MeResponse } from '@techmap/contracts';
 import { getRequestId } from '../../common/http/request-id';
 import { AuthGuard, type AuthenticatedRequest } from '../auth.guard';
-import { isPrivilegedRole } from '../mfa.policy';
+import { secondFactorSatisfied } from '../mfa.policy';
 import { MembershipRepository } from '../membership.repository';
 
 /**
@@ -17,6 +17,11 @@ class RecordPasswordPolicyDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+class SetSecondFactorDto {
+  @IsBoolean()
+  enabled!: boolean;
 }
 
 class UpdateProfileDto {
@@ -49,6 +54,7 @@ export class MeController {
     const profile = auth.email
       ? await this.memberships.ensureProfile(auth.sub, auth.email)
       : await this.memberships.getProfile(auth.sub);
+    const secondFactor = { enabled: await this.memberships.secondFactorEnabled(auth.sub) };
 
     return {
       data: {
@@ -56,7 +62,11 @@ export class MeController {
         ...(auth.email ? { email: auth.email } : {}),
         displayName: profile?.displayName ?? null,
         aal: auth.aal,
-        mfaRequired: auth.aal !== 'aal2' && active.some((m) => isPrivilegedRole(m.role)),
+        // `mfaRequired` keeps its meaning for every screen that already reads it: this session
+        // has to present a factor before it can act. It is now true only when the person turned
+        // the setting on for themselves (ADR-0035).
+        mfaRequired: !secondFactorSatisfied(secondFactor.enabled, auth.aal),
+        secondFactor: { enabled: secondFactor.enabled },
         passwordPolicy: {
           current: (await this.memberships.passwordPolicyVersion(auth.sub)) >= PASSWORD_POLICY_VERSION,
           version: PASSWORD_POLICY_VERSION,
@@ -93,6 +103,25 @@ export class MeController {
     }
     await this.memberships.recordPasswordPolicy(auth.sub, PASSWORD_POLICY_VERSION);
     return { data: { current: true, version: PASSWORD_POLICY_VERSION } };
+  }
+
+  /**
+   * The person's own second factor switch. It stores the preference and nothing else: the
+   * factor lives in the identity provider, and this only decides whether the API asks for it.
+   * Turning it on without a factor is allowed on purpose - the next request that needs it lands
+   * on the screen that enrols one, so nobody can lock themselves out.
+   */
+  @Patch('second-factor')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Turn your own second factor on or off' })
+  async setSecondFactor(
+    @Req() request: AuthenticatedRequest,
+    @Body() body: SetSecondFactorDto,
+  ): Promise<{ data: { enabled: boolean } }> {
+    const auth = request.auth;
+    if (!auth) throw new Error('AuthGuard did not attach a token');
+    await this.memberships.setSecondFactorEnabled(auth.sub, body.enabled);
+    return { data: { enabled: body.enabled } };
   }
 
   @Patch()

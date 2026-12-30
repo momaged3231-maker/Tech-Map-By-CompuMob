@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ASSIGNABLE_ROLES, type InvitationSummary, type MemberSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
-import { apiFetch } from '@/lib/session-client';
+import { apiFetch, bffFetch } from '@/lib/session-client';
 import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
 import { Pager } from '@/components/pager';
 import {
@@ -25,6 +25,8 @@ interface Me {
   userId: string;
   email?: string;
   displayName: string | null;
+  /** The person's own second factor, off unless they turned it on (ADR-0035). */
+  secondFactor?: { enabled: boolean };
 }
 
 export default function MembersPage() {
@@ -40,11 +42,58 @@ export default function MembersPage() {
   const [role, setRole] = useState('viewer');
   const [message, setMessage] = useState('');
   const [copied, setCopied] = useState(false);
+  const [factorBusy, setFactorBusy] = useState(false);
   const inviteLink = typeof window === 'undefined' ? '/members' : `${window.location.origin}/members`;
 
   useEffect(() => {
     if (me.data?.displayName) setMyName(me.data.displayName);
   }, [me.data?.displayName]);
+
+  /**
+   * Turning the person's own second factor on or off.
+   *
+   * On, with no verified factor yet, this is not a refusal: it goes to the enrolment screen,
+   * which adds one and comes back here with the switch already on. Off is immediate and keeps
+   * the factor, so turning it back on later needs no new QR code.
+   */
+  async function onToggleSecondFactor() {
+    const enabled = me.data?.secondFactor?.enabled === true;
+    setMessage('');
+    setFactorBusy(true);
+    try {
+      if (!enabled) {
+        const factors = await bffFetch('/auth/mfa/factors', { method: 'GET' }).catch(() => null);
+        const body = factors?.ok
+          ? ((await factors.json().catch(() => ({}))) as { factors?: { status: string }[] })
+          : { factors: [] };
+        const verified = (body.factors ?? []).some((factor) => factor.status === 'verified');
+        if (!verified) {
+          window.location.assign('/mfa?enrol=1');
+          return;
+        }
+      }
+
+      const response = await apiFetch('/api/v1/me/second-factor', {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: !enabled }),
+      });
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setMessage(problem.message ?? 'That did not work.');
+        return;
+      }
+      me.reload();
+      setMessage(
+        enabled
+          ? 'Second factor is off. You will not be asked for a code.'
+          : 'Second factor is on. Your next sign-in asks for a code.',
+      );
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    } finally {
+      setFactorBusy(false);
+    }
+  }
 
   async function onSaveName(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,6 +203,23 @@ export default function MembersPage() {
                 Save name
               </button>
             </form>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHead
+            title="Second factor"
+            sub="A code from your authenticator app when you sign in. Off unless you turn it on."
+          />
+          <CardBody>
+            <p className="page-sub">
+              {me.data?.secondFactor?.enabled
+                ? 'On. Your next sign-in asks for the six-digit code.'
+                : 'Off. Your password or Google is enough to sign in.'}
+            </p>
+            <button type="button" className="btn" onClick={onToggleSecondFactor} disabled={factorBusy}>
+              {factorBusy ? 'Saving…' : me.data?.secondFactor?.enabled ? 'Turn off' : 'Turn on'}
+            </button>
           </CardBody>
         </Card>
 

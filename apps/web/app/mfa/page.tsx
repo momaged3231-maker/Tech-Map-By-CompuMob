@@ -33,6 +33,10 @@ interface EnrolResponse {
 /**
  * Two jobs in one screen: enrol a TOTP factor when the user has none, or step up
  * with an existing one. Either way it ends on /customers with an aal2 token.
+ *
+ * Reached on purpose since 2026-12-31, not on the way in: the second factor is a per-account
+ * switch that is off by default (ADR-0035), and /members sends people here with `?enrol=1` when
+ * they turn it on and have no factor yet. Anyone the API says needs a step-up lands here too.
  */
 export default function MfaPage() {
   const router = useRouter();
@@ -59,7 +63,11 @@ export default function MfaPage() {
       }
 
       const me = (await meResponse.json()) as MeResponse;
-      if (!me.data.mfaRequired) {
+      // Since 2026-12-31 this screen is reached on purpose, not on the way in: /members sends
+      // people here with ?enrol=1 when they turn their own second factor on and have no factor
+      // yet. Without that, nobody is asked to step up, so the screen has nothing to do.
+      const enrolling = new URLSearchParams(window.location.search).get('enrol') === '1';
+      if (!me.data.mfaRequired && !enrolling) {
         router.replace('/customers');
         return;
       }
@@ -131,11 +139,16 @@ export default function MfaPage() {
       const body = (await response.json().catch(() => ({}))) as { accessToken?: string };
       if (body.accessToken) {
         setAccessToken(body.accessToken);
+        // Enrolment ends with the person's own switch on, so the next sign-in asks for the code.
+        await apiFetch('/api/v1/me/second-factor', {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled: true }),
+        }).catch(() => null);
         // The /me copy and the list copies in the GET cache were read at aal1: drop them,
         // or the banner and the empty lists survive the step-up.
         clearApiCache();
         setMode('done');
-        router.replace('/customers');
+        router.replace(new URLSearchParams(window.location.search).get('enrol') === '1' ? '/members' : '/customers');
         return;
       }
       // No token in the response: reload so the BFF mints one from the rotated refresh

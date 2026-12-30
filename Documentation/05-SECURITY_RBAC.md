@@ -9,6 +9,10 @@ Confidentiality between tenants, least-privilege access within a tenant, integri
 - Protect against session fixation, CSRF where cookie-based, XSS, brute force, and credential stuffing.
 - Do not store session secrets or device credentials in localStorage/IndexedDB.
 - Define account recovery, MFA policy, session lifetime, and device/session management before production.
+  The second factor is a **per-account switch, off by default** (ADR-0035, product owner's
+  decision of 2026-12-31): no role is asked for an authenticator unless that person turns it on
+  for themselves in Members. Stored factors and the enrolment and challenge endpoints are kept;
+  with the switch off they are simply not challenged.
 
 ## 3. Tenant isolation
 - Tenant context comes from a validated membership.

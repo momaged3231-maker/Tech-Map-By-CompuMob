@@ -26,11 +26,25 @@ function harness(profile: { email: string | null; displayName: string | null } |
     setDisplayName,
     passwordPolicyVersion: jest.fn(async () => 1),
     recordPasswordPolicy: jest.fn(async () => undefined),
+    // Off unless the person turns it on, which is the whole point of ADR-0035.
+    secondFactorEnabled: jest.fn(async () => false),
+    setSecondFactorEnabled: jest.fn(async () => undefined),
   } as unknown as MembershipRepository;
   return { controller: new MeController(memberships), setDisplayName, ensureProfile };
 }
 
 describe('MeController (unit)', () => {
+  it('reports the second factor as off, and asks for no step-up, for an owner who never turned it on', async () => {
+    const { controller } = harness({ email: 'mo@x.test', displayName: 'Mo Maged' });
+
+    const response = await controller.me(request({ sub: 'user-1', email: 'mo@x.test', aal: 'aal1' }));
+
+    // The role is tenant_owner, which used to demand aal2. The setting decides now.
+    expect(response.data.memberships?.[0]?.role).toBe('tenant_owner');
+    expect(response.data.mfaRequired).toBe(false);
+    expect(response.data.secondFactor).toEqual({ enabled: false });
+  });
+
   it('reports the stored display name alongside the address', async () => {
     const { controller } = harness({ email: 'mo@x.test', displayName: 'Mo Maged' });
 

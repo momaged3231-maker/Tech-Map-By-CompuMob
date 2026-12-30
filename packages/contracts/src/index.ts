@@ -86,6 +86,8 @@ export interface MeData {
   mfaRequired: boolean;
   /** Whether this person has set a password the app checked. */
   passwordPolicy: { current: boolean; version: number };
+  /** The person's own second factor, off unless they turned it on (ADR-0035). */
+  secondFactor?: { enabled: boolean };
   memberships: MembershipSummary[];
 }
 

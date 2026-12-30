@@ -42,6 +42,8 @@ export default function CustomersPage() {
   const [view, setView] = useState<'active' | 'all'>('active');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [locationText, setLocationText] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -61,7 +63,11 @@ export default function CustomersPage() {
     try {
       response = await apiFetch('/api/v1/customers', {
         method: 'POST',
-        body: JSON.stringify({ name: trimmed }),
+        body: JSON.stringify({
+          name: trimmed,
+          mobile: mobile.trim() || null,
+          locationText: locationText.trim() || null,
+        }),
       });
     } catch (caught) {
       setError(
@@ -74,6 +80,8 @@ export default function CustomersPage() {
 
     if (response.status === 201) {
       setName('');
+      setMobile('');
+      setLocationText('');
       setCreating(false);
       setMessage(`Added ${trimmed}.`);
       customers.reload();
@@ -123,6 +131,35 @@ export default function CustomersPage() {
                   placeholder="e.g. Mirage Bay Resort"
                   required
                   autoFocus
+                />
+              </Field>
+              <Field
+                label="Mobile"
+                htmlFor="customer-mobile"
+                hint="The client's number, as they gave it. Optional."
+              >
+                <input
+                  id="customer-mobile"
+                  className="input"
+                  type="tel"
+                  value={mobile}
+                  onChange={(event) => setMobile(event.target.value)}
+                  maxLength={40}
+                  placeholder="+20 101 512 7005"
+                />
+              </Field>
+              <Field
+                label="Location"
+                htmlFor="customer-location"
+                hint="Paste a Google Maps link, or type the address. Coordinates are read from the link, so the map opens without any key."
+              >
+                <input
+                  id="customer-location"
+                  className="input"
+                  value={locationText}
+                  onChange={(event) => setLocationText(event.target.value)}
+                  maxLength={500}
+                  placeholder="https://maps.google.com/?q=24.7136,46.6753"
                 />
               </Field>
               <div className="row">

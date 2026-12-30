@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { CustomerSummary, SiteSummary } from '@techmap/contracts';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
@@ -8,7 +8,7 @@ import { ListCustomersQueryDto } from '../../../common/list-queries.dto';
 import { type RequestContext } from '../../../common/request-context';
 import { CustomerService } from '../application/customer.service';
 import { CUSTOMER_SORTS } from '../infrastructure/customer.repository';
-import { CreateCustomerDto, CreateSiteDto, RenameCustomerDto } from './dto';
+import { CreateCustomerDto, CreateSiteDto, UpdateCustomerDto } from './dto';
 
 @ApiTags('customers')
 @ApiBearerAuth()
@@ -58,18 +58,26 @@ export class CustomersController {
     @Body() body: CreateCustomerDto,
   ): Promise<{ data: CustomerSummary }> {
     const context = await this.context(request);
-    return { data: await this.customers.create(context, body.name.trim()) };
+    return {
+      data: await this.customers.create(context, body.name.trim(), {
+        mobile: body.mobile ?? null,
+        locationText: body.locationText ?? null,
+      }),
+    };
   }
 
   @Put(':customerId')
-  @ApiOperation({ summary: 'Rename a customer' })
-  async rename(
+  @ApiOperation({ summary: 'Change a customer: its name, its mobile, or its location' })
+  async update(
     @Req() request: AuthenticatedRequest,
     @Param('customerId', new ParseUUIDPipe()) customerId: string,
-    @Body() body: RenameCustomerDto,
+    @Body() body: UpdateCustomerDto,
   ): Promise<{ data: CustomerSummary }> {
     const context = await this.context(request);
-    return { data: await this.customers.rename(context, customerId, body.name.trim()) };
+    if (body.name === undefined && body.mobile === undefined && body.locationText === undefined) {
+      throw new BadRequestException({ message: 'Send a name, a mobile or a location', code: 'CUSTOMER_UPDATE_EMPTY' });
+    }
+    return { data: await this.customers.update(context, customerId, body) };
   }
 
   @Get(':customerId/sites')

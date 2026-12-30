@@ -99,6 +99,13 @@ export interface CustomerSummary {
   createdAt: string;
   /** Set when the record is archived: hidden from lists, never deleted. */
   archivedAt: string | null;
+  /** The client's mobile number, as typed. Null when nobody recorded one. */
+  mobile: string | null;
+  /** An address or a Google Maps link, exactly as the person pasted it. */
+  locationText: string | null;
+  /** Lifted from a pasted Maps link when it carried coordinates; null otherwise. */
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export interface SiteSummary {

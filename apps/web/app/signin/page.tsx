@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Alert, Field } from '@/components/ui';
-import { IconGrid } from '@/components/ui/icons';
-import { signIn } from '@/lib/session-client';
+import { IconGoogle, IconGrid } from '@/components/ui/icons';
+import { signIn, startGoogleSignIn } from '@/lib/session-client';
+import { oauthErrorMessage } from '@/lib/oauth-errors';
 
 /**
  * The front door.
@@ -16,6 +17,12 @@ import { signIn } from '@/lib/session-client';
  * app shell - there is nothing to navigate to yet - but it must not look like a different
  * product.
  *
+ * Two ways in, one account. Google is offered first because it is the one a person can finish
+ * without remembering anything, and the password form stays exactly as it was underneath it:
+ * an account that signs in with Google and an account that signs in with a password are the
+ * same account whenever the email matches, because the identity provider links them by the
+ * verified address rather than creating a second user.
+ *
  * The two-factor hint is the way into the step-up: an account that has a factor is asked for
  * the code on the next screen, and someone already signed in at aal1 can go straight there.
  */
@@ -25,6 +32,15 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+
+  // A failed Google round trip comes back here as ?error=code. It is read from the URL rather
+  // than from a cookie so the message survives the redirect and disappears on the next visit.
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('error');
+    const message = oauthErrorMessage(code);
+    if (message) setError(message);
+  }, []);
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,6 +53,18 @@ export default function SignInPage() {
       setError(caught instanceof Error ? caught.message : 'Sign-in failed');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onGoogle() {
+    setGoogleBusy(true);
+    setError('');
+    try {
+      // On success the browser leaves for Google, so the button stays busy until the page goes.
+      await startGoogleSignIn();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Google sign-in could not start.');
+      setGoogleBusy(false);
     }
   }
 
@@ -58,6 +86,22 @@ export default function SignInPage() {
           Document the networks Compu Mob installs and supports: customers, sites, assets and
           documents.
         </p>
+
+        {error ? <Alert tone="error">{error}</Alert> : null}
+
+        <button
+          type="button"
+          className="btn auth__google"
+          onClick={onGoogle}
+          disabled={googleBusy || busy}
+        >
+          <IconGoogle size={18} />
+          {googleBusy ? 'Taking you to Google…' : 'Continue with Google'}
+        </button>
+
+        <div className="auth__divider" role="separator" aria-label="or sign in with email">
+          <span>or</span>
+        </div>
 
         <form className="auth__form" onSubmit={onSubmit}>
           <Field label="Email" htmlFor="email">
@@ -86,9 +130,7 @@ export default function SignInPage() {
             />
           </Field>
 
-          {error ? <Alert tone="error">{error}</Alert> : null}
-
-          <button type="submit" className="btn btn--primary auth__submit" disabled={busy}>
+          <button type="submit" className="btn btn--primary auth__submit" disabled={busy || googleBusy}>
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>

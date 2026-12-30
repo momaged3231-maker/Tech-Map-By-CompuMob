@@ -140,10 +140,16 @@ export function useApi<T>(path: string | null): ApiResource<T> {
         const problem = await readApiError(response);
         if (problem.code === 'MFA_REQUIRED') setNeedsMfa(true);
         else if (response.status === 401) setNeedsSignIn(true);
-        else if (problem.code === 'PERMISSION_DENIED' || response.status === 403) setPermissionDenied(true);
+        // TENANT_REQUIRED is a 403, so it has to be read before the generic 403 branch.
+        // Without this order every account that belongs to no company - which is every
+        // brand-new Google sign-in - was told its role could not see the page, and was
+        // pointed at Members, where it has no membership to change.
         else if (problem.code === 'TENANT_REQUIRED' || problem.code === 'TENANT_FORBIDDEN') {
-          setError('Your account has no active tenant yet.');
-        } else if (problem.code === 'SERVICE_UNAVAILABLE') {
+          setError(
+            'This account is not part of a company in TechMap yet. Ask an owner or admin of your company to add you as a member, then reload this page. If you are setting up a new company, contact Compu Mob.',
+          );
+        } else if (problem.code === 'PERMISSION_DENIED' || response.status === 403) setPermissionDenied(true);
+        else if (problem.code === 'SERVICE_UNAVAILABLE') {
           setError('The API has no database configured.');
         } else {
           setError(problem.message ?? 'Could not load this page.');

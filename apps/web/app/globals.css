@@ -1248,7 +1248,10 @@ textarea.input:focus {
 
 .kv {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  /* 160px was narrow enough that a serial number (26 characters in the mono face)
+     and a camera's name both broke mid-token. 200px holds the longest identifier the
+     product stores on one line and still fits six columns on a 1440px screen. */
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 14px 24px;
 }
 
@@ -2227,7 +2230,8 @@ textarea {
 .table .mono,
 .table th.mono,
 .table td.mono,
-.kv__value.mono {
+.kv__value.mono,
+.kv__value .mono {
   white-space: nowrap;
 }
 

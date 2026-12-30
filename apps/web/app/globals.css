@@ -1447,6 +1447,19 @@ textarea.input:focus {
     flex: none;
   }
 
+  /* A long value (an email, a hostname) is a flex child here, and a flex child
+     refuses to shrink below its own content unless it is told to. Without this the
+     address ran 161px past the right edge of a 390px phone. */
+  .table tbody td > *,
+  .table tbody th > * {
+    min-width: 0;
+  }
+
+  .table tbody td,
+  .table tbody th {
+    overflow-wrap: anywhere;
+  }
+
   .table__actions {
     text-align: end;
   }

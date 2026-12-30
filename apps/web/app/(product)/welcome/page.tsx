@@ -69,11 +69,9 @@ export default function WelcomePage() {
 
       const body = (await response.json()) as { data: TenantSummary };
       clearApiCache();
-      // The owner of a company is a privileged role, so the product asks for the second
-      // factor before it shows tenant data. That screen sends people on to the product
-      // when no step-up is needed, so this is the right door either way.
+      // Straight inside: there is no second-factor step to pass (2026-12-31 decision).
       setMessage(`${body.data.name} is ready.`);
-      router.replace('/mfa');
+      router.replace('/customers');
     } catch (caught) {
       setError(
         caught instanceof ApiConfigError

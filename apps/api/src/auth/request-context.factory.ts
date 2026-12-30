@@ -1,7 +1,8 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { getRequestId } from '../common/http/request-id';
 import { type RequestContext } from '../common/request-context';
-import { assertAalSatisfiesRole } from './mfa.policy';
+import { assertSecondFactorSatisfied } from './mfa.policy';
+import { MembershipRepository } from './membership.repository';
 import { type AuthenticatedRequest } from './auth.guard';
 import { TenantContextService } from './tenant-context.service';
 
@@ -14,7 +15,10 @@ import { TenantContextService } from './tenant-context.service';
  */
 @Injectable()
 export class RequestContextFactory {
-  constructor(private readonly tenants: TenantContextService) {}
+  constructor(
+    private readonly tenants: TenantContextService,
+    private readonly memberships: MembershipRepository,
+  ) {}
 
   async fromRequest(request: AuthenticatedRequest): Promise<RequestContext> {
     const auth = request.auth;
@@ -22,7 +26,9 @@ export class RequestContextFactory {
     const header = request.headers['x-tenant-id'];
     const requested = typeof header === 'string' ? header : Array.isArray(header) ? header[0] : undefined;
     const tenant = await this.tenants.resolve(auth, requested);
-    assertAalSatisfiesRole(tenant.role, auth.aal);
+    // The second factor belongs to the person, not the role (ADR-0035): the gate asks the
+    // caller's own setting, and with it off nothing is challenged.
+    assertSecondFactorSatisfied(await this.memberships.secondFactorEnabled(auth.sub), auth.aal);
     return {
       userId: auth.sub,
       aal: auth.aal,

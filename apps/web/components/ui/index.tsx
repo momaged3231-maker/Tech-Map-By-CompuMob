@@ -306,8 +306,8 @@ export function ResourceAlerts({
         </Alert>
       ) : null}
       {resource.needsMfa ? (
-        <Alert tone="warning" title="Two-factor authentication is required for your role.">
-          <Link href="/mfa">Set up or verify your authenticator</Link> before changing anything.
+        <Alert tone="warning" title="Your second factor needs a code before you carry on.">
+          <Link href="/mfa">Enter the code from your authenticator</Link> to continue.
         </Alert>
       ) : null}
       {resource.permissionDenied ? (

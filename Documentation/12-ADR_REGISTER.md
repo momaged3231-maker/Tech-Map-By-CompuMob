@@ -158,6 +158,14 @@
 **Status:** Taken by the build at the product owner's instruction, pending product-owner review of the wording. Revisitable (billing, quotas and tenant limits are still deferred, D-15b).
 **Record:** `infrastructure/supabase/migrations/20261230230000_tenant_self_creation.sql`, `apps/api/src/modules/tenancy/`, `apps/web/app/(product)/welcome/page.tsx`.
 
+## ADR-0035 — The second factor is a per-account switch, off by default (supersedes the aal2 rule for roles)
+**Decision:** the second factor belongs to the person, not the role. Every account has a setting on its own row (`users.second_factor_enabled`), **off by default for everyone, including accounts that already enrolled a factor**. Off means no challenge at sign-in and nothing in sign-up or company creation that mentions two-factor. Turning it on makes the next sign-in ask for the code; if the person has no factor yet, the flow that turns it on enrols one first and comes back with the switch on. Turning it off keeps the factor: turning it on again needs no new QR code.
+**What did not change:** stored factors, the enrolment and challenge endpoints, the BFF routes and the aal2 handling stay exactly as they are. The API's gate reads the caller's own setting instead of their role, and still answers `MFA_REQUIRED` when a session with the switch on has not presented a factor, so the screens that already understand that code keep working.
+**Why:** the product owner, 2026-12-31: two-factor "takes time and the system should be easy", and then "make it a switch" (`اعملها مفتاح`). This supersedes ADR-P0-002 / D-02's requirement that Tenant Owner and Tenant Admin always present a second factor.
+**Risk accepted:** an owner account is protected by its password alone unless that person turns the switch on. Revisit before the product holds more than a pilot's data.
+**Status:** Taken by the build at the product owner's instruction. Reversible per account from the product itself.
+**Record:** migration `20261231020000_account_second_factor.sql`, `apps/api/src/auth/mfa.policy.ts`, `apps/api/src/auth/request-context.factory.ts`, `apps/api/src/auth/presentation/me.controller.ts`, `apps/web/app/(product)/members/page.tsx`, `apps/web/app/mfa/page.tsx`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

@@ -23,8 +23,8 @@ import { oauthErrorMessage } from '@/lib/oauth-errors';
  * same account whenever the email matches, because the identity provider links them by the
  * verified address rather than creating a second user.
  *
- * The two-factor hint is the way into the step-up: an account that has a factor is asked for
- * the code on the next screen, and someone already signed in at aal1 can go straight there.
+ * There is no two-factor step: the product owner turned enforcement off on 2026-12-31, so
+ * signing in lands a person where they were going.
  */
 export default function SignInPage() {
   const router = useRouter();
@@ -143,10 +143,6 @@ export default function SignInPage() {
           <Link href="/forgot-password">Forgot your password?</Link>
         </p>
 
-        <p className="auth__note">
-          Accounts with two-factor are asked for a code on the next screen.{' '}
-          <Link href="/mfa">Already signed in? Enter your code</Link>
-        </p>
       </div>
     </main>
   );

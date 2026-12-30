@@ -136,6 +136,10 @@ export default function SignInPage() {
         </form>
 
         <p className="auth__foot">
+          New to TechMap? <Link href="/signup">Create an account</Link>
+        </p>
+
+        <p className="auth__foot">
           <Link href="/forgot-password">Forgot your password?</Link>
         </p>
 

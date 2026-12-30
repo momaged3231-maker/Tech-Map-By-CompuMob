@@ -77,6 +77,46 @@ export async function signIn(email: string, password: string): Promise<void> {
 }
 
 /**
+ * Creating an account with an email address and a password.
+ *
+ * The identity provider decides the last step: when the project requires a confirmed
+ * email there is no session yet, and the answer says so rather than pretending the
+ * person is signed in. A session that does come back is installed here, so the caller
+ * only has to decide where to send them.
+ */
+export interface SignUpResult {
+  status: 'signed_in' | 'confirmation_required';
+  userId: string | null;
+}
+
+export async function signUp(email: string, password: string): Promise<SignUpResult> {
+  const response = await bffFetch('/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify({ email, password }),
+  });
+  const body = (await response.json().catch(() => ({}))) as {
+    status?: string;
+    accessToken?: string;
+    userId?: string | null;
+    error?: { code?: string; message?: string };
+  };
+
+  if (!response.ok) {
+    const message = body.error?.message ?? '';
+    if (/already registered|already exists|user already/i.test(message)) {
+      throw new Error('That email already has an account. Sign in instead.');
+    }
+    throw new Error(message || 'That account could not be created.');
+  }
+
+  if (body.status === 'signed_in' && body.accessToken) {
+    accessToken = body.accessToken;
+    return { status: 'signed_in', userId: body.userId ?? null };
+  }
+  return { status: 'confirmation_required', userId: body.userId ?? null };
+}
+
+/**
  * Re-authentication for a reveal, in two steps when the account needs them.
  *
  * The API refuses a reveal unless the token proves the person proved who they are in the last

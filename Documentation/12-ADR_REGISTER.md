@@ -152,6 +152,12 @@
 **Decision:** membership administration is owner and admin only, read included.
 **Status:** Taken by the build for Phase 2 slice E, pending product-owner review.
 **Record:** `ADR_PHASE0_APPROVED_DECISIONS.md` ADR-P0-016.
+## ADR-0034 — Self-service company creation (amends D-15a for Pilot)
+**Decision:** a signed-in account with no company may create one, and becomes its owner. The only path is `create_tenant_for_self()`: a SECURITY DEFINER function granted to `authenticated` that refuses anyone who already belongs to a company or has already created one, and writes the tenant, the owner membership and the audit event in one transaction. There is still no INSERT policy or INSERT grant on `tenants`, so a tenant-scoped request cannot create a row it does not own, and nothing can delete one.
+**Why:** the product owner asked on 2026-12-30 for a person who signs in (Google or email and password) with no company to be able to start one themselves. D-15a made provisioning Platform Operator only and allowed no customer self-service; that is what this amends, and only in this respect. Invitations from an owner or admin remain the way into an existing company.
+**Status:** Taken by the build at the product owner's instruction, pending product-owner review of the wording. Revisitable (billing, quotas and tenant limits are still deferred, D-15b).
+**Record:** `infrastructure/supabase/migrations/20261230230000_tenant_self_creation.sql`, `apps/api/src/modules/tenancy/`, `apps/web/app/(product)/welcome/page.tsx`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

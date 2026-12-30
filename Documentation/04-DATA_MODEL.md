@@ -5,7 +5,9 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 ## 1. Core entities
 ### Identity and tenancy
 - `users`: authenticated people.
-- `tenants`: isolated customer workspaces.
+- `tenants`: isolated customer workspaces. Created by a Platform Operator, or by the person who will own it
+  through `create_tenant_for_self()` (one per person, audited; ADR-0034). No INSERT policy and no INSERT
+  grant exist for the app role, and no role holds DELETE.
 - `tenant_memberships`: user-to-tenant membership, role, status, invitation/activation metadata.
 - `roles` / `permissions` or an equivalent controlled role model.
 - `audit_events`: append-only security/business activity.

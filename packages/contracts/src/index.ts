@@ -51,6 +51,15 @@ export interface ReadinessData {
 
 export type ReadinessResponse = ApiSuccessEnvelope<ReadinessData>;
 
+/** A company the caller created for themselves, and the role they hold in it. */
+export interface TenantSummary {
+  id: string;
+  name: string;
+  /** The unique address the row is stored under; derived from the name, never shown. */
+  slug: string;
+  role: string;
+}
+
 export interface MembershipSummary {
   tenantId: string;
   role: string;

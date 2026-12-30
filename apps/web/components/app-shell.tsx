@@ -104,6 +104,7 @@ const SECTION_TITLES: Record<string, string> = {
   audit: 'Audit trail',
   members: 'Members',
   search: 'Search',
+  welcome: 'Your company',
   mfa: 'Two-factor',
 };
 
@@ -152,6 +153,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (me.data && me.data.passwordPolicy.current === false && pathname !== '/password') {
       router.replace('/password');
     }
+  }, [me.data, pathname, router]);
+
+  // A signed-in account that belongs to no company has nothing to look at: every screen
+  // behind this frame is tenant-scoped, so the frame sends it to the one screen that can
+  // change that - create a company, or accept an invitation - instead of painting a page
+  // of refusals it cannot act on.
+  useEffect(() => {
+    if (!me.data) return;
+    // The password wall comes first; that screen is outside this frame.
+    if (me.data.passwordPolicy.current === false) return;
+    if (me.data.memberships.length > 0) return;
+    if (pathname === '/welcome') return;
+    router.replace('/welcome');
   }, [me.data, pathname, router]);
 
   const membership = me.data?.memberships?.[0] ?? null;

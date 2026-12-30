@@ -39,9 +39,9 @@ Two consequences worth knowing:
 
 - Google sign-in does **not** grant anything new. A person with no membership still sees an
   empty app; it is a way in, not a way to be invited.
-- Owner and Admin accounts still need their authenticator code. Google sign-in arrives at
-  `aal1`, and the API still requires `aal2` for those roles, so the existing two-factor screen
-  is the next step exactly as it is after a password sign-in.
+- Google sign-in lands inside the product. It arrives at `aal1`, and since 2026-12-31 the second
+  factor is a per-account switch that is off by default (ADR-0035), so an Owner is not sent to the
+  two-factor screen after a Google sign-in or after creating a company unless they turned it on.
 
 ## What has to be configured outside the code
 

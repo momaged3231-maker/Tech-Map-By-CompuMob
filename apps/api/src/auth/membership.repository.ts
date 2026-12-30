@@ -42,6 +42,34 @@ export class MembershipRepository {
     });
   }
 
+  /**
+   * Whether this person asks for their second factor. Off unless they turned it on.
+   *
+   * Read on every tenant-scoped request (it is the gate), so it is one indexed lookup by
+   * primary key on the same row the request already touches.
+   */
+  async secondFactorEnabled(userId: string): Promise<boolean> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    return this.unitOfWork.withUserContext(userId, async (client) => {
+      const { rows } = await client.query<{ second_factor_enabled: boolean }>(
+        'select second_factor_enabled from users where id = $1',
+        [userId],
+      );
+      return rows[0]?.second_factor_enabled ?? false;
+    });
+  }
+
+  /** Turns the person's own second factor on or off. Their factors themselves are untouched. */
+  async setSecondFactorEnabled(userId: string, enabled: boolean): Promise<void> {
+    if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    await this.unitOfWork.withUserContext(userId, async (client) => {
+      await client.query(
+        'update users set second_factor_enabled = $2, updated_at = now() where id = $1',
+        [userId, enabled],
+      );
+    });
+  }
+
   /** The caller's own profile. No tenant claim: it is the row the RLS policy allows. */
   async getProfile(userId: string): Promise<{ email: string | null; displayName: string | null } | null> {
     if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');

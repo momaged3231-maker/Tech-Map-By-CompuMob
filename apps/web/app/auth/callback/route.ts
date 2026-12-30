@@ -21,9 +21,30 @@ import {
  * here, because the app mints one from the cookie when a screen first needs it. So Google
  * sign-in lands in exactly the same session the rest of the product already understands.
  */
+/**
+ * The origin the browser used, which is not always `request.nextUrl.origin`.
+ *
+ * On Railway the app listens on an internal port and the public request reaches it through
+ * the platform's proxy, so the URL this handler sees can be the container's own address -
+ * `http://localhost:8080` - rather than the address in the person's address bar. Building a
+ * redirect from that origin sent every finished Google sign-in to a closed port on the
+ * visitor's own machine. The forwarded headers carry the public host the proxy accepted, and
+ * they are what the browser is actually talking to; the raw origin stays the fallback for a
+ * deployment that is reached directly.
+ */
+function publicOrigin(request: NextRequest): string {
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  if (forwardedHost) {
+    const host = forwardedHost.split(',')[0]?.trim();
+    const proto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+    if (host) return `${proto === 'http' ? 'http' : 'https'}://${host}`;
+  }
+  return request.nextUrl.origin;
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const url = request.nextUrl;
-  const origin = url.origin;
+  const origin = publicOrigin(request);
 
   const back = (code: string) => {
     const response = NextResponse.redirect(new URL(`/signin?error=${code}`, origin));

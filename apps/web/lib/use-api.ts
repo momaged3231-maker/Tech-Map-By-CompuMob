@@ -146,7 +146,7 @@ export function useApi<T>(path: string | null): ApiResource<T> {
         // pointed at Members, where it has no membership to change.
         else if (problem.code === 'TENANT_REQUIRED' || problem.code === 'TENANT_FORBIDDEN') {
           setError(
-            'This account is not part of a company in TechMap yet. Ask an owner or admin of your company to add you as a member, then reload this page. If you are setting up a new company, contact Compu Mob.',
+            'This account is not part of a company in TechMap yet. Create your company, or accept an invitation from an owner or admin of your company, then reload this page.',
           );
         } else if (problem.code === 'PERMISSION_DENIED' || response.status === 403) setPermissionDenied(true);
         else if (problem.code === 'SERVICE_UNAVAILABLE') {

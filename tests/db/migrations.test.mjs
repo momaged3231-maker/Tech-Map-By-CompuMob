@@ -1117,6 +1117,115 @@ test('accepting a discovery candidate: the guard refuses an app write, the funct
   }
 });
 
+test('a person with no company creates one and becomes its owner, audited', async () => {
+  const newcomer = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  let created;
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: newcomer, email: 'Founder@X.test' }),
+    ]);
+    created = await db.query(
+      "select create_tenant_for_self('Mirage Bay Resort', 'mirage-bay-resort', 'req-founder') as id",
+    );
+  } finally {
+    await db.exec('commit');
+    await db.exec('reset role');
+  }
+
+  const tenantId = created.rows[0].id;
+  assert.ok(tenantId, 'the function returns the new tenant id');
+
+  const tenant = await db.query('select name, slug, status from tenants where id = $1', [tenantId]);
+  assert.deepEqual(tenant.rows[0], { name: 'Mirage Bay Resort', slug: 'mirage-bay-resort', status: 'active' });
+
+  // The owner membership is written by the same call, active from the first moment.
+  const membership = await db.query(
+    'select role, status, activated_at from tenant_memberships where tenant_id = $1 and user_id = $2',
+    [tenantId, newcomer],
+  );
+  assert.equal(membership.rows[0].role, 'tenant_owner');
+  assert.equal(membership.rows[0].status, 'active');
+  assert.ok(membership.rows[0].activated_at, 'the owner is active, not invited');
+
+  // And the audit event lands with it, naming the person and the request.
+  const audit = await db.query(
+    "select actor_user_id, action, target_type, target_id, request_id, metadata from audit_events where action = 'tenant.created' and tenant_id = $1",
+    [tenantId],
+  );
+  assert.equal(audit.rows.length, 1);
+  assert.equal(audit.rows[0].actor_user_id, newcomer);
+  assert.equal(audit.rows[0].target_type, 'tenant');
+  assert.equal(audit.rows[0].target_id, tenantId);
+  assert.equal(audit.rows[0].request_id, 'req-founder');
+  assert.equal(audit.rows[0].metadata.selfService, true);
+  assert.equal(audit.rows[0].metadata.slug, 'mirage-bay-resort');
+
+  // The profile row exists even though this was the person's first appearance.
+  const profile = await db.query('select email from users where id = $1', [newcomer]);
+  assert.equal(profile.rows[0].email, 'founder@x.test');
+
+  // One company ever: removing the membership does not reopen the door.
+  await db.query("update tenant_memberships set status = 'removed' where tenant_id = $1 and user_id = $2", [
+    tenantId,
+    newcomer,
+  ]);
+  await db.exec('set role authenticated');
+  await db.exec('begin');
+  try {
+    await db.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: newcomer, email: 'founder@x.test' }),
+    ]);
+    await assert.rejects(db.query("select create_tenant_for_self('Another Company', 'another-company')"), /TM001|already created/i);
+  } finally {
+    await db.exec('rollback');
+    await db.exec('reset role');
+  }
+});
+
+test('the self-service door is the only way in: a tenant request still cannot insert a tenant', async () => {
+  await assert.rejects(
+    asTenant(claimsA, () => db.query("insert into tenants (name, slug) values ('Sneaky Ltd', 'sneaky-ltd')")),
+    /permission denied|row-level security/i,
+  );
+  // And a member of one company cannot open a second one through the function.
+  await assert.rejects(
+    asTenant({ ...claimsA, email: 'a@x.test' }, () =>
+      db.query("select create_tenant_for_self('Second Company', 'second-company')"),
+    ),
+    /TM001|already belongs/i,
+  );
+});
+
+test('the company name and address are validated in the database, not only in the form', async () => {
+  const person = { sub: 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', email: 'e@x.test' };
+  await assert.rejects(
+    asTenant(person, () => db.query("select create_tenant_for_self('   ', 'blank')")),
+    /company name/i,
+  );
+  await assert.rejects(
+    asTenant(person, () => db.query("select create_tenant_for_self('Bad Slug', 'Not A Slug')")),
+    /company address/i,
+  );
+  // A taken address is its own code, so the API can retry with a suffix.
+  await assert.rejects(
+    asTenant(person, () => db.query("select create_tenant_for_self('Tenant A Again', 'a')")),
+    /TM002|already in use/i,
+  );
+});
+
+test('creating a company needs a verified identity, and an anonymous call is refused', async () => {
+  await assert.rejects(
+    asTenant({ sub: 'ffffffff-ffff-ffff-ffff-ffffffffffff' }, () =>
+      db.query("select create_tenant_for_self('No Email Ltd', 'no-email-ltd')"),
+    ),
+    /verified subject and email claim/i,
+  );
+  await assert.rejects(asTenant(null, () => db.query("select create_tenant_for_self('Anon Ltd', 'anon-ltd')")), /verified subject/i);
+});
+
 test('the down migrations remove every table the migrations created', async () => {
   const probe = await freshDatabase();
   await probe.exec(STORAGE_FIXTURE);

@@ -75,13 +75,11 @@ public sealed class OmadaRouterDriverTests
     }
 
     [Fact]
-    public void Capabilities_do_not_claim_wifi()
+    public async Task Capabilities_do_not_claim_wifi()
     {
         var driver = new OmadaRouterDriver();
-        var capabilities = driver
-            .GetCapabilitiesAsync(new RouterSession(Target("ctrl-1", "site-1"), new HttpClient()))
-            .GetAwaiter()
-            .GetResult();
+        var capabilities = await driver.GetCapabilitiesAsync(
+            new RouterSession(Target("ctrl-1", "site-1"), new HttpClient()));
 
         Assert.True(capabilities.Supports(RouterCapability.DeviceRename));
         Assert.False(capabilities.Supports(RouterCapability.WifiWrite));

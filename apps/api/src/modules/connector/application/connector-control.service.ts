@@ -31,6 +31,10 @@ import {
   type ReportRow,
 } from '../infrastructure/connector-control.repository';
 
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: string }).code === '23505';
+}
+
 /** A scan asked for on Friday is still worth running on Monday morning. */
 const COMMAND_HOURS = 6;
 /** An update waits longer, because the machine it is meant for is often the one that is off. */
@@ -294,15 +298,27 @@ export class ConnectorControlService {
     }
 
     return this.db.withTenantContext(claimsFor(context), async (client) => {
-      const row = await this.repository.insertRelease(client, {
-        version,
-        downloadUrl: input.downloadUrl.trim(),
-        sha256,
-        notes: input.notes ?? null,
-        publishedBy: context.userId,
-        publishedTenantId: context.tenantId,
-      });
-      return ConnectorControlService.releaseView(row);
+      try {
+        const row = await this.repository.insertRelease(client, {
+          version,
+          downloadUrl: input.downloadUrl.trim(),
+          sha256,
+          notes: input.notes ?? null,
+          publishedBy: context.userId,
+          publishedTenantId: context.tenantId,
+        });
+        return ConnectorControlService.releaseView(row);
+      } catch (error) {
+        // The version is the identity of a build: publishing it twice is a mistake to name,
+        // not a row to overwrite under somebody else's order.
+        if (isUniqueViolation(error)) {
+          throw new ConflictException({
+            code: 'RELEASE_EXISTS',
+            message: `Build ${version} is already published`,
+          });
+        }
+        throw error;
+      }
     });
   }
 

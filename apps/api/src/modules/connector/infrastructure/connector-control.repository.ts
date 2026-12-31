@@ -159,7 +159,7 @@ export class ConnectorControlRepository {
           set status = 'delivered', delivered_at = now(), attempts = c.attempts + 1
         where c.id = (
           select id from connector_commands
-           where token_id = $2 and status = 'queued' and expires_at > now()
+           where tenant_id = $1 and token_id = $2 and status = 'queued' and expires_at > now()
            order by created_at
            limit 1
            for update skip locked)
@@ -265,12 +265,11 @@ export class ConnectorControlRepository {
     },
   ): Promise<ReleaseRow> {
     const { rows } = await client.query<ReleaseRow>(
+      // A plain insert, not an upsert: `on conflict do update` needs UPDATE on the table and a
+      // policy to match, and a published build is a fact that should not be silently rewritten.
+      // Publishing the same version twice answers 409 instead.
       `insert into connector_releases (version, download_url, sha256, notes, published_by, published_tenant_id)
        values ($1, $2, $3, $4, $5, $6)
-       on conflict (version) do update
-         set download_url = excluded.download_url,
-             sha256 = excluded.sha256,
-             notes = excluded.notes
        returning id, version, download_url, sha256, notes, published_by, published_at`,
       [input.version, input.downloadUrl, input.sha256, input.notes, input.publishedBy, input.publishedTenantId],
     );

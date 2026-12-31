@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   ASSET_CATEGORIES,
@@ -158,7 +158,6 @@ export default function AssetsPage() {
   // two is ever set: picking clears the text, typing clears the pick.
   const [modelText, setModelText] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
-  const [models, setModels] = useState<DeviceModel[]>([]);
 
   const [ifaceName, setIfaceName] = useState('');
   const [ifaceMac, setIfaceMac] = useState('');
@@ -169,23 +168,11 @@ export default function AssetsPage() {
   const [newModel, setNewModel] = useState('');
   const [message, setMessage] = useState('');
 
-  const loadModels = useCallback(async (id: string) => {
-    if (!id) {
-      setModels([]);
-      return;
-    }
-    try {
-      const response = await apiFetch(`/api/v1/device-models?manufacturerId=${id}`);
-      if (response.ok) setModels(((await response.json()) as { data: DeviceModel[] }).data);
-    } catch {
-      setModels([]);
-    }
-  }, []);
-
+  // A different manufacturer is a different model list: forget the pick that belonged to the old
+  // one, so a saved asset can never carry a model from another manufacturer.
   useEffect(() => {
     setModelId('');
-    void loadModels(manufacturerId);
-  }, [manufacturerId, loadModels]);
+  }, [manufacturerId]);
 
   // The picker searches this tenant's own list for the chosen manufacturer, so a seeded model
   // and one somebody added a minute ago are the same kind of row.
@@ -210,7 +197,6 @@ export default function AssetsPage() {
       if (response.status === 201) {
         const body = (await response.json()) as { data: DeviceModel };
         modelPicker.reload();
-        void loadModels(manufacturerId);
         setModelText('');
         return { id: body.data.id, label: body.data.name };
       }
@@ -723,7 +709,7 @@ export default function AssetsPage() {
                 if (!trimmed || !manufacturerId) return;
                 void send('/api/v1/device-models', { manufacturerId, name: trimmed }, () => {
                   setNewModel('');
-                  void loadModels(manufacturerId);
+                  modelPicker.reload();
                 });
               }}
             >

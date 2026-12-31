@@ -1,7 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 
-export type CommandKind = 'scan' | 'report' | 'restart' | 'update';
+export type CommandKind =
+  | 'scan'
+  | 'report'
+  | 'restart'
+  | 'update'
+  /** Rename a device the site's router knows. Payload: { deviceKey, mac, name }. */
+  | 'device_rename'
+  /** Change a wireless network's name and key. Payload: { deviceKey, ssid?, password?, interface? }. */
+  | 'device_wifi';
 export type CommandStatus = 'queued' | 'delivered' | 'succeeded' | 'failed' | 'expired';
 
 export interface CommandRow {

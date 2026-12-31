@@ -202,3 +202,66 @@ describe('ConnectorControlService', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('ConnectorControlService device orders', () => {
+  it('queues a rename carrying only the MAC and the new name', async () => {
+    const { service } = harness();
+    const queued = await service.queueCommand(owner, 'site-1', {
+      kind: 'device_rename',
+      deviceKey: 'router-1',
+      mac: 'AA:BB:CC:DD:EE:01',
+      name: 'Cashier PC',
+    });
+
+    expect(queued.payload).toEqual({
+      deviceKey: 'router-1',
+      mac: 'AA:BB:CC:DD:EE:01',
+      name: 'Cashier PC',
+    });
+  });
+
+  it('refuses a rename with no MAC before anything is queued', async () => {
+    const { service } = harness();
+    await expect(
+      service.queueCommand(owner, 'site-1', { kind: 'device_rename', deviceKey: 'router-1', name: 'x' }),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_RENAME_INCOMPLETE' } });
+  });
+
+  it('queues a Wi-Fi change with the new name and key, and never with router credentials', async () => {
+    const { service } = harness();
+    const queued = await service.queueCommand(owner, 'site-1', {
+      kind: 'device_wifi',
+      deviceKey: 'router-1',
+      ssid: 'CompuMob Guest',
+      wifiPassword: 'new-wifi-secret',
+      wirelessInterface: 'wlan1',
+    });
+
+    const payload = queued.payload;
+    expect(payload).toEqual({
+      deviceKey: 'router-1',
+      ssid: 'CompuMob Guest',
+      password: 'new-wifi-secret',
+      interface: 'wlan1',
+    });
+    // An order says what to change. How to get into the router stays on the connector.
+    expect(Object.keys(payload).sort()).toEqual(['deviceKey', 'interface', 'password', 'ssid']);
+  });
+
+  it('refuses a Wi-Fi change with nothing to change, and one with a key the router would reject', async () => {
+    const { service } = harness();
+    await expect(
+      service.queueCommand(owner, 'site-1', { kind: 'device_wifi', deviceKey: 'router-1' }),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_WIFI_EMPTY' } });
+    await expect(
+      service.queueCommand(owner, 'site-1', { kind: 'device_wifi', deviceKey: 'router-1', wifiPassword: 'short' }),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_WIFI_PASSWORD_SHORT' } });
+  });
+
+  it('refuses a device order that does not say which router', async () => {
+    const { service } = harness();
+    await expect(
+      service.queueCommand(owner, 'site-1', { kind: 'device_rename', mac: 'AA:BB:CC:DD:EE:01', name: 'x' }),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_KEY_REQUIRED' } });
+  });
+});

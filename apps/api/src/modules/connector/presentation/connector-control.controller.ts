@@ -109,6 +109,12 @@ export class ConnectorCommandAdminController {
       data: await this.control.queueCommand(context, siteId, {
         kind: body.kind,
         version: body.version ?? null,
+        deviceKey: body.deviceKey ?? null,
+        mac: body.mac ?? null,
+        name: body.name ?? null,
+        ssid: body.ssid ?? null,
+        wifiPassword: body.wifiPassword ?? null,
+        wirelessInterface: body.wirelessInterface ?? null,
       }),
     };
   }

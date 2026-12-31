@@ -21,4 +21,8 @@ public sealed record RouterTarget(
     string? Username = null,
     string? Password = null,
     /// <summary>A controller API key, for the vendors that issue one instead of a login.</summary>
-    string? ApiKey = null);
+    string? ApiKey = null,
+    /// <summary>The controller's own id, for the vendors whose URLs carry one (Omada).</summary>
+    string? ControllerId = null,
+    /// <summary>The controller's site id, for the vendors whose URLs carry one (Omada).</summary>
+    string? SiteId = null);

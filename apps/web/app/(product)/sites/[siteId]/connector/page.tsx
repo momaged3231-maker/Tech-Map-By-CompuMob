@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import type { SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import {
+  Badge,
   Card,
   CardBody,
   CardHead,
@@ -44,6 +45,66 @@ interface IssuedCode {
   code: string;
   expiresAt: string;
   siteId: string;
+}
+
+interface ConnectorIdentity {
+  machineName: string | null;
+  agentVersion: string | null;
+  lastSeenAt: string | null;
+  enrolledAt: string;
+  tokenExpiresAt: string;
+  revoked: boolean;
+}
+
+interface CommandRow {
+  id: string;
+  kind: 'scan' | 'report' | 'restart' | 'update';
+  status: 'queued' | 'delivered' | 'succeeded' | 'failed' | 'expired';
+  payload: Record<string, unknown>;
+  createdAt: string;
+  expiresAt: string;
+  deliveredAt: string | null;
+  finishedAt: string | null;
+  resultCode: string | null;
+  resultMessage: string | null;
+  attempts: number;
+}
+
+interface ReportRow {
+  id: string;
+  kind: string;
+  agentVersion: string;
+  byteSize: number;
+  receivedAt: string;
+  summary: Record<string, unknown>;
+}
+
+interface ReleaseRow {
+  id: string;
+  version: string;
+  downloadUrl: string;
+  sha256: string;
+  notes: string | null;
+  publishedAt: string;
+}
+
+/** What each order is, in the words a person pressing the button reads. */
+const COMMANDS: { kind: CommandRow['kind']; label: string; hint: string }[] = [
+  { kind: 'scan', label: 'Scan now', hint: 'Discover the devices on this site, in the next half minute.' },
+  { kind: 'report', label: 'Collect a report', hint: 'Upload versions, logs, the last scan and errors.' },
+  { kind: 'restart', label: 'Restart the service', hint: 'Stop and start the agent. Scans pause for a few seconds.' },
+];
+
+const statusTone: Record<CommandRow['status'], 'success' | 'warning' | 'danger' | 'info' | 'muted'> = {
+  queued: 'warning',
+  delivered: 'info',
+  succeeded: 'success',
+  failed: 'danger',
+  expired: 'muted',
+};
+
+function when(iso: string | null): string {
+  return iso ? new Date(iso).toLocaleString() : '—';
 }
 
 const day = (value: string) => new Date(value).toLocaleDateString();
@@ -91,7 +152,14 @@ export default function SiteConnectorPage() {
   const site = useApi<SiteSummary>(siteId ? `/api/v1/sites/${siteId}` : null);
   const discovery = useApi<Discovery>(siteId ? `/api/v1/sites/${siteId}/discovery` : null);
   const settings = useApi<{ snmpV2cAllowed: boolean }>('/api/v1/tenant/connector-settings');
-  const heartbeat = useApi<{ lastHeartbeat: Heartbeat | null; lastError: HeartbeatError | null }>(siteId ? `/api/v1/sites/${siteId}/connector-state` : null);
+  const heartbeat = useApi<{
+    lastHeartbeat: Heartbeat | null;
+    lastError: HeartbeatError | null;
+    connector: ConnectorIdentity | null;
+  }>(siteId ? `/api/v1/sites/${siteId}/connector-state` : null);
+  const commands = useApi<CommandRow[]>(siteId ? `/api/v1/sites/${siteId}/connector-commands?limit=20` : null);
+  const reports = useApi<ReportRow[]>(siteId ? `/api/v1/sites/${siteId}/connector-reports?limit=10` : null);
+  const releases = useApi<ReleaseRow[]>('/api/v1/connector-releases?limit=10');
 
   useBreadcrumbs([
     { label: 'Sites', href: '/sites' },
@@ -171,7 +239,47 @@ export default function SiteConnectorPage() {
       },
     );
 
+  const [release, setRelease] = useState({ version: '', downloadUrl: '', sha256: '' });
+
+  /**
+   * One button, one order. The server signs it; the agent picks it up within half a minute and
+   * reports back, and the history below is where that answer appears.
+   */
+  const sendCommand = (kind: CommandRow['kind'], version?: string) =>
+    void call(
+      `/api/v1/sites/${siteId}/connector-commands`,
+      { method: 'POST', body: JSON.stringify(version ? { kind, version } : { kind }) },
+      () => {
+        setMessage(
+          kind === 'update'
+            ? `Asked the connector to update to ${version ?? 'the newest build'}. It picks the order up within half a minute.`
+            : 'Order queued. The connector picks it up within half a minute.',
+        );
+        commands.reload();
+      },
+    );
+
+  const publishRelease = () =>
+    void call(
+      '/api/v1/connector-releases',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          version: release.version.trim(),
+          downloadUrl: release.downloadUrl.trim(),
+          sha256: release.sha256.trim(),
+        }),
+      },
+      () => {
+        setMessage(`Build ${release.version.trim()} published. It can now be sent to any connector.`);
+        setRelease({ version: '', downloadUrl: '', sha256: '' });
+        releases.reload();
+      },
+    );
+
   const current = discovery.data;
+  const identity = heartbeat.data?.connector ?? null;
+  const newestBuild = releases.data?.[0] ?? null;
 
   return (
     <>
@@ -382,6 +490,237 @@ export default function SiteConnectorPage() {
             What it cannot do: it marks nothing online or offline, it does not scan IPv6 ranges,
             and a device that blocks ICMP and is not in the ARP cache is not found at all.
           </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="This machine"
+          sub={
+            identity
+              ? `${identity.machineName ?? 'A machine with no name'} · agent ${identity.agentVersion ?? 'unknown'} · last check-in ${when(identity.lastSeenAt)}`
+              : 'No connector has enrolled for this site yet.'
+          }
+          actions={
+            <button type="button" className="btn" onClick={() => { heartbeat.reload(); commands.reload(); reports.reload(); }}>
+              Refresh
+            </button>
+          }
+        />
+        <ResourceAlerts resource={heartbeat} what="the connector's identity" />
+        <CardBody>
+          {identity ? (
+            <div className="stat-row">
+              <Stat label="Machine" value={identity.machineName ?? 'Not reported'} hint="The name it enrolled with" />
+              <Stat label="Agent version" value={identity.agentVersion ?? 'Unknown'} hint="What the build reports" />
+              <Stat label="Last check-in" value={when(identity.lastSeenAt)} hint="A connector that stops checking in is the first thing to notice" />
+            </div>
+          ) : (
+            <p className="muted">
+              Issue an enrollment code below, install the connector on the machine, and it appears here within a
+              minute of enrolling.
+            </p>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Ask the connector to do something"
+          sub="The order is signed and queued here; the connector picks it up on its next check-in, about every 30 seconds."
+        />
+        <CardBody>
+          <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+            {COMMANDS.map((entry) => (
+              <button
+                key={entry.kind}
+                type="button"
+                className="btn"
+                disabled={busy || !identity}
+                title={entry.hint}
+                onClick={() => sendCommand(entry.kind)}
+              >
+                {entry.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={busy || !identity || !newestBuild}
+              title={
+                newestBuild
+                  ? `Install build ${newestBuild.version} from the published link, after checking its SHA-256.`
+                  : 'No build has been published yet.'
+              }
+              onClick={() => newestBuild && sendCommand('update', newestBuild.version)}
+            >
+              {newestBuild ? `Update to ${newestBuild.version}` : 'Update (no build published)'}
+            </button>
+          </div>
+          <p className="small muted" style={{ marginTop: 10 }}>
+            A connector that is switched off keeps the order for six hours (a day for an update), then it expires.
+            Nothing is installed without its checksum matching.
+          </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead title="What was asked, and what came back" sub="Newest first. An order that was never picked up says so instead of looking pending." />
+        <ResourceAlerts resource={commands} what="the command history" />
+        {commands.busy ? (
+          <LoadingState label="Loading the command history" rows={3} />
+        ) : (commands.data ?? []).length === 0 ? (
+          <CardBody>
+            <p className="muted">Nothing has been asked of this connector yet.</p>
+          </CardBody>
+        ) : (
+          <CardBody tight>
+            <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Asked</th>
+                  <th>Outcome</th>
+                  <th>What it said</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(commands.data ?? []).map((command) => {
+                  const version = typeof command.payload.version === 'string' ? command.payload.version : null;
+                  return (
+                  <tr key={command.id}>
+                    <td>
+                      {command.kind}
+                      {command.kind === 'update' && version ? <span className="muted"> {version}</span> : null}
+                    </td>
+                    <td>{when(command.createdAt)}</td>
+                    <td>
+                      <Badge tone={statusTone[command.status]}>{command.status}</Badge>
+                    </td>
+                    <td className="small">
+                      {command.resultMessage ?? (command.status === 'queued' ? 'Waiting for the connector' : '—')}
+                      {command.resultCode ? <span className="muted"> ({command.resultCode})</span> : null}
+                    </td>
+                  </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            </div>
+          </CardBody>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Diagnostic reports"
+          sub="Versions, logs, the last scan and the reason behind the last failure, uploaded on request."
+        />
+        <ResourceAlerts resource={reports} what="the reports" />
+        {reports.busy ? (
+          <LoadingState label="Loading the reports" rows={2} />
+        ) : (reports.data ?? []).length === 0 ? (
+          <CardBody>
+            <p className="muted">No report has been collected yet. Press “Collect a report” above.</p>
+          </CardBody>
+        ) : (
+          <CardBody tight>
+            <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Received</th>
+                  <th>Agent</th>
+                  <th>Size</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {(reports.data ?? []).map((report) => (
+                  <tr key={report.id}>
+                    <td>{when(report.receivedAt)}</td>
+                    <td>{report.agentVersion}</td>
+                    <td>{Math.max(1, Math.round(report.byteSize / 1024))} KB</td>
+                    <td>
+                      <a href={`/sites/${siteId}/connector/reports/${report.id}`}>Open</a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+          </CardBody>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Connector builds"
+          sub="The builds an update may name. The connector checks the SHA-256 before it runs one, and refuses anything else."
+        />
+        <ResourceAlerts resource={releases} what="the build list" />
+        <CardBody>
+          {(releases.data ?? []).length === 0 ? (
+            <p className="muted">No build has been published yet. Paste the link and checksum of the installer below.</p>
+          ) : (
+            <div>
+              {(releases.data ?? []).map((entry) => (
+                <div key={entry.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--line)' }}>
+                  <strong>{entry.version}</strong>{' '}
+                  <span className="muted small">published {when(entry.publishedAt)}</span>
+                  <div className="small muted mono" style={{ wordBreak: 'break-all' }}>
+                    {entry.downloadUrl}
+                  </div>
+                  <div className="small muted mono" style={{ wordBreak: 'break-all' }}>
+                    sha256 {entry.sha256}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form
+            className="form-grid"
+            style={{ marginTop: 12 }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              publishRelease();
+            }}
+          >
+            <Field label="Version" htmlFor="release-version" hint="For example 1.2.0">
+              <input
+                id="release-version"
+                className="input"
+                value={release.version}
+                onChange={(event) => setRelease((draft) => ({ ...draft, version: event.target.value }))}
+                placeholder="1.2.0"
+              />
+            </Field>
+            <Field label="Installer link" htmlFor="release-url" hint="Must be https.">
+              <input
+                id="release-url"
+                className="input"
+                value={release.downloadUrl}
+                onChange={(event) => setRelease((draft) => ({ ...draft, downloadUrl: event.target.value }))}
+                placeholder="https://github.com/…/TechMap.Connector.msi"
+              />
+            </Field>
+            <Field label="SHA-256" htmlFor="release-sha" hint="64 hex characters. The connector refuses a build that does not match.">
+              <input
+                id="release-sha"
+                className="input mono"
+                value={release.sha256}
+                onChange={(event) => setRelease((draft) => ({ ...draft, sha256: event.target.value }))}
+                placeholder="e3b0c442…"
+              />
+            </Field>
+            <div className="row" style={{ alignItems: 'end' }}>
+              <button type="submit" className="btn" disabled={busy}>
+                Publish build
+              </button>
+            </div>
+          </form>
         </CardBody>
       </Card>
     </>

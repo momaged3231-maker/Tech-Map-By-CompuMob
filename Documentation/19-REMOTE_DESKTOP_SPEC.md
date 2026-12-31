@@ -109,6 +109,19 @@ tunnel, whose address changes when the PC restarts).
 Nothing is exposed directly: MeshCentral listens on localhost, the tunnel is the only way in,
 and no router port forwarding is needed.
 
+The tunnel's hostname is also the browser's origin, and it never matches the certificate name
+MeshCentral made for itself, so MeshCentral refuses every websocket with "Invalid origin in HTTP
+request, click to reconnect". The script writes `allowedorigin: true` on the default domain for
+that reason (`webserver.js`, `CheckWebServerOriginName`: `if (domain.allowedorigin === true)
+return true`). A quick tunnel's address changes on every restart, so `true` is the only workable
+value there. A named tunnel on a domain Mo owns has a fixed hostname, and then `allowedorigin`
+can be pinned to that one hostname (an array of hostnames is also accepted) instead of `true`,
+which keeps the check meaningful.
+
+`scripts/remote-desktop/apply-proxy-fix.ps1` does the same rewrite on a PC that is already
+installed: it backs up `C:\TechMapRemote\config.json`, writes the setting, restarts the
+scheduled task and waits for the server to answer. It exists so a fix never means a reinstall.
+
 ## 7. What works, and what is still a stub
 
 **Works, in the code and in tests:**

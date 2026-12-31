@@ -11,7 +11,7 @@ public sealed class CommandSignatureTests
         string payload = "{\"version\":\"1.2.0\"}",
         string kind = "update",
         DateTimeOffset? expiresAt = null,
-        string key = Key)
+        string? key = null)
     {
         var when = (expiresAt ?? DateTimeOffset.UtcNow.AddHours(1)).ToString("yyyy-MM-ddTHH:mm:ss.fffZ");
         var command = new CommandEnvelope
@@ -23,7 +23,7 @@ public sealed class CommandSignatureTests
             Signature = string.Empty,
         };
 
-        return command with { Signature = CommandSignature.Sign(key, CommandSignature.Canonical(command)) };
+        return command with { Signature = CommandSignature.Sign(key ?? Key, CommandSignature.Canonical(command)) };
     }
 
     private static readonly string[] Kinds = { "scan", "report", "restart", "update" };

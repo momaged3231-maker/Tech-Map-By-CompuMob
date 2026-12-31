@@ -15,9 +15,10 @@ import type { EmbedRequest, MeshCentralPort } from '../application/meshcentral.p
  * then shows its own sign-in once per browser session. That is a working product and a worse
  * experience, which is exactly the trade the flag makes visible instead of hiding.
  *
- * The account is one account for now (`MESHCENTRAL_USER_ID`). What it can see is decided by its
- * device group inside MeshCentral; who may open a window at all is decided here, by role and by
- * tenant.
+ * The account is the company's own (`meshcentralUserId` on the request): its device group holds
+ * only that company's machines, so MeshCentral refuses to show anything else even if TechMap were
+ * to ask for it. The shared account (`MESHCENTRAL_USER_ID`) is the fallback for a company that has
+ * not been provisioned yet.
  */
 @Injectable()
 export class MeshCentralEmbed implements MeshCentralPort {
@@ -37,7 +38,7 @@ export class MeshCentralEmbed implements MeshCentralPort {
     }
 
     const token = mintLoginToken({
-      userId: this.config.meshcentralUserId,
+      userId: request.meshcentralUserId ?? this.config.meshcentralUserId,
       keyHex: this.config.loginTokenKey,
     });
     return meshcentralUrl({ baseUrl: base, token, nodeId: request.meshNodeId });

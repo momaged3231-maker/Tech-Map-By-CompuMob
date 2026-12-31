@@ -20,6 +20,11 @@ export interface RemoteDesktopConfig {
   meshcentralUserId: string;
   /** The server's login token key, hex. Null means tokens cannot be minted: sign-in stays manual. */
   loginTokenKey: string | null;
+  /**
+   * The MeshCentral administrator TechMap acts as when it creates a company's device group and
+   * account. Only used for provisioning; sessions are opened as the company's own account.
+   */
+  adminUserId: string;
 }
 
 export const REMOTE_DESKTOP_CONFIG = Symbol('REMOTE_DESKTOP_CONFIG');
@@ -32,14 +37,17 @@ export function remoteDesktopConfigFrom(source: {
   MESHCENTRAL_URL?: string | undefined;
   MESHCENTRAL_USER_ID?: string | undefined;
   MESHCENTRAL_LOGIN_TOKEN_KEY?: string | undefined;
+  MESHCENTRAL_ADMIN_USER_ID?: string | undefined;
 }): RemoteDesktopConfig {
   const url = source.MESHCENTRAL_URL?.trim();
   const userId = source.MESHCENTRAL_USER_ID?.trim();
   const tokenKey = source.MESHCENTRAL_LOGIN_TOKEN_KEY?.trim();
+  const adminUserId = source.MESHCENTRAL_ADMIN_USER_ID?.trim();
   return {
     enabled: source.REMOTE_DESKTOP_ENABLED?.trim().toLowerCase() === 'true',
     meshcentralUrl: url ? url.replace(/\/+$/, '') : null,
     meshcentralUserId: userId && userId !== '' ? userId : 'user//techmap',
     loginTokenKey: tokenKey && tokenKey !== '' ? tokenKey : null,
+    adminUserId: adminUserId && adminUserId !== '' ? adminUserId : 'user//admin',
   };
 }

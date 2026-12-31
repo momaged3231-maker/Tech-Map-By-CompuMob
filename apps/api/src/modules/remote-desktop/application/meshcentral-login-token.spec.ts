@@ -1,5 +1,5 @@
 import { createDecipheriv, randomBytes } from 'node:crypto';
-import { meshcentralUrl, mintLoginToken, normaliseNodeId } from './meshcentral-login-token';
+import { encodeAuthCookie, meshcentralUrl, mintLoginToken, normaliseNodeId } from './meshcentral-login-token';
 
 /**
  * The token and the address, tested against the format MeshCentral itself uses.
@@ -79,5 +79,23 @@ describe('normaliseNodeId', () => {
     expect(normaliseNodeId(null)).toBeNull();
     expect(normaliseNodeId('')).toBeNull();
     expect(normaliseNodeId('node//')).toBeNull();
+  });
+});
+
+describe('encodeAuthCookie', () => {
+  it('carries the admin user, the empty domain and a creation time', () => {
+    const now = new Date('2026-12-31T10:00:00.000Z');
+    const cookie = encodeAuthCookie({ userId: 'user//admin', keyHex, now });
+    const key = Buffer.from(keyHex, 'hex');
+    const raw = Buffer.from(cookie.replace(/@/g, '+').replace(/\$/g, '/'), 'base64');
+    const decipher = createDecipheriv('aes-256-gcm', key.subarray(0, 32), raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const payload = JSON.parse(decipher.update(raw.subarray(28)).toString('utf8') + decipher.final('utf8'));
+    expect(payload).toEqual({ userid: 'user//admin', domainid: '', time: Math.floor(now.getTime() / 1000) });
+  });
+
+  it('uses the same URL-safe alphabet as the login token', () => {
+    const cookie = encodeAuthCookie({ userId: 'user//admin', keyHex });
+    expect(cookie).not.toMatch(/[+/]/);
   });
 });

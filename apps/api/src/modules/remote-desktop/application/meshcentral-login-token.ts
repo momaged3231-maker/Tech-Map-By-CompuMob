@@ -87,3 +87,30 @@ export function normaliseNodeId(value: string | null | undefined): string | null
   const id = slash === -1 ? trimmed : trimmed.slice(slash + 1);
   return id.length > 0 ? id : null;
 }
+
+/**
+ * The server-to-server cookie: proof to MeshCentral's control socket that this process may act
+ * as an administrator.
+ *
+ * Same cipher and the same key as the login token, a different payload - MeshCentral's own
+ * `encodeCookie`, which its admin console uses. `time` is part of the payload, not decoration:
+ * a cookie without it is answered with `noauth`, which is how this was found.
+ */
+export function encodeAuthCookie(input: { userId: string; keyHex: string; now?: Date }): string {
+  const key = Buffer.from(input.keyHex.trim(), 'hex');
+  if (key.length < 32) {
+    throw new Error('MESHCENTRAL_LOGIN_TOKEN_KEY must be at least 32 bytes of hex');
+  }
+  const payload = JSON.stringify({
+    userid: input.userId,
+    domainid: '',
+    time: Math.floor((input.now?.getTime() ?? Date.now()) / 1000),
+  });
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key.subarray(0, 32), iv);
+  const ciphertext = Buffer.concat([cipher.update(payload, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), ciphertext])
+    .toString('base64')
+    .replace(/\+/g, '@')
+    .replace(/\//g, '$');
+}

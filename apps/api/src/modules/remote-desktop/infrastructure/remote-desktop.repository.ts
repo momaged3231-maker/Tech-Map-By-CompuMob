@@ -17,6 +17,13 @@ export interface RemoteSession {
   endedReason: string | null;
 }
 
+export interface TenantWorkspaceRow {
+  /** The company's name, as the device group in MeshCentral is named after it. */
+  tenantName: string;
+  /** The group and account stored last time, if provisioning has run for this company. */
+  workspace: { meshId: string; username: string } | null;
+}
+
 export interface AssetForRemote {
   id: string;
   name: string;
@@ -77,6 +84,47 @@ export class RemoteDesktopRepository {
     );
     const row = result.rows[0];
     return row ? { id: row.id, name: row.name, siteId: row.site_id, meshNodeId: row.mesh_node_id } : null;
+  }
+
+  /**
+   * The company's row and its MeshCentral group, if it has one. Null means the tenant row itself
+   * is missing, which the service treats as "nothing to provision against" rather than as an
+   * error: the session insert will refuse the row anyway.
+   */
+  async tenantWorkspace(client: PoolClient, tenantId: string): Promise<TenantWorkspaceRow | null> {
+    const result = await client.query<{
+      name: string;
+      meshcentral_mesh_id: string | null;
+      meshcentral_username: string | null;
+    }>(
+      `select name, meshcentral_mesh_id, meshcentral_username
+         from tenants
+        where id = $1`,
+      [tenantId],
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      tenantName: row.name,
+      workspace:
+        row.meshcentral_mesh_id && row.meshcentral_username
+          ? { meshId: row.meshcentral_mesh_id, username: row.meshcentral_username }
+          : null,
+    };
+  }
+
+  /** Records the company's group and account, so the next session does not provision again. */
+  async saveTenantWorkspace(
+    client: PoolClient,
+    tenantId: string,
+    workspace: { meshId: string; username: string },
+  ): Promise<void> {
+    await client.query(
+      `update tenants
+          set meshcentral_mesh_id = $2, meshcentral_username = $3
+        where id = $1`,
+      [tenantId, workspace.meshId, workspace.username],
+    );
   }
 
   async insert(

@@ -126,7 +126,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
         {
             await PatchAsync(
                 session,
-                $"/rest/interface/wireless/{Uri.EscapeDataString(Id(chosen))}",
+                $"/rest/interface/wireless/{Uri.EscapeDataString(EntryId(chosen))}",
                 new JsonObject { ["ssid"] = ssid },
                 cancellationToken);
         }
@@ -144,7 +144,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
 
             await PatchAsync(
                 session,
-                $"/rest/interface/wireless/security-profiles/{Uri.EscapeDataString(Id(profile))}",
+                $"/rest/interface/wireless/security-profiles/{Uri.EscapeDataString(EntryId(profile))}",
                 new JsonObject { ["wpa2-pre-shared-key"] = password },
                 cancellationToken);
         }
@@ -172,7 +172,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
 
         await PatchAsync(
             session,
-            $"/rest/ip/dhcp-server/lease/{Uri.EscapeDataString(Id(lease))}",
+            $"/rest/ip/dhcp-server/lease/{Uri.EscapeDataString(EntryId(lease))}",
             new JsonObject { ["comment"] = name },
             cancellationToken);
 
@@ -241,7 +241,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
             Convert.ToBase64String(Encoding.UTF8.GetBytes(raw)));
     }
 
-    private static string Id(JsonObject entry) => Str(entry, ".id") ?? string.Empty;
+    private static string EntryId(JsonObject entry) => Str(entry, ".id") ?? string.Empty;
 
     private static string? PayloadString(RouterCommand command, string key) =>
         command.Payload.TryGetValue(key, out var value) ? value?.ToString() : null;

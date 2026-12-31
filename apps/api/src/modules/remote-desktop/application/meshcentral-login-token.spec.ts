@@ -16,7 +16,7 @@ function decode(token: string, keyHex: string): Record<string, unknown> {
   const raw = Buffer.from(token.replace(/@/g, '+').replace(/\$/g, '/'), 'base64');
   const decipher = createDecipheriv('aes-256-gcm', key.subarray(0, 32), raw.subarray(0, 12));
   decipher.setAuthTag(raw.subarray(12, 28));
-  return JSON.parse(decipher.update(raw.subarray(28), 'binary', 'utf8') + decipher.final('utf8'));
+  return JSON.parse(decipher.update(raw.subarray(28)).toString('utf8') + decipher.final('utf8'));
 }
 
 const keyHex = randomBytes(80).toString('hex');

@@ -1,7 +1,19 @@
 import { IsIn, IsInt, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min } from 'class-validator';
 
-/** The four things the server may ask a connector to do. Nothing else is accepted. */
-export const COMMAND_KINDS = ['scan', 'report', 'restart', 'update'] as const;
+/**
+ * What the server may ask a connector to do. Nothing else is accepted.
+ *
+ * The two device kinds carry what to change, never how to get in: the router's credentials stay
+ * on the connector, in its own configuration, and are not part of an order.
+ */
+export const COMMAND_KINDS = [
+  'scan',
+  'report',
+  'restart',
+  'update',
+  'device_rename',
+  'device_wifi',
+] as const;
 export type CommandKindDto = (typeof COMMAND_KINDS)[number];
 
 export class QueueCommandDto {
@@ -13,6 +25,42 @@ export class QueueCommandDto {
   @IsString()
   @MaxLength(20)
   version?: string;
+
+  /** The router's device key, as the connector stores it. Required by both device kinds. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  deviceKey?: string;
+
+  /** The MAC address of the device to rename. Required by device_rename. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  mac?: string;
+
+  /** The new name. Required by device_rename. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 80)
+  name?: string;
+
+  /** The new network name. Required by device_wifi unless a new password is given. */
+  @IsOptional()
+  @IsString()
+  @Length(1, 32)
+  ssid?: string;
+
+  /** The new Wi-Fi key. Required by device_wifi unless a new SSID is given. */
+  @IsOptional()
+  @IsString()
+  @Length(8, 63)
+  wifiPassword?: string;
+
+  /** Which wireless interface, when the router has more than one. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  wirelessInterface?: string;
 }
 
 export class CommandResultDto {

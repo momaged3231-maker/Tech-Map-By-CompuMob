@@ -177,7 +177,16 @@ export class ConnectorControlService {
   async queueCommand(
     context: RequestContext,
     siteId: string,
-    input: { kind: CommandKind; version?: string | null },
+    input: {
+      kind: CommandKind;
+      version?: string | null;
+      deviceKey?: string | null;
+      mac?: string | null;
+      name?: string | null;
+      ssid?: string | null;
+      wifiPassword?: string | null;
+      wirelessInterface?: string | null;
+    },
   ): Promise<CommandView> {
     ConnectorControlService.assertOwner(context);
 
@@ -194,6 +203,9 @@ export class ConnectorControlService {
       }
 
       let payload = '{}';
+      if (input.kind === 'device_rename' || input.kind === 'device_wifi') {
+        payload = JSON.stringify(deviceOrder({ ...input, kind: input.kind }));
+      }
       if (input.kind === 'update') {
         const release = input.version
           ? await this.repository.findRelease(client, input.version)
@@ -494,4 +506,66 @@ export class ConnectorControlService {
       },
     );
   }
+}
+
+/**
+ * What a device order carries, and what it refuses to carry.
+ *
+ * Only the change itself. The router's address and credentials stay on the connector: an order
+ * that named them would put a client's router password in a queue, a log and a database, and
+ * the connector already knows how to reach its own network.
+ *
+ * A missing field is refused here, at the moment a person asks, rather than sent to a connector
+ * that would fail it minutes later with a message nobody is watching.
+ */
+function deviceOrder(input: {
+  kind: 'device_rename' | 'device_wifi';
+  deviceKey?: string | null;
+  mac?: string | null;
+  name?: string | null;
+  ssid?: string | null;
+  wifiPassword?: string | null;
+  wirelessInterface?: string | null;
+}): Record<string, string> {
+  const deviceKey = input.deviceKey?.trim();
+  if (!deviceKey) {
+    throw new BadRequestException({
+      code: 'DEVICE_KEY_REQUIRED',
+      message: 'Say which router on the site this is for',
+    });
+  }
+
+  if (input.kind === 'device_rename') {
+    const mac = input.mac?.trim();
+    const name = input.name?.trim();
+    if (!mac || !name) {
+      throw new BadRequestException({
+        code: 'DEVICE_RENAME_INCOMPLETE',
+        message: 'A rename needs the device MAC address and the new name',
+      });
+    }
+    return { deviceKey, mac, name };
+  }
+
+  const ssid = input.ssid?.trim();
+  const password = input.wifiPassword ?? null;
+  if (!ssid && !password) {
+    throw new BadRequestException({
+      code: 'DEVICE_WIFI_EMPTY',
+      message: 'A Wi-Fi change needs a new network name, a new password, or both',
+    });
+  }
+  if (password !== null && password.length < 8) {
+    throw new BadRequestException({
+      code: 'DEVICE_WIFI_PASSWORD_SHORT',
+      message: 'A Wi-Fi password must be at least 8 characters, or the router will refuse it',
+    });
+  }
+
+  const order: Record<string, string> = { deviceKey };
+  if (ssid) order.ssid = ssid;
+  if (password !== null) order.password = password;
+  const wirelessInterface = input.wirelessInterface?.trim();
+  if (wirelessInterface) order.interface = wirelessInterface;
+  return order;
 }

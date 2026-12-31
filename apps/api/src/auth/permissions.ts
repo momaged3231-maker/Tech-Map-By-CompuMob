@@ -16,7 +16,8 @@ export type Resource =
   | 'membership'
   | 'audit'
   | 'credential'
-  | 'router';
+  | 'router'
+  | 'remote';
 export type Action = 'read' | 'create' | 'update';
 
 /**
@@ -119,6 +120,14 @@ const MATRIX: Readonly<Record<Resource, Readonly<Record<Action, readonly string[
     read: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer', 'technician', 'viewer', 'auditor'],
     create: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
     update: ['tenant_owner', 'tenant_admin', 'it_manager', 'engineer'],
+  },
+  // Remote desktop: opening a window into a client's machine is an owner's or an admin's act,
+  // not an engineer's. Reading is the same two roles, because the only thing to read is the
+  // session the person themselves just opened. Every session is audited in the service.
+  remote: {
+    read: ['tenant_owner', 'tenant_admin'],
+    create: ['tenant_owner', 'tenant_admin'],
+    update: ['tenant_owner', 'tenant_admin'],
   },
 };
 

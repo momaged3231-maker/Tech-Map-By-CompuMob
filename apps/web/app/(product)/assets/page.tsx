@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ASSET_CATEGORIES,
   ASSET_SPEC_FIELDS,
@@ -18,7 +19,8 @@ import { categoryLabel } from '@/lib/asset-category';
 import { presenceLabel, presenceTone, presenceWhen } from '@/lib/asset-presence';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
-import { readApiError, usePagedApi } from '@/lib/use-api';
+import { REMOTE_CONFIG_PATH, remoteAvailable, type RemoteDesktopConfig } from '@/lib/remote-desktop';
+import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
 import { RowMenu } from '@/components/ui/menu';
@@ -133,6 +135,13 @@ export default function AssetsPage() {
   );
   const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
+  // Remote desktop is asked about once per screen: the API owns the flag, the MeshCentral
+  // address and the role check, so this only decides whether a button is drawn.
+  const router = useRouter();
+  const remoteConfig = useApi<RemoteDesktopConfig>(REMOTE_CONFIG_PATH);
+  const remoteReady = remoteAvailable(remoteConfig.data);
+  const [remoteBusy, setRemoteBusy] = useState('');
+
   const [assetId, setAssetId] = useState('');
   const interfaces = usePagedApi<NetInterface>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
   const [interfaceId, setInterfaceId] = useState('');
@@ -167,6 +176,28 @@ export default function AssetsPage() {
   const [newManufacturer, setNewManufacturer] = useState('');
   const [newModel, setNewModel] = useState('');
   const [message, setMessage] = useState('');
+
+  async function openRemote(asset: Asset) {
+    setRemoteBusy(asset.id);
+    setMessage('');
+    try {
+      const response = await apiFetch('/api/v1/remote-desktop/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ assetId: asset.id }),
+      });
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setMessage(problem.message ?? 'The remote session could not be opened.');
+        return;
+      }
+      const body = (await response.json()) as { data?: { id?: string } };
+      if (body.data?.id) router.push(`/remote/${body.data.id}`);
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    } finally {
+      setRemoteBusy('');
+    }
+  }
 
   // A different manufacturer is a different model list: forget the pick that belonged to the old
   // one, so a saved asset can never carry a model from another manufacturer.
@@ -891,6 +922,16 @@ export default function AssetsPage() {
                           >
                             Interfaces
                           </button>
+                          {remoteReady ? (
+                            <button
+                              type="button"
+                              className="btn btn--sm"
+                              disabled={remoteBusy === asset.id}
+                              onClick={() => void openRemote(asset)}
+                            >
+                              {remoteBusy === asset.id ? 'Opening…' : 'Remote'}
+                            </button>
+                          ) : null}
                           <RowMenu label={`More actions for ${asset.assetTag}`}>
                             <Link href={`/assets/${asset.id}`}>Open asset</Link>
                             <button

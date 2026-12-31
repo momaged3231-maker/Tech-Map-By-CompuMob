@@ -20,6 +20,7 @@ import { AssetHistoryModule } from './modules/asset-history/asset-history.module
 import { WorkModule } from './modules/work/work.module';
 import { RouterManagementModule } from './modules/router-management/router-management.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
+import { RemoteDesktopModule } from './modules/remote-desktop/remote-desktop.module';
 
 /**
  * Root composition module.
@@ -50,6 +51,7 @@ import { TenancyModule } from './modules/tenancy/tenancy.module';
     WorkModule,
     RouterManagementModule,
     TenancyModule,
+    RemoteDesktopModule,
   ],
 })
 export class AppModule {}

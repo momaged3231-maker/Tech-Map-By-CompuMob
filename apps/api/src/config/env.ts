@@ -56,6 +56,11 @@ export const apiEnvSchema = z.object({
   // DATABASE_SSL=disable is for a local server only, the Supabase pooler needs TLS.
   DATABASE_URL: z.string().min(1).optional(),
   DATABASE_SSL: z.enum(['require', 'disable']).default('require'),
+  // Remote desktop. Off unless this is exactly 'true', so a deployment that has not been set
+  // up for it answers 503 and the web app shows no button. MESHCENTRAL_URL is the base of the
+  // MeshCentral server the window loads, e.g. https://remote.example.com.
+  REMOTE_DESKTOP_ENABLED: z.string().optional(),
+  MESHCENTRAL_URL: z.string().url().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

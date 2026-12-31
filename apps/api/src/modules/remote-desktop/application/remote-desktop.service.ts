@@ -5,10 +5,10 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { AUDIT_PORT, type AuditPort } from '../../audit/audit.port';
-import { assertCan } from '../../auth/permissions';
-import { claimsFor, type RequestContext } from '../../common/request-context';
-import { UnitOfWork } from '../../database/unit-of-work';
+import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
+import { assertCan } from '../../../auth/permissions';
+import { claimsFor, type RequestContext } from '../../../common/request-context';
+import { UnitOfWork } from '../../../database/unit-of-work';
 import { REMOTE_DESKTOP_CONFIG, REMOTE_SESSION_HOURS, type RemoteDesktopConfig } from '../remote-desktop.config';
 import { MESHCENTRAL_PORT, type MeshCentralPort } from './meshcentral.port';
 import { RemoteDesktopRepository, type RemoteSession } from '../infrastructure/remote-desktop.repository';

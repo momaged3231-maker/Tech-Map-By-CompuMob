@@ -173,6 +173,14 @@
 **Status:** Taken by the build at the product owner's instruction.
 **Record:** migration `20261231040000_customer_contact_location.sql`, `apps/api/src/modules/customers/application/geo.ts`, `apps/web/lib/maps.ts`.
 
+## ADR-0037 — The asset lists show the address and the connector's state, not the generated tag
+**Decision:** every list that led with the generated asset tag (assets, a site's assets, a customer's site assets) drops that column. In its place the list shows the device's IP address and what the connector last observed of it: `online` when the device appeared in the newest finished discovery run for its site, `offline` with when it was last seen when it was reported before but missed since, and "Never seen by the connector" when no run has ever reported it. The tag is untouched: still on the asset row, still on the asset's own page, still immutable. Sorting is by name (the new default) or creation time; search covers the tag, the name and the address.
+**Why:** the product owner asked on 2026-12-31 for the generated tag to come out of the lists and the device's real address and real state to take its place, because the tag is a number the system invented and the address and the state are what an operator acts on.
+**What it does not do:** it does not store a presence column, so the state is never stale in the database: it is derived from the connector's own rows every time the list is read. It does not invent an address for a documented device nobody has scanned: that row shows a dash, and its state says the connector has never seen it.
+**Judgement calls worth a second look:** the address falls back to the address the connector reported (`discovery_candidates.last_address`) when the device has no interface address, because a connector-accepted device has no interfaces; and the address is read from the primary address on the asset's interfaces first, so a documented device keeps the address somebody typed.
+**Status:** Taken by the build at the product owner's instruction.
+**Record:** migration `20261231060000_asset_scan_state.sql`, `apps/api/src/modules/inventory/infrastructure/asset.repository.ts`, `apps/api/src/modules/inventory/infrastructure/asset-presence.ts`, `apps/web/lib/asset-presence.ts`, `tests/db/asset-scan.test.mjs`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

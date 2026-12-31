@@ -9,11 +9,13 @@ import {
   INTERFACE_KINDS,
   activeSpecFields,
   type AssetCategory,
+  type AssetScanState,
   type AssetSpecs,
   type AssetStatus,
   type InterfaceKind,
 } from '@techmap/contracts';
 import { categoryLabel } from '@/lib/asset-category';
+import { presenceLabel, presenceTone, presenceWhen } from '@/lib/asset-presence';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
@@ -80,6 +82,8 @@ interface Asset {
   name: string;
   status: AssetStatus;
   provenance: string;
+  ipAddress: string | null;
+  scan: AssetScanState;
   manufacturerId: string | null;
   modelId: string | null;
   serialNumber: string | null;
@@ -776,11 +780,12 @@ export default function AssetsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th scope="col">Tag</th>
+                    <th scope="col">IP address</th>
                     <th scope="col">Name</th>
                     <th scope="col">Type</th>
                     <th scope="col">Site</th>
                     <th scope="col">Status</th>
+                    <th scope="col">Connector</th>
                     <th scope="col">Serial</th>
                     <th scope="col" className="table__actions">
                       Actions
@@ -790,12 +795,12 @@ export default function AssetsPage() {
                 <tbody>
                   {rows.map((asset) => (
                     <tr key={asset.id}>
-                      <th scope="row" data-label="Tag">
-                        <Link className="mono" href={`/assets/${asset.id}`}>
-                          {asset.assetTag}
-                        </Link>
+                      <th scope="row" data-label="IP address" className="mono" dir="ltr">
+                        {asset.ipAddress ?? '—'}
                       </th>
-                      <td data-label="Name">{asset.name}</td>
+                      <td data-label="Name">
+                        <Link href={`/assets/${asset.id}`}>{asset.name}</Link>
+                      </td>
                       <td data-label="Type">
                         <Badge tone={asset.category === 'other' ? 'muted' : 'info'}>{categoryLabel(asset.category)}</Badge>
                       </td>
@@ -804,6 +809,13 @@ export default function AssetsPage() {
                       </td>
                       <td data-label="Status">
                         <StatusPill status={asset.status} />
+                      </td>
+                      <td data-label="Connector">
+                        <span title={presenceWhen(asset.scan)}>
+                          <Badge tone={presenceTone(asset.scan)} dot>
+                            {presenceLabel(asset.scan)}
+                          </Badge>
+                        </span>
                       </td>
                       <td data-label="Serial" className="mono muted">
                         {asset.serialNumber ?? '—'}

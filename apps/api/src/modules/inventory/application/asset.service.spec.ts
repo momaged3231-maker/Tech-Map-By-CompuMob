@@ -22,6 +22,8 @@ const asset = {
   name: 'Core switch',
   status: 'active' as const,
   provenance: 'documented' as const,
+  ipAddress: '10.20.30.4',
+  scan: { presence: 'online' as const, lastSeenAt: '2026-12-31T00:00:00.000Z' },
   manufacturerId: null,
   modelId: null,
   serialNumber: null,

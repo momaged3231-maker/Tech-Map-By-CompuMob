@@ -80,15 +80,13 @@ export class ConnectorControlRepository {
     client: PoolClient,
     tokenId: string,
   ): Promise<{ value: string; sealed: boolean } | null> {
-    const { rows } = await client.query<{ command_signing_key: string | null; command_signing_key_sealed: boolean }>(
-      `select command_signing_key, command_signing_key_sealed
-         from connector_tokens
-        where id = $1`,
+    const { rows } = await client.query<{ sealed_key: string; sealed: boolean }>(
+      'select sealed_key, sealed from connector_command_keys where token_id = $1',
       [tokenId],
     );
     const row = rows[0];
-    if (!row || !row.command_signing_key) return null;
-    return { value: row.command_signing_key, sealed: row.command_signing_key_sealed };
+    if (!row) return null;
+    return { value: row.sealed_key, sealed: row.sealed };
   }
 
   /**
@@ -98,15 +96,13 @@ export class ConnectorControlRepository {
    */
   async claimSigningKey(
     client: PoolClient,
-    tokenId: string,
-    value: string,
-    sealed: boolean,
+    input: { tokenId: string; tenantId: string; siteId: string; value: string; sealed: boolean },
   ): Promise<boolean> {
     const { rowCount } = await client.query(
-      `update connector_tokens
-          set command_signing_key = $2, command_signing_key_sealed = $3
-        where id = $1 and command_signing_key is null`,
-      [tokenId, value, sealed],
+      `insert into connector_command_keys (token_id, tenant_id, site_id, sealed_key, sealed)
+       values ($1, $2, $3, $4, $5)
+       on conflict (token_id) do nothing`,
+      [input.tokenId, input.tenantId, input.siteId, input.value, input.sealed],
     );
     return (rowCount ?? 0) > 0;
   }

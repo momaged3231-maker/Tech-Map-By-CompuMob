@@ -79,8 +79,8 @@ function harness(options: { token?: boolean; release?: ReleaseRow | null; queued
     listCommands: async () => [commandRow()],
     expireCommands: async () => 0,
     readSigningKey: async () => stored,
-    claimSigningKey: async (_client: PoolClient, _id: string, value: string, sealed: boolean) => {
-      stored = { value, sealed };
+    claimSigningKey: async (_client: PoolClient, input: { value: string; sealed: boolean }) => {
+      stored = { value: input.value, sealed: input.sealed };
       return true;
     },
     nextQueued: async () => options.queued ?? null,

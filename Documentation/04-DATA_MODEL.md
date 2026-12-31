@@ -91,7 +91,7 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 
 Four objects, additive in `20261231070000_connector_control_channel.sql`:
 
-- `connector_tokens.command_signing_key` / `command_signing_key_sealed` — the per-connector HMAC key its orders are signed with, and whether it is sealed with the API credential keyring.
+- `connector_command_keys` — the per-connector HMAC key its orders are signed with (`sealed_key`, and `sealed` saying whether it is sealed with the API credential keyring). One row per connector, written once, no update and no delete.
 - `connector_commands` — one row per order: `kind` (`scan`, `report`, `restart`, `update`), the exact signed `payload` text (not jsonb: jsonb reorders keys and a signature over a reordered document fails), `status` (`queued`, `delivered`, `succeeded`, `failed`, `expired`), who queued it, when it expires, when it was picked up and what came back (`result_code`, `result_message`).
 - `connector_reports` — the diagnostic bundles an agent uploads: `summary` (the numbers a list shows), `payload` (the bundle), `byte_size`, and the `command_id` that asked for it when one did. Capped at 256 KB by the API.
 - `connector_releases` — the builds an update may name: `version` (unique), `download_url` (https only), `sha256`, who published it and from which tenant. Not tenant data: every customer runs the same product, so it is readable by any signed-in person and published by an owner or admin.

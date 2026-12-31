@@ -22,14 +22,22 @@
 -- Nothing here replaces the heartbeat: the heartbeat is the agent saying what it is doing, and
 -- this is the server asking it to do one more thing.
 
-alter table connector_tokens
-  add column if not exists command_signing_key text,
-  add column if not exists command_signing_key_sealed boolean not null default false;
+-- The key lives in its own table rather than as a column on the credential row: a secret
+-- that can be re-issued without touching the credential is easier to reason about, and this
+-- table is owned by the migration role, so applying it needs no elevated rights.
+create table connector_command_keys (
+  token_id uuid primary key references connector_tokens (id) on delete restrict,
+  tenant_id uuid not null references tenants (id) on delete restrict,
+  site_id uuid not null,
+  sealed_key text not null check (length(sealed_key) > 0),
+  sealed boolean not null default false,
+  created_at timestamptz not null default now(),
+  constraint connector_command_keys_site_fkey
+    foreign key (site_id, tenant_id) references sites (id, tenant_id) on delete restrict
+);
 
-comment on column connector_tokens.command_signing_key is
-  'Base64 of the HMAC key this connector''s commands are signed with. Sealed with the API credential keyring when one is configured (command_signing_key_sealed), so a read-only copy of the database cannot mint commands.';
-comment on column connector_tokens.command_signing_key_sealed is
-  'True when command_signing_key is AES-GCM sealed rather than base64 key material.';
+comment on table connector_command_keys is
+  'The HMAC key one connector''s orders are signed with. Sealed with the API credential keyring when one is configured (sealed), so a read-only copy of the database cannot mint orders.';
 
 create table connector_commands (
   id uuid primary key default gen_random_uuid(),
@@ -97,24 +105,32 @@ create table connector_releases (
 comment on table connector_releases is
   'Connector builds an update order may name. The checksum is what the agent verifies before it runs the installer, and it is inside the signed payload.';
 
+alter table connector_command_keys enable row level security;
 alter table connector_commands enable row level security;
 alter table connector_reports enable row level security;
 alter table connector_releases enable row level security;
 
-revoke all on connector_commands from public;
+revoke all on connector_command_keys from public;
 revoke all on connector_reports from public;
 revoke all on connector_releases from public;
 
 do $$
 begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
-    execute 'revoke all on connector_commands, connector_reports, connector_releases from anon';
+    execute 'revoke all on connector_command_keys, connector_commands, connector_reports, connector_releases from anon';
   end if;
   if exists (select 1 from pg_roles where rolname = 'authenticated') then
-    execute 'revoke all on connector_commands, connector_reports, connector_releases from authenticated';
+    execute 'revoke all on connector_command_keys, connector_commands, connector_reports, connector_releases from authenticated';
   end if;
 end;
 $$;
+
+create policy connector_command_keys_select_tenant on connector_command_keys
+  for select to authenticated using (tenant_id = current_tenant_id());
+-- Written once, when the connector first asks for work. There is no update policy and no
+-- delete: a key that could be quietly replaced is a key that can be quietly forged with.
+create policy connector_command_keys_insert_tenant on connector_command_keys
+  for insert to authenticated with check (tenant_id = current_tenant_id());
 
 create policy connector_commands_select_tenant on connector_commands
   for select to authenticated using (tenant_id = current_tenant_id());
@@ -140,6 +156,7 @@ create policy connector_releases_select_authenticated on connector_releases
 create policy connector_releases_insert_tenant on connector_releases
   for insert to authenticated with check (published_tenant_id = current_tenant_id());
 
+grant select, insert on connector_command_keys to authenticated;
 grant select, insert, update on connector_commands to authenticated;
 grant select, insert on connector_reports to authenticated;
 grant select, insert on connector_releases to authenticated;

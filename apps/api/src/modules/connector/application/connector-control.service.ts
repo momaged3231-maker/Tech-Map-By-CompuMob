@@ -342,12 +342,13 @@ export class ConnectorControlService {
             tokenId: connector.tokenId,
             keyring: this.keyring(),
           });
-          const claimed = await this.repository.claimSigningKey(
-            client,
-            connector.tokenId,
-            sealed.value,
-            sealed.sealed,
-          );
+          const claimed = await this.repository.claimSigningKey(client, {
+            tokenId: connector.tokenId,
+            tenantId: connector.tenantId,
+            siteId: connector.siteId,
+            value: sealed.value,
+            sealed: sealed.sealed,
+          });
           if (claimed) {
             handOver = key.toString('base64');
             stored = { value: sealed.value, sealed: sealed.sealed };

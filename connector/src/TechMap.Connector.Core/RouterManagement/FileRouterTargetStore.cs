@@ -72,7 +72,8 @@ public sealed class FileRouterTargetStore : IRouterTargetStore
                         row.BaseUrl,
                         string.IsNullOrWhiteSpace(row.DriverId) ? "mikrotik-routeros" : row.DriverId!,
                         row.Username,
-                        row.Password))
+                        row.Password,
+                        row.ApiKey))
                     .ToList();
             }
             catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException)
@@ -101,5 +102,6 @@ public sealed class FileRouterTargetStore : IRouterTargetStore
         public string? DriverId { get; set; }
         public string? Username { get; set; }
         public string? Password { get; set; }
+        public string? ApiKey { get; set; }
     }
 }

@@ -232,3 +232,18 @@ describe('RemoteDesktopService per-company isolation', () => {
     expect(embedRequests).toHaveLength(0);
   });
 });
+
+describe('RemoteDesktopService agent invite', () => {
+  it('hands out a link for the company own group', async () => {
+    const { service } = harness({ storedWorkspace: { meshId: 'mesh//acme', username: 'tm-tenant1' } });
+    await expect(service.agentInvite(owner)).resolves.toEqual({
+      url: 'https://remote.example.com/?invite=1',
+      hours: 24,
+    });
+  });
+
+  it('is refused to anybody who may not open a session', async () => {
+    const { service } = harness();
+    await expect(service.agentInvite(engineer)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

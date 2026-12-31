@@ -59,11 +59,14 @@ export class MeshCentralAdmin implements MeshCentralAdminPort {
     }
   }
 
-  /** The link a machine in this company's group installs the agent from. */
-  async inviteLink(meshId: string): Promise<string> {
+  /**
+   * The link a machine in this company's group installs the agent from. The link carries the
+   * group and a one-time invitation cookie, so the person installing it needs no account.
+   */
+  async inviteLink(meshId: string, hours = 24): Promise<string> {
     const session = await this.connect(this.adminCookie());
     try {
-      const reply = await session.call('generateinvitelink', { meshid: meshId });
+      const reply = await session.call('createInviteLink', { meshid: meshId, expire: hours, flags: 0 });
       const url = reply.url;
       if (typeof url !== 'string' || url === '') {
         throw new ServiceUnavailableException({

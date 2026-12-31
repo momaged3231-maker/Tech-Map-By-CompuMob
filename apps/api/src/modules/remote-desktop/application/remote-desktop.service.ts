@@ -133,6 +133,30 @@ export class RemoteDesktopService {
   }
 
   /**
+   * The link another machine in this company installs the agent from.
+   *
+   * This is what makes the connector useful beyond the one PC it runs on: the person at the
+   * client's site opens this link on any other Windows machine (or the connector opens it for
+   * them, over WinRM, once that lands) and the machine joins this company's own device group -
+   * never another company's, and never the shared account.
+   */
+  async agentInvite(context: RequestContext, hours = 24): Promise<{ url: string; hours: number }> {
+    this.assertEnabled();
+    assertCan(context.role, 'remote', 'create');
+
+    return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const workspace = await this.ensureWorkspace(client, context.tenantId);
+      if (!workspace) {
+        throw new ServiceUnavailableException({
+          message: 'This company has no MeshCentral group yet',
+          code: 'REMOTE_DESKTOP_PROVISION_FAILED',
+        });
+      }
+      return { url: await this.meshcentralAdmin.inviteLink(workspace.meshId, hours), hours };
+    });
+  }
+
+  /**
    * One session, for the page that is showing it.
    *
    * The person who opened it may read it, and so may an owner or an admin - the same two

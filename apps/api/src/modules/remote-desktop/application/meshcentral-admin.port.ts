@@ -32,7 +32,7 @@ export interface MeshCentralAdminPort {
   }): Promise<TenantWorkspace>;
 
   /** The link a machine installs the agent from, scoped to this company's group. */
-  inviteLink(meshId: string): Promise<string>;
+  inviteLink(meshId: string, hours?: number): Promise<string>;
 }
 
 export const MESHCENTRAL_ADMIN_PORT = Symbol('MESHCENTRAL_ADMIN_PORT');

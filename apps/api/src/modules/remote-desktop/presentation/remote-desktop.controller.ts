@@ -56,6 +56,14 @@ export class RemoteDesktopController {
     return { data: this.service.configFor(context) };
   }
 
+  @Get('agent-invite')
+  @ApiOperation({ summary: 'The link another machine installs the agent from. Owner or admin only.' })
+  @ApiOkResponse({ description: 'A one-time invitation link for this company\'s device group' })
+  async agentInvite(@Req() request: AuthenticatedRequest): Promise<{ data: { url: string; hours: number } }> {
+    const context = await this.context(request);
+    return { data: await this.service.agentInvite(context) };
+  }
+
   @Post('sessions')
   @ApiOperation({ summary: 'Open a remote desktop session. Owner or admin only.' })
   @ApiOkResponse({ description: 'The session, with the address to show' })

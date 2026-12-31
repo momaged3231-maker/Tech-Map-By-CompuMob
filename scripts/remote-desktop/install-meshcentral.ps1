@@ -66,8 +66,10 @@ Say "٣. بنكتب إعدادات MeshCentral" "Step 3: MeshCentral settings"
 $configPath = Join-Path $root 'config.json'
 if (-not (Test-Path $configPath)) {
   # allowFraming: TechMap shows the screen inside its own page.
-  # allowLoginToken: reserved for the login token that removes the second sign-in; it costs
-  # nothing to have on now and saves a restart later.
+  # allowLoginToken: the login token that removes the second sign-in.
+  # sessionsamesite none: without this the session cookie is not sent from inside an iframe on
+  # another origin, and the window fails with "Unable to perform authentication" - tested and
+  # fixed in the sandbox. It needs HTTPS, which the tunnel provides.
   # port 8080 on localhost only: the tunnel is the only way in, so the PC never listens on
   # the internet directly and the router needs no port forwarding.
   @'
@@ -77,6 +79,7 @@ if (-not (Test-Path $configPath)) {
     "aliasPort": 443,
     "allowFraming": true,
     "allowLoginToken": true,
+    "sessionsamesite": "none",
     "selfUpdate": false,
     "minify": true
   },

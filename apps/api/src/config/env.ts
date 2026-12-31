@@ -61,6 +61,11 @@ export const apiEnvSchema = z.object({
   // MeshCentral server the window loads, e.g. https://remote.example.com.
   REMOTE_DESKTOP_ENABLED: z.string().optional(),
   MESHCENTRAL_URL: z.string().url().optional(),
+  // The MeshCentral account the window opens as (`user//name`) and the server's login token key
+  // in hex, which is what removes the second sign-in. Without the key the window still opens and
+  // the person signs in there once.
+  MESHCENTRAL_USER_ID: z.string().optional(),
+  MESHCENTRAL_LOGIN_TOKEN_KEY: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

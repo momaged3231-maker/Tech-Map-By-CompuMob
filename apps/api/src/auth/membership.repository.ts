@@ -30,15 +30,24 @@ export class MembershipRepository {
    * Records that the person set a password the app checked. The version is written
    * with the row so a later policy can re-ask everyone by raising it.
    */
-  async recordPasswordPolicy(userId: string, version: number): Promise<void> {
+  async recordPasswordPolicy(userId: string, email: string | null, version: number): Promise<void> {
     if (!this.unitOfWork) throw new ServiceUnavailableException('Database is not configured');
+    // A brand-new account has no profile row until something reads it, and an update that
+    // matched nothing used to answer success: a fresh sign-up then landed on the change-password
+    // screen it had just satisfied. The row is written here for the same reason /me writes it.
+    if (email) await this.ensureProfile(userId, email);
     await this.unitOfWork.withUserContext(userId, async (client) => {
-      await client.query(
+      const written = await client.query(
         `update users
             set password_policy_version = $2, password_changed_at = now(), updated_at = now()
           where id = $1`,
         [userId, version],
       );
+      if (written.rowCount !== 1) {
+        throw new ServiceUnavailableException(
+          'The password policy was not recorded: this account has no profile row and no address to create one with.',
+        );
+      }
     });
   }
 

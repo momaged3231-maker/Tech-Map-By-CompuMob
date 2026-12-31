@@ -166,6 +166,13 @@
 **Status:** Taken by the build at the product owner's instruction. Reversible per account from the product itself.
 **Record:** migration `20261231020000_account_second_factor.sql`, `apps/api/src/auth/mfa.policy.ts`, `apps/api/src/auth/request-context.factory.ts`, `apps/api/src/auth/presentation/me.controller.ts`, `apps/web/app/(product)/members/page.tsx`, `apps/web/app/mfa/page.tsx`.
 
+## ADR-0036 — A customer's mobile and location, without a Google key
+**Decision:** `customers` gains `mobile`, `location_text`, `latitude` and `longitude` (additive, all nullable). The location is stored twice: the text the person typed or pasted exactly as given, and the coordinates read out of it when a Google Maps link carries them. The screen offers one button that opens Google Maps with those coordinates (or with the address as a search). No Maps API key, no embedded map, no billing.
+**Why:** the product owner asked on 2026-12-31 for the customer record to hold the client's mobile and a Google location, and his account has no card and no paid Google API key, so nothing here may need one.
+**What it does not do:** resolve `maps.app.goo.gl` short links, which would mean the API calling Google on somebody else's request; a short link is kept as text and opens as itself. No geocoding of addresses either: an address becomes a Maps search, and Google resolves it in the browser.
+**Status:** Taken by the build at the product owner's instruction.
+**Record:** migration `20261231040000_customer_contact_location.sql`, `apps/api/src/modules/customers/application/geo.ts`, `apps/web/lib/maps.ts`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

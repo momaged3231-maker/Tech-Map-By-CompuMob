@@ -12,6 +12,7 @@ import {
   CardBody,
   CardHead,
   EmptyState,
+  Field,
   Kv,
   LoadingState,
   PageHeader,
@@ -20,7 +21,9 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { IconAssets, IconSites } from '@/components/ui/icons';
-import { useApi, usePagedApi } from '@/lib/use-api';
+import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
+import { apiFetch } from '@/lib/session-client';
+import { mapsHref } from '@/lib/maps';
 
 const day = (value: string) =>
   new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
@@ -46,6 +49,11 @@ export default function CustomerDetailPage() {
 
   const [siteId, setSiteId] = useState('');
   const [message, setMessage] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editMobile, setEditMobile] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [saving, setSaving] = useState(false);
 
   // Open on the first site so the assets panel has something to show; a reader who picks
   // another site keeps that choice.
@@ -58,7 +66,45 @@ export default function CustomerDetailPage() {
     siteId ? `/api/v1/assets?siteId=${encodeURIComponent(siteId)}` : null,
   );
 
+  // The form opens with what is on the record, so editing is a correction rather than retyping.
+  useEffect(() => {
+    if (!customer.data) return;
+    setEditName(customer.data.name);
+    setEditMobile(customer.data.mobile ?? '');
+    setEditLocation(customer.data.locationText ?? '');
+  }, [customer.data]);
+
+  async function onSaveContact(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!record) return;
+    setSaving(true);
+    setMessage('');
+    try {
+      const response = await apiFetch(`/api/v1/customers/${record.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editName.trim(),
+          mobile: editMobile.trim() || null,
+          locationText: editLocation.trim() || null,
+        }),
+      });
+      if (!response.ok) {
+        const problem = await readApiError(response);
+        setMessage(problem.message ?? 'That did not save.');
+        return;
+      }
+      setEditing(false);
+      setMessage('Saved.');
+      customer.reload();
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const record = customer.data;
+  const mapLink = record ? mapsHref(record) : null;
   const siteRows = sites.data ?? [];
   const assetRows = assets.data ?? [];
   const chosenSite = siteRows.find((site) => site.id === siteId) ?? null;
@@ -87,6 +133,14 @@ export default function CustomerDetailPage() {
                 }}
                 onError={setMessage}
               />
+              {mapLink ? (
+                <a className="btn" href={mapLink} target="_blank" rel="noreferrer">
+                  Open in Google Maps
+                </a>
+              ) : null}
+              <button type="button" className="btn" onClick={() => setEditing((open) => !open)} aria-expanded={editing}>
+                {editing ? 'Close' : 'Edit details'}
+              </button>
               <Link className="btn btn--primary" href={`/sites?customerId=${record.id}`}>
                 Manage sites
               </Link>
@@ -126,11 +180,95 @@ export default function CustomerDetailPage() {
             <Kv
               items={[
                 { label: 'Customer', value: record.name },
+                {
+                  label: 'Mobile',
+                  value: record.mobile ? (
+                    <a href={`tel:${record.mobile.replace(/\s+/g, '')}`}>{record.mobile}</a>
+                  ) : (
+                    <span className="muted">Not recorded</span>
+                  ),
+                },
+                {
+                  label: 'Location',
+                  value: record.locationText ? (
+                    mapLink ? (
+                      <a href={mapLink} target="_blank" rel="noreferrer">
+                        {record.locationText}
+                      </a>
+                    ) : (
+                      record.locationText
+                    )
+                  ) : (
+                    <span className="muted">Not recorded</span>
+                  ),
+                },
+                {
+                  label: 'Coordinates',
+                  value:
+                    record.latitude !== null && record.longitude !== null ? (
+                      <span className="mono muted">
+                        {record.latitude}, {record.longitude}
+                      </span>
+                    ) : (
+                      <span className="muted">None in the link</span>
+                    ),
+                },
                 { label: 'Added', value: day(record.createdAt) },
                 { label: 'Status', value: record.archivedAt ? 'Archived' : 'Active' },
                 { label: 'Customer ID', value: <span className="mono muted">{record.id}</span> },
               ]}
             />
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {record && editing ? (
+        <Card>
+          <CardHead
+            title="Edit details"
+            sub="The name, the client's mobile, and where they are. Paste a Maps link or type the address."
+          />
+          <CardBody>
+            <form onSubmit={onSaveContact} className="form-grid">
+              <Field label="Customer name" htmlFor="edit-name">
+                <input
+                  id="edit-name"
+                  className="input"
+                  value={editName}
+                  onChange={(event) => setEditName(event.target.value)}
+                  maxLength={200}
+                  required
+                />
+              </Field>
+              <Field label="Mobile" htmlFor="edit-mobile" hint="Leave it empty to clear it.">
+                <input
+                  id="edit-mobile"
+                  className="input"
+                  type="tel"
+                  value={editMobile}
+                  onChange={(event) => setEditMobile(event.target.value)}
+                  maxLength={40}
+                />
+              </Field>
+              <Field
+                label="Location"
+                htmlFor="edit-location"
+                hint="A Google Maps link or an address. Coordinates are read from the link when it carries them."
+              >
+                <input
+                  id="edit-location"
+                  className="input"
+                  value={editLocation}
+                  onChange={(event) => setEditLocation(event.target.value)}
+                  maxLength={500}
+                />
+              </Field>
+              <div className="row">
+                <button type="submit" className="btn btn--primary" disabled={saving}>
+                  {saving ? 'Saving…' : 'Save details'}
+                </button>
+              </div>
+            </form>
           </CardBody>
         </Card>
       ) : null}

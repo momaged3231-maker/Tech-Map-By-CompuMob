@@ -13,7 +13,10 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 - `audit_events`: append-only security/business activity.
 
 ### Business structure
-- `customers`: customer organizations managed within a tenant.
+- `customers`: customer organizations managed within a tenant. Each carries the client's
+  `mobile` (as typed), `location_text` (an address or a pasted Google Maps link, exactly as
+  given), and `latitude`/`longitude` lifted out of that link when it carried them - a pair or
+  neither, never one (ADR-0036).
 - `projects`: each project belongs to exactly one customer.
 - `sites`: physical sites belonging to a customer; projects may associate to multiple sites for that same customer.
 - `project_sites`: explicit many-to-many association between projects and sites.

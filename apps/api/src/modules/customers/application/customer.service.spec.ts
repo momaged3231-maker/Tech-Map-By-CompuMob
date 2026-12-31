@@ -16,6 +16,17 @@ const context: RequestContext = {
   requestId: 'req-1',
 };
 
+const CUSTOMER = {
+  id: 'customer-1',
+  name: 'Acme',
+  createdAt: '2026-12-23T00:00:00.000Z',
+  archivedAt: null,
+  mobile: null,
+  locationText: null,
+  latitude: null,
+  longitude: null,
+};
+
 function harness(options: { auditThrows?: boolean; customerMissing?: boolean } = {}) {
   const client = {} as PoolClient;
   const statements: string[] = [];
@@ -40,26 +51,24 @@ function harness(options: { auditThrows?: boolean; customerMissing?: boolean } =
     },
   };
   const repository = {
-    insertCustomer: async () => ({
-      id: 'customer-1',
-      name: 'Acme',
-      createdAt: '2026-12-23T00:00:00.000Z',
-      archivedAt: null,
+    insertCustomer: async (_client: PoolClient, input: Record<string, unknown>) => ({
+      ...CUSTOMER,
+      mobile: (input.mobile as string | null) ?? null,
+      locationText: (input.locationText as string | null) ?? null,
+      latitude: (input.latitude as number | null) ?? null,
+      longitude: (input.longitude as number | null) ?? null,
     }),
-    findCustomer: async () =>
-      options.customerMissing
-        ? null
-        : {
-            id: 'customer-1',
-            name: 'Acme',
-            createdAt: '2026-12-23T00:00:00.000Z',
-            archivedAt: null,
-          },
+    findCustomer: async () => (options.customerMissing ? null : CUSTOMER),
     listCustomers: async () => ({
-      data: [{ id: 'customer-1', name: 'Acme', createdAt: '2026-12-23T00:00:00.000Z', archivedAt: null }],
+      data: [CUSTOMER],
       page: { limit: 25, total: 1, nextCursor: null },
     }),
-    renameCustomer: async () => null,
+    // The real query is scoped by tenant and id, so a row outside it comes back null; the
+    // harness keeps that shape, which is what the 404 case leans on.
+    updateCustomer: async (_client: PoolClient, input: { customerId: string; name?: string }) =>
+      input.customerId === 'missing'
+        ? null
+        : { ...CUSTOMER, ...(input.name === undefined ? {} : { name: input.name }) },
     insertSite: async () => ({ id: 'site-1', customerId: 'customer-1', name: 'HQ', createdAt: '2026-12-23T00:00:00.000Z' }),
     listSites: async () => [],
   } as unknown as CustomerRepository;
@@ -105,6 +114,26 @@ describe('CustomerService (unit)', () => {
     await expect(service.list({ ...context, role: 'viewer' }, { page: firstPage })).resolves.toMatchObject({
       data: [{ id: 'customer-1' }],
     });
+  });
+
+  it('keeps the mobile as typed and reads the coordinates out of a pasted Maps link', async () => {
+    const { service, auditCalls } = harness();
+    const created = await service.create(context, 'Acme', {
+      mobile: ' +20 101 512 7005 ',
+      locationText: 'https://www.google.com/maps/@24.7136,46.6753,17z',
+    });
+    expect(created.mobile).toBe('+20 101 512 7005');
+    expect(created.latitude).toBeCloseTo(24.7136);
+    expect(created.longitude).toBeCloseTo(46.6753);
+    expect(auditCalls[0]?.event.metadata).toMatchObject({ mobile: true, location: true, coordinates: true });
+  });
+
+  it('stores a location with no coordinates as text alone, and a blank one as nothing', async () => {
+    const { service } = harness();
+    const created = await service.create(context, 'Acme', { mobile: '  ', locationText: ' 12 Nile Street, Luxor ' });
+    expect(created.mobile).toBeNull();
+    expect(created.locationText).toBe('12 Nile Street, Luxor');
+    expect(created.latitude).toBeNull();
   });
 
   it('returns 404 when renaming a customer that is not in the tenant', async () => {

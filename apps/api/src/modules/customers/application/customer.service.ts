@@ -6,6 +6,20 @@ import { assertCan } from '../../../auth/permissions';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { CustomerRepository } from '../infrastructure/customer.repository';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
+import { coordinatesFrom } from './geo';
+
+/** What a person can put on a customer, beyond its name. */
+export interface CustomerContact {
+  mobile?: string | null;
+  locationText?: string | null;
+}
+
+/** Trimmed, with empty strings stored as null: "cleared" and "never filled" are the same thing. */
+function clean(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
 
 /**
  * Every method follows the same shape: authorise, then run one transaction that
@@ -44,13 +58,20 @@ export class CustomerService {
     return found;
   }
 
-  async create(context: RequestContext, name: string): Promise<CustomerSummary> {
+  async create(context: RequestContext, name: string, contact: CustomerContact = {}): Promise<CustomerSummary> {
     assertCan(context.role, 'customer', 'create');
+    const locationText = clean(contact.locationText);
+    // The coordinates are read from what was pasted, so the map opens without any Google key.
+    const coordinates = coordinatesFrom(locationText);
     return this.db.withTenantContext(claimsFor(context), async (client) => {
       const created = await this.repository.insertCustomer(client, {
         tenantId: context.tenantId,
         name,
         createdBy: context.userId,
+        mobile: clean(contact.mobile),
+        locationText,
+        latitude: coordinates?.latitude ?? null,
+        longitude: coordinates?.longitude ?? null,
       });
       await this.audit.record(client, {
         tenantId: context.tenantId,
@@ -59,32 +80,65 @@ export class CustomerService {
         targetType: 'customer',
         targetId: created.id,
         requestId: context.requestId,
-        metadata: { name: created.name },
+        metadata: {
+          name: created.name,
+          mobile: created.mobile !== null,
+          location: created.locationText !== null,
+          coordinates: created.latitude !== null,
+        },
       });
       return created;
     });
   }
 
-  async rename(context: RequestContext, customerId: string, name: string): Promise<CustomerSummary> {
+  /**
+   * Changes the name, the mobile, the location, or any of them.
+   *
+   * One endpoint, because they are one record and a person edits it in one place. A field
+   * that is absent is left alone; a field sent as null or blank is cleared, which is how
+   * somebody removes a number they no longer want on file.
+   */
+  async update(
+    context: RequestContext,
+    customerId: string,
+    input: { name?: string | undefined } & CustomerContact,
+  ): Promise<CustomerSummary> {
     assertCan(context.role, 'customer', 'update');
+    const touchesLocation = input.locationText !== undefined;
+    const locationText = touchesLocation ? clean(input.locationText) : undefined;
+    const coordinates = touchesLocation ? coordinatesFrom(locationText) : null;
+
     return this.db.withTenantContext(claimsFor(context), async (client) => {
-      const updated = await this.repository.renameCustomer(client, {
+      const updated = await this.repository.updateCustomer(client, {
         tenantId: context.tenantId,
         customerId,
-        name,
+        name: input.name?.trim(),
+        mobile: input.mobile === undefined ? undefined : clean(input.mobile),
+        locationText,
+        latitude: touchesLocation ? (coordinates?.latitude ?? null) : undefined,
+        longitude: touchesLocation ? (coordinates?.longitude ?? null) : undefined,
       });
       if (!updated) throw new NotFoundException('Customer not found');
       await this.audit.record(client, {
         tenantId: context.tenantId,
         actorUserId: context.userId,
-        action: 'customer.renamed',
+        action: 'customer.updated',
         targetType: 'customer',
         targetId: updated.id,
         requestId: context.requestId,
-        metadata: { name: updated.name },
+        metadata: {
+          name: input.name !== undefined,
+          mobile: input.mobile !== undefined,
+          location: touchesLocation,
+        },
       });
       return updated;
     });
+  }
+
+  /** Kept for the callers that only rename, so nothing has to send the other fields to do it. */
+  async rename(context: RequestContext, customerId: string, name: string): Promise<CustomerSummary> {
+    return this.update(context, customerId, { name });
   }
 
   async listSites(context: RequestContext, customerId: string, includeArchived = false): Promise<SiteSummary[]> {

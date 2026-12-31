@@ -1226,6 +1226,36 @@ test('creating a company needs a verified identity, and an anonymous call is ref
   await assert.rejects(asTenant(null, () => db.query("select create_tenant_for_self('Anon Ltd', 'anon-ltd')")), /verified subject/i);
 });
 
+test('a customer keeps a mobile and a location, and half a coordinate is refused', async () => {
+  const rows = await asTenant(claimsA, () =>
+    db.query(
+      `update customers set mobile = '+20 101 512 7005',
+              location_text = 'https://www.google.com/maps/@24.7136,46.6753,17z',
+              latitude = 24.7136, longitude = 46.6753
+        where id = 'c0000000-0000-0000-0000-00000000000a'
+        returning mobile, location_text, latitude, longitude`,
+    ),
+  );
+  assert.equal(rows.rows[0].mobile, '+20 101 512 7005');
+  assert.equal(rows.rows[0].latitude, 24.7136);
+
+  // One coordinate without the other is a bug, not a place.
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(`update customers set latitude = 24.7, longitude = null where id = 'c0000000-0000-0000-0000-00000000000a'`),
+    ),
+    /customers_coordinates_together/i,
+  );
+
+  // And a latitude off the planet is refused too.
+  await assert.rejects(
+    asTenant(claimsA, () =>
+      db.query(`update customers set latitude = 120, longitude = 46 where id = 'c0000000-0000-0000-0000-00000000000a'`),
+    ),
+    /customers_latitude_range/i,
+  );
+});
+
 test('the down migrations remove every table the migrations created', async () => {
   const probe = await freshDatabase();
   await probe.exec(STORAGE_FIXTURE);

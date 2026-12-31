@@ -12,7 +12,9 @@
 - `/auth/*` — authentication/session lifecycle, delegated to approved auth provider where possible.
 - `/tenants/*` — tenant profile and membership context.
 - `/members/*` — invitations, membership, role assignment.
-- `/customers/*`
+- `/customers/*` — `POST` and `PUT /customers/{id}` carry `name`, `mobile` and `locationText`;
+  the read shape returns those plus `latitude`/`longitude`, read out of a pasted Google Maps
+  link when it carries them (ADR-0036). No Maps API key is involved anywhere.
 - `/projects/*` and `/projects/{id}/sites`
 - `/sites/*` and `/sites/{id}/locations`
 - `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`

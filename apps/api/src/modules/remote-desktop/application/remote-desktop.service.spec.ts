@@ -84,6 +84,8 @@ function harness(options: HarnessOptions = {}) {
   const config = {
     enabled: options.enabled ?? true,
     meshcentralUrl: options.configured === false ? null : 'https://remote.example.com',
+    meshcentralUserId: 'user//techmap',
+    loginTokenKey: null,
   };
 
   const service = new RemoteDesktopService(unitOfWork, audit, config, meshcentral, repository);

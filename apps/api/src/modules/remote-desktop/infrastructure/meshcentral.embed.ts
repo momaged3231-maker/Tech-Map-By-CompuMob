@@ -1,21 +1,23 @@
 import { Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { REMOTE_DESKTOP_CONFIG, type RemoteDesktopConfig } from '../remote-desktop.config';
+import { mintLoginToken, meshcentralUrl } from '../application/meshcentral-login-token';
 import type { EmbedRequest, MeshCentralPort } from '../application/meshcentral.port';
 
 /**
- * Phase 1: the iframe loads the MeshCentral server itself.
+ * The iframe address: MeshCentral's own screen, already signed in, on the machine the session
+ * was opened for.
  *
- * MeshCentral answers on its own origin with its own sign-in. Inside the iframe the person
- * signs in once and the browser keeps that session, so the second time a Remote button is
- * pressed the window opens straight onto their machines. That is one sign-in more than the
- * finished feature needs and it is the honest state of this build: the login token that would
- * remove it needs the server's login-token key and has to be verified against a running
- * MeshCentral, which does not exist yet.
+ * The login token is what removes the second sign-in. It is minted here, per request, from the
+ * server's own key, and handed to one browser in one URL; it is never stored, never logged and
+ * never written to the session row.
  *
- * What the person may see inside that window is decided by their MeshCentral account, not by
- * TechMap: the account is made for them on the MeshCentral host and given only the device
- * group of their own company. TechMap's own check (owner or admin, own tenant) decides whether
- * the window opens at all, and the audit row records that it did.
+ * When the key is not configured the address is still returned, without a token: MeshCentral
+ * then shows its own sign-in once per browser session. That is a working product and a worse
+ * experience, which is exactly the trade the flag makes visible instead of hiding.
+ *
+ * The account is one account for now (`MESHCENTRAL_USER_ID`). What it can see is decided by its
+ * device group inside MeshCentral; who may open a window at all is decided here, by role and by
+ * tenant.
  */
 @Injectable()
 export class MeshCentralEmbed implements MeshCentralPort {
@@ -29,9 +31,15 @@ export class MeshCentralEmbed implements MeshCentralPort {
         code: 'REMOTE_DESKTOP_NOT_CONFIGURED',
       });
     }
-    // A node id is carried on the session for the day deep links are wired; today the address
-    // is the server's own screen, which is the only form that is known to work.
-    void request.meshNodeId;
-    return `${base}/`;
+
+    if (!this.config.loginTokenKey) {
+      return `${base}/`;
+    }
+
+    const token = mintLoginToken({
+      userId: this.config.meshcentralUserId,
+      keyHex: this.config.loginTokenKey,
+    });
+    return meshcentralUrl({ baseUrl: base, token, nodeId: request.meshNodeId });
   }
 }

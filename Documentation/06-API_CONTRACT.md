@@ -103,5 +103,23 @@ Server derives tenant and validates that site, location, and asset type belong t
 ```
 The server validates each operation independently, deduplicates by operation ID, and returns per-operation outcomes. This example does not authorize arbitrary generic table writes.
 
+## 9. The connector control channel (ADR-0038)
+
+Connector-authenticated (site token), all under `/api/v1/connector`:
+
+- `POST /commands/next` — `{ data: { command: { id, kind, payload, expiresAt, signature } | null, signingKey: string | null } }`. The payload is the exact signed text; the key is returned once, the first time a machine asks. Claiming is atomic (`for update skip locked`), so two polls never receive the same order.
+- `POST /commands/:commandId/result` — `{ status: "succeeded" | "failed", code?, message? }`. Reporting a result twice is idempotent and answers with the settled order.
+- `POST /reports` — `{ commandId?, agentVersion, summary, payload }`, at most 256 KB; answers `{ id, byteSize }` or `413 REPORT_TOO_LARGE`.
+
+Signed-in (session), all under `/api/v1`:
+
+- `GET /sites/:siteId/connector-commands?limit=` — the orders given to this site's connector, newest first. Read is the same permission as the connector panel (`asset:read`).
+- `POST /sites/:siteId/connector-commands` — `{ kind, version? }`, **owner or admin only**; `version` applies to an update and defaults to the newest published build.
+- `GET /sites/:siteId/connector-reports?limit=` and `GET /sites/:siteId/connector-reports/:reportId` — the bundles, and one bundle whole.
+- `GET /connector-releases?limit=` — the published builds; any signed-in person.
+- `POST /connector-releases` — `{ version, downloadUrl, sha256, notes? }`, **owner or admin only**; the link must be https and the checksum 64 hex characters.
+
+Signature: `base64(HMAC-SHA256(key, id + "\n" + kind + "\n" + expiresAt + "\n" + payload))`, where `expiresAt` is the wire string. The agent rebuilds that string from exactly what it received, so any edit to any field fails the check.
+
 ## 8. Contract governance
 OpenAPI or equivalent machine-readable schemas should be generated/maintained once transport and exact DTOs are selected. Breaking changes require versioning or a documented migration path.

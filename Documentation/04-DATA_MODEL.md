@@ -90,7 +90,18 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 - Soft-delete/archive policy by entity.
 - Exact work-order states, assignment model, and SLA fields.
 
-## 5. Migration requirements
+## 6. The connector's control channel (ADR-0038)
+
+Four objects, additive in `20261231070000_connector_control_channel.sql`:
+
+- `connector_command_keys` — the per-connector HMAC key its orders are signed with (`sealed_key`, and `sealed` saying whether it is sealed with the API credential keyring). One row per connector, written once, no update and no delete.
+- `connector_commands` — one row per order: `kind` (`scan`, `report`, `restart`, `update`), the exact signed `payload` text (not jsonb: jsonb reorders keys and a signature over a reordered document fails), `status` (`queued`, `delivered`, `succeeded`, `failed`, `expired`), who queued it, when it expires, when it was picked up and what came back (`result_code`, `result_message`).
+- `connector_reports` — the diagnostic bundles an agent uploads: `summary` (the numbers a list shows), `payload` (the bundle), `byte_size`, and the `command_id` that asked for it when one did. Capped at 256 KB by the API.
+- `connector_releases` — the builds an update may name: `version` (unique), `download_url` (https only), `sha256`, who published it and from which tenant. Not tenant data: every customer runs the same product, so it is readable by any signed-in person and published by an owner or admin.
+
+Rules: a command is addressed to one token and can only be picked up by that token; a queued command that is not picked up before `expires_at` becomes `expired` rather than pending forever; a report is evidence and is never updated; no row here writes to `assets`.
+
+## 7. Migration requirements
 - Migrations are ordered, immutable once applied, and reconciled against the target database before deployment.
 - Never edit an already-applied migration to change its historical meaning.
 - Every migration includes forward verification and a recovery/rollback strategy appropriate to the change.

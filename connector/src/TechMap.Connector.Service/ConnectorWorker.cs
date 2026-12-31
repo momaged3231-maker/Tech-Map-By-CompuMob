@@ -43,6 +43,8 @@ public sealed class ConnectorWorker : BackgroundService
     private readonly ISnmpWalkerFactory _walkers;
     private readonly ConnectorSettings _settings;
     private readonly ConnectorRuntime _runtime;
+    private readonly CommandRunner _commands;
+    private readonly CommandKeyStore _keys;
     private readonly ILogger<ConnectorWorker> _log;
     private readonly string _agentVersion;
     private DateTimeOffset _sendBlockedUntil;
@@ -53,6 +55,8 @@ public sealed class ConnectorWorker : BackgroundService
         ISnmpWalkerFactory walkers,
         ConnectorSettings settings,
         ConnectorRuntime runtime,
+        CommandRunner commands,
+        CommandKeyStore keys,
         ILogger<ConnectorWorker> log)
     {
         _api = api;
@@ -60,6 +64,8 @@ public sealed class ConnectorWorker : BackgroundService
         _walkers = walkers;
         _settings = settings;
         _runtime = runtime;
+        _commands = commands;
+        _keys = keys;
         _log = log;
         _agentVersion = typeof(ConnectorWorker).Assembly.GetName().Version?.ToString() ?? "0.0.0";
     }
@@ -88,6 +94,12 @@ public sealed class ConnectorWorker : BackgroundService
                     nextScan = now + scanEvery;
                     await ScanAsync(stoppingToken);
                 }
+
+                // Anything the server wants doing. Asked every pass rather than on the
+                // heartbeat: half a minute of latency is the difference between a button that
+                // works and one that looks broken. A refusal here is not a state the panel
+                // needs - the heartbeat already carries the agent's health.
+                await PollCommandsAsync(stoppingToken);
 
                 if (DateTimeOffset.UtcNow >= _sendBlockedUntil)
                 {
@@ -161,6 +173,47 @@ public sealed class ConnectorWorker : BackgroundService
                 nextScan = DateTimeOffset.UtcNow;
             }
         }
+    }
+
+    /// <summary>
+    /// "Anything for me?" - and doing it.
+    ///
+    /// The first answer after enrolment (or after the server rotated the key) carries the key
+    /// this machine's orders are signed with. It is written to disk before the command is
+    /// checked, so the very command that arrives with it verifies.
+    /// </summary>
+    private async Task PollCommandsAsync(CancellationToken cancellationToken)
+    {
+        NextCommandResponse answer;
+        try
+        {
+            answer = await _api.NextCommandAsync(cancellationToken);
+        }
+        catch (ConnectorApiException exception)
+        {
+            // A refused poll is not a fault worth a status write: the next pass asks again.
+            _log.LogDebug("No command this time: {Code} {Message}", exception.Code, exception.Message);
+            return;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _log.LogWarning("Could not ask the server for work: {Message}", exception.Message);
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(answer.SigningKey))
+        {
+            _keys.Write(answer.SigningKey);
+            _log.LogInformation("The server issued this machine's command key; orders are now verified with it.");
+        }
+
+        if (answer.Command is null)
+        {
+            return;
+        }
+
+        _log.LogInformation("The server asked for {Kind} ({Id}).", answer.Command.Kind, answer.Command.Id);
+        await _commands.RunAsync(answer.Command, _keys.Read() ?? string.Empty, cancellationToken);
     }
 
     private async Task HeartbeatAsync(CancellationToken cancellationToken)

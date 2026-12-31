@@ -33,6 +33,11 @@ if (args.Length > 0 && string.Equals(args[0], "enroll", StringComparison.Ordinal
 
 var builder = Host.CreateApplicationBuilder(args);
 
+// The last few hundred lines this agent wrote, kept so a diagnostic report can carry them.
+// A Windows service has no console, and the event log is not something the server can read.
+var logBuffer = new LogBufferProvider();
+builder.Logging.AddProvider(logBuffer);
+
 // The spec puts the connector's settings in its data directory (settings.json, §5.4), so they
 // survive an upgrade of the program folder; the host reads appsettings.json beside the exe by
 // default. Both are read, with settings.json last so it wins where the two overlap. Without
@@ -88,7 +93,14 @@ builder.Services.AddSingleton(sp =>
     return new ConnectorApiClient(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, settings, _ => Task.FromResult(tokens.Read()));
 });
 builder.Services.AddSingleton<IConnectorApi>(sp => sp.GetRequiredService<ConnectorApiClient>());
+builder.Services.AddSingleton(logBuffer);
 builder.Services.AddSingleton<ConnectorRuntime>();
+builder.Services.AddSingleton(new CommandKeyStore(settings.ResolvedDataDirectory));
+builder.Services.AddSingleton(sp => new ConnectorUpdater(
+    new HttpClient { Timeout = TimeSpan.FromMinutes(10) },
+    settings,
+    sp.GetRequiredService<ILogger<ConnectorUpdater>>()));
+builder.Services.AddSingleton<CommandRunner>();
 builder.Services.AddHostedService<ControlPipeServer>();
 builder.Services.AddHostedService<ConnectorWorker>();
 

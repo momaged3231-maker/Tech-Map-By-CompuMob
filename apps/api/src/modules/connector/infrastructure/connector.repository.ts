@@ -303,6 +303,52 @@ export class ConnectorRepository {
    * one place a failing send could have been seen was a log file on the machine that was
    * failing. This is the read side of that write.
    */
+  /**
+   * The credential a site's connector reports under: which machine, which build, and when it
+   * was last seen. The heartbeat says what the agent is doing; this says which agent it is.
+   */
+  async latestSiteToken(
+    client: PoolClient,
+    tenantId: string,
+    siteId: string,
+  ): Promise<{
+    id: string;
+    machineName: string | null;
+    agentVersion: string | null;
+    lastSeenAt: Date | null;
+    enrolledAt: Date;
+    expiresAt: Date;
+    revokedAt: Date | null;
+  } | null> {
+    const { rows } = await client.query<{
+      id: string;
+      machine_name: string | null;
+      agent_version: string | null;
+      last_seen_at: Date | null;
+      created_at: Date;
+      expires_at: Date;
+      revoked_at: Date | null;
+    }>(
+      `select id, machine_name, agent_version, last_seen_at, created_at, expires_at, revoked_at
+         from connector_tokens
+        where tenant_id = $1 and site_id = $2
+        order by created_at desc
+        limit 1`,
+      [tenantId, siteId],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: row.id,
+      machineName: row.machine_name,
+      agentVersion: row.agent_version,
+      lastSeenAt: row.last_seen_at,
+      enrolledAt: row.created_at,
+      expiresAt: row.expires_at,
+      revokedAt: row.revoked_at,
+    };
+  }
+
   async latestHeartbeat(
     client: PoolClient,
     tenantId: string,

@@ -323,17 +323,39 @@ export class ConnectorService {
       lastRunAt: string | null;
       lastErrorCode: string | null;
       lastErrorMessage: string | null;
+      lastRunKey: string | null;
+      devicesIdentified: number | null;
       agentVersion: string;
       receivedAt: string;
     } | null;
     lastError: { code: string | null; message: string | null; recordedAt: string } | null;
+    connector: {
+      machineName: string | null;
+      agentVersion: string | null;
+      lastSeenAt: string | null;
+      enrolledAt: string;
+      tokenExpiresAt: string;
+      revoked: boolean;
+    } | null;
   }> {
     assertCan(context.role, 'asset', 'read');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
+      const token = await this.repository.latestSiteToken(client, context.tenantId, siteId);
+      const connector = token
+        ? {
+            machineName: token.machineName,
+            agentVersion: token.agentVersion,
+            lastSeenAt: token.lastSeenAt ? token.lastSeenAt.toISOString() : null,
+            enrolledAt: token.enrolledAt.toISOString(),
+            tokenExpiresAt: token.expiresAt.toISOString(),
+            revoked: token.revokedAt !== null,
+          }
+        : null;
       const beat = await this.repository.latestHeartbeat(client, context.tenantId, siteId);
-      if (!beat) return { lastHeartbeat: null, lastError: null };
+      if (!beat) return { lastHeartbeat: null, lastError: null, connector };
       const error = await this.repository.latestError(client, context.tenantId, siteId);
       return {
+        connector,
         lastHeartbeat: {
           state: beat.state,
           spoolDepth: beat.spoolDepth,

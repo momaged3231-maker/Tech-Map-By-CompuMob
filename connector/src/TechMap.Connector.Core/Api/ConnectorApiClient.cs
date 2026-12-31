@@ -17,6 +17,18 @@ public interface IConnectorApi
     Task<ObservationBatchResult> SendObservationsAsync(string runId, ObservationBatch batch, CancellationToken cancellationToken);
 
     Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken);
+
+    /// <summary>"Anything for me?": the next signed order, or nothing.</summary>
+    Task<NextCommandResponse> NextCommandAsync(CancellationToken cancellationToken);
+
+    Task ReportCommandResultAsync(
+        string commandId,
+        string status,
+        string? code,
+        string? message,
+        CancellationToken cancellationToken);
+
+    Task<ReportAccepted> UploadReportAsync(ReportUploadRequest report, CancellationToken cancellationToken);
 }
 
 /// <summary>A failure the caller must tell a person about, rather than retry.</summary>
@@ -106,6 +118,35 @@ public sealed class ConnectorApiClient : IConnectorApi
 
     public Task<HeartbeatResponse> HeartbeatAsync(HeartbeatRequest request, CancellationToken cancellationToken) =>
         PostAsync<HeartbeatRequest, HeartbeatResponse>("api/v1/connector/heartbeat", request, null, cancellationToken);
+
+    /// <summary>
+    /// The control channel's read side. It is a POST because it changes something - the order
+    /// it returns is marked delivered in the same statement - and because a GET with a side
+    /// effect is the kind of thing a proxy retries on its own.
+    /// </summary>
+    public Task<NextCommandResponse> NextCommandAsync(CancellationToken cancellationToken) =>
+        PostAsync<object, NextCommandResponse>("api/v1/connector/commands/next", new { }, null, cancellationToken);
+
+    public async Task ReportCommandResultAsync(
+        string commandId,
+        string status,
+        string? code,
+        string? message,
+        CancellationToken cancellationToken)
+    {
+        await PostAsync<CommandResultRequest, CommandResultEcho>(
+            $"api/v1/connector/commands/{commandId}/result",
+            new CommandResultRequest(status, code, message),
+            null,
+            cancellationToken);
+    }
+
+    public Task<ReportAccepted> UploadReportAsync(ReportUploadRequest report, CancellationToken cancellationToken) =>
+        PostAsync<ReportUploadRequest, ReportAccepted>(
+            "api/v1/connector/reports",
+            report,
+            report.CommandId,
+            cancellationToken);
 
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
         string path,
@@ -251,4 +292,7 @@ public sealed class ConnectorApiClient : IConnectorApi
 
     /// <summary>The run endpoint answers with the accepted run; only its id matters here.</summary>
     public sealed record RunAccepted(string RunId);
+
+    /// <summary>The result endpoint answers with the settled command; the caller already knows.</summary>
+    public sealed record CommandResultEcho(string Id, string Status);
 }

@@ -8,6 +8,7 @@ import { useBreadcrumbs } from '@/components/app-shell';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
 import {
+  Badge,
   Card,
   CardBody,
   CardHead,
@@ -21,6 +22,7 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { IconAssets, IconSites } from '@/components/ui/icons';
+import { presenceLabel, presenceTone, presenceWhen } from '@/lib/asset-presence';
 import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
 import { apiFetch } from '@/lib/session-client';
 import { mapsHref } from '@/lib/maps';
@@ -407,23 +409,31 @@ export default function CustomerDetailPage() {
                   <table className="table">
                     <thead>
                       <tr>
-                        <th scope="col">Tag</th>
+                        <th scope="col">IP address</th>
                         <th scope="col">Name</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Connector</th>
                         <th scope="col">Serial</th>
                       </tr>
                     </thead>
                     <tbody>
                       {assetRows.map((asset) => (
                         <tr key={asset.id}>
-                          <th scope="row" data-label="Tag">
-                            <Link className="mono" href={`/assets/${asset.id}`}>
-                              {asset.assetTag}
-                            </Link>
+                          <th scope="row" data-label="IP address" className="mono" dir="ltr">
+                            {asset.ipAddress ?? '—'}
                           </th>
-                          <td data-label="Name">{asset.name}</td>
+                          <td data-label="Name">
+                            <Link href={`/assets/${asset.id}`}>{asset.name}</Link>
+                          </td>
                           <td data-label="Status">
                             <StatusPill status={asset.status} />
+                          </td>
+                          <td data-label="Connector">
+                            <span title={presenceWhen(asset.scan)}>
+                              <Badge tone={presenceTone(asset.scan)} dot>
+                                {presenceLabel(asset.scan)}
+                              </Badge>
+                            </span>
                           </td>
                           <td data-label="Serial" className="mono muted">
                             {asset.serialNumber ?? '—'}

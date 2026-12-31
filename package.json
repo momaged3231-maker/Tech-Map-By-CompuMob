@@ -24,6 +24,7 @@
     "test:integration:web-api": "npm run build && node tests/integration/web-api.mjs",
     "test:auth:live": "npm run build:web && node tests/integration/auth-bff.mjs",
     "test:db": "node --test tests/db/pglite.test.mjs",
+    "test:db:assets": "node --test tests/db/asset-scan.test.mjs",
     "test:db:migrations": "node --test tests/db/migrations.test.mjs",
     "test:db:search": "node --test tests/db/search.test.mjs",
     "db:status": "node infrastructure/supabase/scripts/migrate.mjs status",

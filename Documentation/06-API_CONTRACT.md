@@ -17,7 +17,12 @@
   link when it carries them (ADR-0036). No Maps API key is involved anywhere.
 - `/projects/*` and `/projects/{id}/sites`
 - `/sites/*` and `/sites/{id}/locations`
-- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`
+- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`. The asset read shape
+  carries `ipAddress` (the primary address on the asset's interfaces, else the address the
+  connector last reported) and `scan` (`presence`: `online` / `offline` / `never`, plus
+  `lastSeenAt`) from the connector's newest finished run. The list sorts by `name` or
+  `createdAt` and searches the tag, the name and the address; `assetTag` is no longer a sort
+  key, because the lists no longer show the tag (ADR-0037).
 - `/networks/*`, `/vlans/*`, `/connections/*`
 - `/drawings/*`, `/drawings/{id}/pages`, `/diagram-elements/*`
 - `/work-orders/*`, `/maintenance-records/*`

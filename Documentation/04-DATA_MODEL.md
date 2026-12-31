@@ -23,7 +23,11 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 - `locations`: hierarchical places within a site (building/floor/room/rack/area).
 
 ### Infrastructure
-- `assets`: canonical record for each managed device/asset.
+- `assets`: canonical record for each managed device/asset. The generated `asset_tag` stays on
+  the record and its own page; the lists show the device's address (from
+  `ip_addresses`/interfaces, else `discovery_candidates.last_address`) and what the connector
+  last observed of it, read from the newest finished `discovery_runs` row and
+  `discovery_candidates.last_seen_at` rather than stored on the asset (ADR-0037).
 - `asset_types` / `asset_categories`: controlled classification.
 - `asset_interfaces`: network interfaces/ports on assets.
 - `ip_addresses`: addresses assigned to interfaces or explicitly modeled endpoints; include family/version and normalized value.

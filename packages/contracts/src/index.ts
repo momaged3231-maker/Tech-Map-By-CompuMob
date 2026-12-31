@@ -276,13 +276,32 @@ export type AssetSpecs = Record<string, string | number>;
 /** The most channels one NVR may carry, so a typo cannot ask for a million rows. */
 export const NVR_MAX_CHANNELS = 256;
 
+/**
+ * What the connector has actually observed of a device, as opposed to what the record says about it.
+ *
+ * `online` means the device appeared in the most recent finished discovery run for its site;
+ * `offline` means the connector has seen it before but not in that run; `never` means no run has
+ * ever reported it, so there is no state to show and the screen says so instead of guessing.
+ */
+export type ConnectorPresence = 'online' | 'offline' | 'never';
+
+export interface AssetScanState {
+  presence: ConnectorPresence;
+  /** When the connector last saw the device, or null when it never has. */
+  lastSeenAt: string | null;
+}
+
 export interface AssetSummary {
   id: string;
   siteId: string;
+  /** Kept on the asset and its own page. The lists show the address and the scan state instead. */
   assetTag: string;
   name: string;
   status: AssetStatus;
   provenance: Provenance;
+  /** The primary address on the asset's interfaces, else the address the connector last saw. */
+  ipAddress: string | null;
+  scan: AssetScanState;
   manufacturerId: string | null;
   modelId: string | null;
   serialNumber: string | null;

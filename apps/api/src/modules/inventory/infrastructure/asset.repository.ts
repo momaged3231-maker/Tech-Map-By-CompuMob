@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 import { pagedQuery, type Paged, type PageQuery, type SortSpec } from '../../../common/pagination';
 import type { AssetCategory, AssetSpecs, AssetStatus, AssetSummary, Provenance } from '@techmap/contracts';
+import { toScanState } from './asset-presence';
 
 interface AssetRow {
   id: string;
@@ -17,10 +18,53 @@ interface AssetRow {
   category: AssetCategory;
   specs: AssetSpecs;
   created_at: Date;
+  ip_address: string | null;
+  last_seen_at: Date | null;
+  seen_in_latest_run: boolean | null;
 }
 
 const ASSET_COLUMNS =
   'id, site_id, asset_tag, name, status, provenance, manufacturer_id, model_id, serial_number, notes, category, specs, created_at';
+
+/**
+ * The address the device answers on: the primary address on its own interfaces, and for a device
+ * the connector saw but nobody documented, the address the connector last reported.
+ */
+const PRIMARY_ADDRESS = `(select host(ia.address)
+    from network_interfaces ni
+    join interface_addresses ia on ia.interface_id = ni.id and ia.tenant_id = ni.tenant_id
+   where ni.asset_id = assets.id and ni.tenant_id = assets.tenant_id
+   order by ia.is_primary desc, ia.address
+   limit 1)`;
+
+const LAST_OBSERVED_ADDRESS = `(select host(c.last_address)
+    from discovery_candidates c
+   where c.asset_id = assets.id and c.tenant_id = assets.tenant_id and c.last_address is not null
+   order by c.last_seen_at desc
+   limit 1)`;
+
+const ADDRESS_EXPRESSION = `coalesce(${PRIMARY_ADDRESS}, ${LAST_OBSERVED_ADDRESS})`;
+
+/**
+ * What the connector last saw of the device, read beside the asset itself.
+ *
+ * The state is not a stored column: it is the presence of the device in the newest finished run
+ * for its site, so it is as current as the connector is, and a device nobody has reported stays
+ * `never` however long its record has existed.
+ */
+const ASSET_SCAN_COLUMNS = `${ADDRESS_EXPRESSION} as ip_address,
+  (select max(c.last_seen_at)
+     from discovery_candidates c
+    where c.asset_id = assets.id and c.tenant_id = assets.tenant_id) as last_seen_at,
+  (select bool_or(c.last_run_id = (select r.id
+                                     from discovery_runs r
+                                    where r.tenant_id = assets.tenant_id
+                                      and r.site_id = assets.site_id
+                                      and r.finished_at is not null
+                                    order by r.started_at desc
+                                    limit 1))
+     from discovery_candidates c
+    where c.asset_id = assets.id and c.tenant_id = assets.tenant_id) as seen_in_latest_run`;
 
 function toAsset(row: AssetRow): AssetSummary {
   return {
@@ -30,6 +74,8 @@ function toAsset(row: AssetRow): AssetSummary {
     name: row.name,
     status: row.status,
     provenance: row.provenance,
+    ipAddress: row.ip_address ?? null,
+    scan: toScanState({ lastSeenAt: row.last_seen_at ?? null, seenInLatestRun: row.seen_in_latest_run ?? null }),
     manufacturerId: row.manufacturer_id,
     modelId: row.model_id,
     serialNumber: row.serial_number,
@@ -43,11 +89,12 @@ function toAsset(row: AssetRow): AssetSummary {
 /** Sort allowlist for asset lists. */
 export const ASSET_SORTS: SortSpec = {
   columns: {
-    assetTag: { expr: 'asset_tag', cast: 'text' },
+    // The lists lead with the address and the scan state now, so the name is the stable order
+    // somebody reads down. The generated tag stays a search term, not an ordering.
     name: { expr: 'name', cast: 'text' },
     createdAt: { expr: 'created_at', cast: 'timestamptz' },
   },
-  default: 'assetTag',
+  default: 'name',
   defaultDirection: 'asc',
 };
 
@@ -87,7 +134,7 @@ export class AssetRepository {
   ): Promise<Paged<AssetSummary>> {
     return pagedQuery<AssetRow, AssetSummary>({
       client,
-      select: ASSET_COLUMNS,
+      select: `${ASSET_COLUMNS}, ${ASSET_SCAN_COLUMNS}`,
       from: 'assets',
       where: [
         'tenant_id = $1',
@@ -97,14 +144,19 @@ export class AssetRepository {
       ],
       values: [tenantId, options.siteId ?? null, options.includeArchived ?? false, options.category ?? null],
       page: options.page,
-      search: { expr: '(asset_tag || \' \' || name)', value: options.search ?? null },
+      // The tag is still searchable even though the lists no longer show it, and the address the
+      // list now shows is searchable too: typing part of an IP finds the device.
+      search: {
+        expr: `(asset_tag || ' ' || name || ' ' || coalesce(${ADDRESS_EXPRESSION}, ''))`,
+        value: options.search ?? null,
+      },
       map: toAsset,
     });
   }
 
   async findAsset(client: PoolClient, tenantId: string, assetId: string): Promise<AssetSummary | null> {
     const { rows } = await client.query<AssetRow>(
-      `select ${ASSET_COLUMNS} from assets where tenant_id = $1 and id = $2`,
+      `select ${ASSET_COLUMNS}, ${ASSET_SCAN_COLUMNS} from assets where tenant_id = $1 and id = $2`,
       [tenantId, assetId],
     );
     const row = rows[0];
@@ -128,11 +180,11 @@ export class AssetRepository {
       createdBy: string;
     },
   ): Promise<AssetSummary> {
-    const { rows } = await client.query<AssetRow>(
+    const { rows } = await client.query<{ id: string }>(
       `insert into assets
          (tenant_id, site_id, name, status, manufacturer_id, model_id, serial_number, notes, category, specs, created_by)
        values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
-       returning ${ASSET_COLUMNS}`,
+       returning id`,
       [
         input.tenantId,
         input.siteId,
@@ -149,7 +201,11 @@ export class AssetRepository {
     );
     const row = rows[0];
     if (!row) throw new Error('Insert returned no row');
-    return toAsset(row);
+    // Read back through the list's own shape, so a newly created asset answers with the same
+    // address and scan fields every other row has instead of a second, thinner contract.
+    const created = await this.findAsset(client, input.tenantId, row.id);
+    if (!created) throw new Error('Insert returned no row');
+    return created;
   }
 
   async updateAsset(
@@ -166,12 +222,12 @@ export class AssetRepository {
       specs: AssetSpecs;
     },
   ): Promise<AssetSummary | null> {
-    const { rows } = await client.query<AssetRow>(
+    const { rows } = await client.query<{ id: string }>(
       `update assets
           set name = $3, status = $4, manufacturer_id = $5, model_id = $6, serial_number = $7, notes = $8,
               specs = $9::jsonb
         where tenant_id = $1 and id = $2
-        returning ${ASSET_COLUMNS}`,
+        returning id`,
       [
         input.tenantId,
         input.assetId,
@@ -185,6 +241,7 @@ export class AssetRepository {
       ],
     );
     const row = rows[0];
-    return row ? toAsset(row) : null;
+    if (!row) return null;
+    return this.findAsset(client, input.tenantId, row.id);
   }
 }

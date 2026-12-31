@@ -99,7 +99,7 @@ Server derives tenant and validates that site, location, and asset type belong t
 ```
 The server validates each operation independently, deduplicates by operation ID, and returns per-operation outcomes. This example does not authorize arbitrary generic table writes.
 
-## 9. The connector control channel (ADR-0037)
+## 9. The connector control channel (ADR-0038)
 
 Connector-authenticated (site token), all under `/api/v1/connector`:
 

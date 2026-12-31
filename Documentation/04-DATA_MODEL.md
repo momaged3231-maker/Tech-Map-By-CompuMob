@@ -87,7 +87,7 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
 - Soft-delete/archive policy by entity.
 - Exact work-order states, assignment model, and SLA fields.
 
-## 6. The connector's control channel (ADR-0037)
+## 6. The connector's control channel (ADR-0038)
 
 Four objects, additive in `20261231070000_connector_control_channel.sql`:
 

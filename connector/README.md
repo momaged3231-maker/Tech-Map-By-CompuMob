@@ -134,7 +134,7 @@ a site with no range allowed, or a range that is not this machine's network, fin
   property, which means a command line, which means a credential in a log. That is a decision
   to take deliberately, not a default to slip in.
 - **Automatic updates on a schedule.** The agent updates when the server tells it to
-  (ADR-0037), never on its own initiative: there is no polling of GitHub and no "latest wins"
+  (ADR-0038), never on its own initiative: there is no polling of GitHub and no "latest wins"
   rule. That is deliberate - an agent that installs whatever it finds is an agent nobody can
   reason about.
 
@@ -150,7 +150,7 @@ a site with no range allowed, or a range that is not this machine's network, fin
 5. **Stop when told.** A revoked token, an expired consent or a too-old agent ends the retry
    loop instead of hammering the API.
 
-## Being told what to do (ADR-0037)
+## Being told what to do (ADR-0038)
 
 The agent checks in with the server every pass (about 30 seconds) and asks one question:
 anything for me? The answer is at most one order, and four kinds exist:

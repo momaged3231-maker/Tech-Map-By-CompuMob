@@ -133,8 +133,10 @@ a site with no range allowed, or a range that is not this machine's network, fin
 - **A service account with a password.** `ServiceInstall` would have to take the password as a
   property, which means a command line, which means a credential in a log. That is a decision
   to take deliberately, not a default to slip in.
-- **Automatic updates.** The MSI upgrades in place over an older version; nothing yet checks
-  for a newer version or fetches it.
+- **Automatic updates on a schedule.** The agent updates when the server tells it to
+  (ADR-0037), never on its own initiative: there is no polling of GitHub and no "latest wins"
+  rule. That is deliberate - an agent that installs whatever it finds is an agent nobody can
+  reason about.
 
 ## The rules this scaffold is built around
 
@@ -147,3 +149,26 @@ a site with no range allowed, or a range that is not this machine's network, fin
 4. **Nothing is auto-accepted.** Matching produces a candidate and a diff; a person decides.
 5. **Stop when told.** A revoked token, an expired consent or a too-old agent ends the retry
    loop instead of hammering the API.
+
+## Being told what to do (ADR-0037)
+
+The agent checks in with the server every pass (about 30 seconds) and asks one question:
+anything for me? The answer is at most one order, and four kinds exist:
+
+| Kind | What it does | Reported as |
+| --- | --- | --- |
+| `scan` | starts a discovery run now | succeeded, "scan requested" |
+| `report` | uploads a diagnostic bundle: versions, log tail, last scan, last error | succeeded with the report size |
+| `restart` | stops and starts the service through a detached `cmd` (it cannot restart itself) | succeeded before the service goes down |
+| `update` | downloads the build, checks its SHA-256, then runs the installer detached | succeeded with the version being installed |
+
+Every order is verified before anything acts on it: the kind must be one this build knows, the
+signature must verify with this machine's key (`command-key.dat`, DPAPI machine scope, issued
+once by the server), and the order must not have expired. A refusal is reported with its reason
+rather than ignored.
+
+Nothing is downloaded from a URL the order does not carry inside its signature, and a download
+whose hash does not match is deleted and reported, never run.
+
+What a person does: install the MSI once, enrol with a code from the site's Connector page, and
+from then on the panel drives it.

@@ -4,8 +4,10 @@ import { AuthModule } from '../../auth/auth.module';
 import { RequestContextFactory } from '../../auth/request-context.factory';
 import { TenantContextService } from '../../auth/tenant-context.service';
 import { loadApiEnv } from '../../config/env';
+import { MESHCENTRAL_ADMIN_PORT } from './application/meshcentral-admin.port';
 import { MESHCENTRAL_PORT } from './application/meshcentral.port';
 import { RemoteDesktopService } from './application/remote-desktop.service';
+import { MeshCentralAdmin } from './infrastructure/meshcentral.admin';
 import { MeshCentralEmbed } from './infrastructure/meshcentral.embed';
 import { RemoteDesktopRepository } from './infrastructure/remote-desktop.repository';
 import { RemoteDesktopController } from './presentation/remote-desktop.controller';
@@ -33,6 +35,7 @@ import { REMOTE_DESKTOP_CONFIG, remoteDesktopConfigFrom } from './remote-desktop
       useFactory: () => remoteDesktopConfigFrom(loadApiEnv()),
     },
     { provide: MESHCENTRAL_PORT, useClass: MeshCentralEmbed },
+    { provide: MESHCENTRAL_ADMIN_PORT, useClass: MeshCentralAdmin },
   ],
 })
 export class RemoteDesktopModule {}

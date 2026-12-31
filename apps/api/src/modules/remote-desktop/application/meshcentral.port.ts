@@ -15,6 +15,11 @@ export interface EmbedRequest {
   assetId: string | null;
   /** The MeshCentral node, when the asset is known to have an agent on it. */
   meshNodeId: string | null;
+  /**
+   * The company's own MeshCentral account (`user//name`). Null falls back to the shared account,
+   * which is only right before provisioning has run.
+   */
+  meshcentralUserId?: string | null;
 }
 
 export interface MeshCentralPort {

@@ -10,6 +10,7 @@ import { assertCan } from '../../../auth/permissions';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { REMOTE_DESKTOP_CONFIG, REMOTE_SESSION_HOURS, type RemoteDesktopConfig } from '../remote-desktop.config';
+import { MESHCENTRAL_ADMIN_PORT, type MeshCentralAdminPort, type TenantWorkspace } from './meshcentral-admin.port';
 import { MESHCENTRAL_PORT, type MeshCentralPort } from './meshcentral.port';
 import { RemoteDesktopRepository, type RemoteSession } from '../infrastructure/remote-desktop.repository';
 
@@ -41,6 +42,7 @@ export class RemoteDesktopService {
     @Inject(AUDIT_PORT) private readonly audit: AuditPort,
     @Inject(REMOTE_DESKTOP_CONFIG) private readonly config: RemoteDesktopConfig,
     @Inject(MESHCENTRAL_PORT) private readonly meshcentral: MeshCentralPort,
+    @Inject(MESHCENTRAL_ADMIN_PORT) private readonly meshcentralAdmin: MeshCentralAdminPort,
     private readonly repository: RemoteDesktopRepository,
   ) {}
 
@@ -85,6 +87,12 @@ export class RemoteDesktopService {
         if (!asset) throw new NotFoundException('Asset not found');
       }
 
+      // The company's own MeshCentral account, made on first use. Done before the row is
+      // written and before the address is minted: a company that cannot be given its own group
+      // must not be recorded as started, and must never be handed a window into the shared
+      // account, because that window would show other companies' machines.
+      const workspace = await this.ensureWorkspace(client, context.tenantId);
+
       const expiresAt = new Date(Date.now() + REMOTE_SESSION_HOURS * 60 * 60 * 1000);
       const session = await this.repository.insert(client, {
         tenantId: context.tenantId,
@@ -102,6 +110,7 @@ export class RemoteDesktopService {
         tenantId: context.tenantId,
         assetId: session.assetId,
         meshNodeId: session.meshNodeId,
+        meshcentralUserId: workspace ? `user//${workspace.username}` : null,
       });
 
       await this.audit.record(client, {
@@ -148,6 +157,7 @@ export class RemoteDesktopService {
         });
       }
 
+      const tenant = await this.repository.tenantWorkspace(client, context.tenantId);
       return {
         session: effective,
         embedUrl: this.meshcentral.embedUrl({
@@ -155,6 +165,9 @@ export class RemoteDesktopService {
           tenantId: context.tenantId,
           assetId: effective.assetId,
           meshNodeId: effective.meshNodeId,
+          // Reading an existing session never provisions: the account either exists already or
+          // the session falls back to the shared one, exactly as it was opened.
+          meshcentralUserId: tenant?.workspace ? `user//${tenant.workspace.username}` : null,
         }),
       };
     });
@@ -189,6 +202,38 @@ export class RemoteDesktopService {
 
       return closed;
     });
+  }
+
+  /**
+   * The company's own MeshCentral group and account, created on first use and remembered.
+   *
+   * A failure here fails the session. The alternative - opening the window as the shared account
+   * - would show one client another client's machines, which is the thing this whole layer
+   * exists to prevent.
+   */
+  private async ensureWorkspace(
+    client: Parameters<Parameters<UnitOfWork['withTenantContext']>[1]>[0],
+    tenantId: string,
+  ): Promise<TenantWorkspace | null> {
+    const tenant = await this.repository.tenantWorkspace(client, tenantId);
+    if (!tenant) return null;
+    if (tenant.workspace) return tenant.workspace;
+
+    try {
+      const workspace = await this.meshcentralAdmin.ensureWorkspace({
+        tenantId,
+        tenantName: tenant.tenantName,
+        existing: null,
+      });
+      await this.repository.saveTenantWorkspace(client, tenantId, workspace);
+      return workspace;
+    } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      throw new ServiceUnavailableException({
+        message: 'Could not give this company its own MeshCentral group',
+        code: 'REMOTE_DESKTOP_PROVISION_FAILED',
+      });
+    }
   }
 
   private assertMaySee(context: RequestContext, session: RemoteSession): void {

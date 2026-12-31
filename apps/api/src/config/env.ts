@@ -66,6 +66,9 @@ export const apiEnvSchema = z.object({
   // the person signs in there once.
   MESHCENTRAL_USER_ID: z.string().optional(),
   MESHCENTRAL_LOGIN_TOKEN_KEY: z.string().optional(),
+  // The MeshCentral administrator TechMap acts as when it creates a company's own device group
+  // and account. Provisioning only: a session is opened as the company's account, not this one.
+  MESHCENTRAL_ADMIN_USER_ID: z.string().optional(),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

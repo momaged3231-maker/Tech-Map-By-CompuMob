@@ -5,6 +5,7 @@ import type { RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import type { RemoteSession } from '../infrastructure/remote-desktop.repository';
 import { RemoteDesktopRepository } from '../infrastructure/remote-desktop.repository';
+import type { MeshCentralAdminPort, TenantWorkspace } from './meshcentral-admin.port';
 import type { MeshCentralPort } from './meshcentral.port';
 import { RemoteDesktopService } from './remote-desktop.service';
 
@@ -21,7 +22,8 @@ const engineer: RequestContext = { ...owner, userId: 'user-eng', role: 'engineer
 const ASSET = { id: 'asset-1', name: 'Cashier PC', siteId: 'site-1', meshNodeId: null };
 
 function session(overrides: Partial<RemoteSession> = {}): RemoteSession {
-  const startedAt = new Date('2026-12-31T08:00:00.000Z');
+  // Relative to now, not a fixed date: a fixed date made this file expire with the calendar.
+  const startedAt = new Date(Date.now() - 60 * 1000);
   return {
     id: 'session-1',
     tenantId: 'tenant-1',
@@ -45,6 +47,10 @@ interface HarnessOptions {
   stored?: RemoteSession | null;
   /** What the repository's end() answers. Undefined means "close what is open". */
   closesTo?: RemoteSession | null;
+  /** The company's stored MeshCentral group, if provisioning already ran. */
+  storedWorkspace?: TenantWorkspace | null;
+  /** Makes provisioning fail, the way a MeshCentral that is down would. */
+  provisioningFails?: boolean;
 }
 
 function harness(options: HarnessOptions = {}) {
@@ -63,7 +69,15 @@ function harness(options: HarnessOptions = {}) {
     },
   };
 
+  const workspaces: TenantWorkspace[] = [];
   const repository = {
+    tenantWorkspace: async () => ({
+      tenantName: 'Acme Networks',
+      workspace: options.storedWorkspace ?? null,
+    }),
+    saveTenantWorkspace: async (_client: PoolClient, _tenant: string, workspace: TenantWorkspace) => {
+      workspaces.push(workspace);
+    },
     findAsset: async () => (options.assetMissing ? null : ASSET),
     insert: async (_client: PoolClient, input: Record<string, unknown>) => {
       inserts.push(input);
@@ -73,12 +87,31 @@ function harness(options: HarnessOptions = {}) {
     end: async (_client: PoolClient, _tenant: string, _id: string, status: string, reason: string | null) => {
       ends.push({ status, reason });
       if (options.closesTo !== undefined) return options.closesTo;
-      return session({ status: status as 'ended' | 'expired', endedAt: '2026-12-31T09:00:00.000Z', endedReason: reason });
+      // An hour after the session's start, which is relative to now like the start itself.
+      return session({
+        status: status as 'ended' | 'expired',
+        endedAt: new Date(Date.now() + 59 * 60 * 1000).toISOString(),
+        endedReason: reason,
+      });
     },
   } as unknown as RemoteDesktopRepository;
 
+  const adminCalls: { tenantId: string; tenantName: string }[] = [];
+  const admin: MeshCentralAdminPort = {
+    ensureWorkspace: async (input) => {
+      adminCalls.push({ tenantId: input.tenantId, tenantName: input.tenantName });
+      if (options.provisioningFails) throw new Error('MeshCentral is unreachable');
+      return { meshId: 'mesh//acme', username: 'tm-tenant1' };
+    },
+    inviteLink: async () => 'https://remote.example.com/?invite=1',
+  };
+
+  const embedRequests: { meshcentralUserId: string | null | undefined }[] = [];
   const meshcentral: MeshCentralPort = {
-    embedUrl: () => 'https://remote.example.com/',
+    embedUrl: (request) => {
+      embedRequests.push({ meshcentralUserId: request.meshcentralUserId });
+      return 'https://remote.example.com/';
+    },
   };
 
   const config = {
@@ -86,10 +119,11 @@ function harness(options: HarnessOptions = {}) {
     meshcentralUrl: options.configured === false ? null : 'https://remote.example.com',
     meshcentralUserId: 'user//techmap',
     loginTokenKey: null,
+    adminUserId: 'user//admin',
   };
 
-  const service = new RemoteDesktopService(unitOfWork, audit, config, meshcentral, repository);
-  return { service, auditCalls, inserts, ends, client };
+  const service = new RemoteDesktopService(unitOfWork, audit, config, meshcentral, admin, repository);
+  return { service, auditCalls, inserts, ends, client, adminCalls, workspaces, embedRequests };
 }
 
 describe('RemoteDesktopService', () => {
@@ -161,5 +195,40 @@ describe('RemoteDesktopService', () => {
     await expect(
       service.get({ ...owner, userId: 'user-other', role: 'tenant_owner' }, 'session-1'),
     ).resolves.toBeTruthy();
+  });
+});
+
+
+describe('RemoteDesktopService per-company isolation', () => {
+  it('gives the company its own MeshCentral group and account on the first session', async () => {
+    const { service, adminCalls, workspaces, embedRequests } = harness();
+    await service.start(owner, 'asset-1');
+
+    expect(adminCalls).toEqual([{ tenantId: 'tenant-1', tenantName: 'Acme Networks' }]);
+    expect(workspaces).toEqual([{ meshId: 'mesh//acme', username: 'tm-tenant1' }]);
+    expect(embedRequests[0]?.meshcentralUserId).toBe('user//tm-tenant1');
+  });
+
+  it('reuses the group it made last time instead of making a second one', async () => {
+    const { service, adminCalls, workspaces, embedRequests } = harness({
+      storedWorkspace: { meshId: 'mesh//acme', username: 'tm-tenant1' },
+    });
+    await service.start(owner, 'asset-1');
+
+    expect(adminCalls).toEqual([]);
+    expect(workspaces).toEqual([]);
+    expect(embedRequests[0]?.meshcentralUserId).toBe('user//tm-tenant1');
+  });
+
+  it('fails the session rather than opening a window into the shared account', async () => {
+    const { service, inserts, auditCalls, embedRequests } = harness({ provisioningFails: true });
+
+    await expect(service.start(owner, 'asset-1')).rejects.toMatchObject({
+      response: { code: 'REMOTE_DESKTOP_PROVISION_FAILED' },
+    });
+    // Nothing recorded as started, and no address handed out.
+    expect(inserts).toHaveLength(0);
+    expect(auditCalls).toHaveLength(0);
+    expect(embedRequests).toHaveLength(0);
   });
 });

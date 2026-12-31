@@ -13,6 +13,9 @@ public enum RouterCapability
     Reboot = 1 << 1,
     WifiRead = 1 << 2,
     WifiWrite = 1 << 3,
+
+    /// <summary>Renaming a device the router knows, such as a DHCP lease's comment.</summary>
+    DeviceRename = 1 << 4,
 }
 
 /// <summary>The capability set of a driver or of a stored device row.</summary>

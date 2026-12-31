@@ -7,6 +7,9 @@ public enum RouterCommandAction
     Reboot,
     WifiSet,
     WifiGet,
+
+    /// <summary>Give a device the router knows a name: the comment on its DHCP lease.</summary>
+    DeviceRename,
 }
 
 /// <summary>A management command waiting for (or running as) a driver.</summary>

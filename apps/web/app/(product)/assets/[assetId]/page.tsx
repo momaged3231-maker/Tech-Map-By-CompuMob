@@ -133,6 +133,7 @@ export default function AssetDetailPage() {
                 { label: 'Name', value: record.name },
                 { label: 'Type', value: <Badge tone={record.category === 'other' ? 'muted' : 'info'}>{categoryLabel(record.category)}</Badge> },
                 { label: 'Status', value: <StatusPill status={record.status} /> },
+                { label: 'Model', value: record.modelName ?? record.modelText ?? '—' },
                 { label: 'Serial number', value: <span className="mono">{record.serialNumber ?? '—'}</span> },
                 { label: 'Provenance', value: <Badge>{record.provenance}</Badge> },
                 { label: 'Added', value: day(record.createdAt) },

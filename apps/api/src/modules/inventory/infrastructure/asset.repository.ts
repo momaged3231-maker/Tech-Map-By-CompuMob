@@ -13,6 +13,8 @@ interface AssetRow {
   provenance: Provenance;
   manufacturer_id: string | null;
   model_id: string | null;
+  model_text: string | null;
+  model_name: string | null;
   serial_number: string | null;
   notes: string | null;
   category: AssetCategory;
@@ -24,7 +26,7 @@ interface AssetRow {
 }
 
 const ASSET_COLUMNS =
-  'id, site_id, asset_tag, name, status, provenance, manufacturer_id, model_id, serial_number, notes, category, specs, created_at';
+  'id, site_id, asset_tag, name, status, provenance, manufacturer_id, model_id, model_text, serial_number, notes, category, specs, created_at';
 
 /**
  * The address the device answers on: the primary address on its own interfaces, and for a device
@@ -53,6 +55,7 @@ const ADDRESS_EXPRESSION = `coalesce(${PRIMARY_ADDRESS}, ${LAST_OBSERVED_ADDRESS
  * `never` however long its record has existed.
  */
 const ASSET_SCAN_COLUMNS = `${ADDRESS_EXPRESSION} as ip_address,
+  (select d.name from device_models d where d.id = assets.model_id) as model_name,
   (select max(c.last_seen_at)
      from discovery_candidates c
     where c.asset_id = assets.id and c.tenant_id = assets.tenant_id) as last_seen_at,
@@ -78,6 +81,8 @@ function toAsset(row: AssetRow): AssetSummary {
     scan: toScanState({ lastSeenAt: row.last_seen_at ?? null, seenInLatestRun: row.seen_in_latest_run ?? null }),
     manufacturerId: row.manufacturer_id,
     modelId: row.model_id,
+    modelText: row.model_text ?? null,
+    modelName: row.model_name ?? null,
     serialNumber: row.serial_number,
     notes: row.notes,
     category: row.category,
@@ -173,6 +178,7 @@ export class AssetRepository {
       status: AssetStatus;
       manufacturerId: string | null;
       modelId: string | null;
+      modelText: string | null;
       serialNumber: string | null;
       notes: string | null;
       category: AssetCategory;
@@ -182,8 +188,8 @@ export class AssetRepository {
   ): Promise<AssetSummary> {
     const { rows } = await client.query<{ id: string }>(
       `insert into assets
-         (tenant_id, site_id, name, status, manufacturer_id, model_id, serial_number, notes, category, specs, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+         (tenant_id, site_id, name, status, manufacturer_id, model_id, model_text, serial_number, notes, category, specs, created_by)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12)
        returning id`,
       [
         input.tenantId,
@@ -192,6 +198,7 @@ export class AssetRepository {
         input.status,
         input.manufacturerId,
         input.modelId,
+        input.modelText,
         input.serialNumber,
         input.notes,
         input.category,
@@ -217,6 +224,7 @@ export class AssetRepository {
       status: AssetStatus;
       manufacturerId: string | null;
       modelId: string | null;
+      modelText: string | null;
       serialNumber: string | null;
       notes: string | null;
       specs: AssetSpecs;
@@ -224,8 +232,8 @@ export class AssetRepository {
   ): Promise<AssetSummary | null> {
     const { rows } = await client.query<{ id: string }>(
       `update assets
-          set name = $3, status = $4, manufacturer_id = $5, model_id = $6, serial_number = $7, notes = $8,
-              specs = $9::jsonb
+          set name = $3, status = $4, manufacturer_id = $5, model_id = $6, model_text = $7,
+              serial_number = $8, notes = $9, specs = $10::jsonb
         where tenant_id = $1 and id = $2
         returning id`,
       [
@@ -235,6 +243,7 @@ export class AssetRepository {
         input.status,
         input.manufacturerId,
         input.modelId,
+        input.modelText,
         input.serialNumber,
         input.notes,
         JSON.stringify(input.specs),

@@ -50,6 +50,15 @@ export class CreateAssetDto {
   @IsUUID()
   modelId?: string | null;
 
+  /**
+   * The model as typed, for a device whose exact model is not in the list. Ignored when a model
+   * row is picked: an asset carries one or the other, and the database refuses both.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  modelText?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)
@@ -89,6 +98,15 @@ export class UpdateAssetDto {
   @IsOptional()
   @IsUUID()
   modelId?: string | null;
+
+  /**
+   * The model as typed, for a device whose exact model is not in the list. Ignored when a model
+   * row is picked: an asset carries one or the other, and the database refuses both.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  modelText?: string | null;
 
   @IsOptional()
   @IsString()

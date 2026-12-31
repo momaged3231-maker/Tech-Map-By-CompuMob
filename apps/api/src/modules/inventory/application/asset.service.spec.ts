@@ -26,6 +26,8 @@ const asset = {
   scan: { presence: 'online' as const, lastSeenAt: '2026-12-31T00:00:00.000Z' },
   manufacturerId: null,
   modelId: null,
+  modelText: null,
+  modelName: null,
   serialNumber: null,
   notes: null,
   category: 'switch' as const,
@@ -149,9 +151,40 @@ describe('AssetService (unit)', () => {
       status: 'maintenance',
       manufacturerId: null,
       modelId: null,
+      modelText: null,
       serialNumber: null,
       notes: null,
       specs: {},
     });
+  });
+
+  it('keeps a typed model when the edit does not mention the model at all', async () => {
+    const { service, repository } = harness();
+    repository.findAsset.mockResolvedValueOnce({ ...asset, modelText: 'DS-2CD2043G2-IU' } as never);
+    await service.update(context, 'asset-1', { name: 'Renamed' });
+    expect(repository.updateAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ modelId: null, modelText: 'DS-2CD2043G2-IU' }),
+    );
+  });
+
+  it('drops the typed model when a model from the list is picked', async () => {
+    const { service, repository } = harness();
+    repository.findAsset.mockResolvedValueOnce({ ...asset, modelText: 'DS-2CD2043G2-IU' } as never);
+    await service.update(context, 'asset-1', { modelId: 'model-9' });
+    expect(repository.updateAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ modelId: 'model-9', modelText: null }),
+    );
+  });
+
+  it('clears the pick when a model is typed instead', async () => {
+    const { service, repository } = harness();
+    repository.findAsset.mockResolvedValueOnce({ ...asset, modelId: 'model-9' } as never);
+    await service.update(context, 'asset-1', { modelId: null, modelText: 'TC-C34GN' });
+    expect(repository.updateAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ modelId: null, modelText: 'TC-C34GN' }),
+    );
   });
 });

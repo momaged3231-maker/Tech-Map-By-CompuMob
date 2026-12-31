@@ -304,6 +304,10 @@ export interface AssetSummary {
   scan: AssetScanState;
   manufacturerId: string | null;
   modelId: string | null;
+  /** The model as it was typed, when the list had no row for it. Null when modelId is set. */
+  modelText: string | null;
+  /** The name of the model row the asset points at, read beside it. Null when none is chosen. */
+  modelName: string | null;
   serialNumber: string | null;
   notes: string | null;
   category: AssetCategory;

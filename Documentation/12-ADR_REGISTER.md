@@ -181,6 +181,14 @@
 **Status:** Taken by the build at the product owner's instruction.
 **Record:** migration `20261231060000_asset_scan_state.sql`, `apps/api/src/modules/inventory/infrastructure/asset.repository.ts`, `apps/api/src/modules/inventory/infrastructure/asset-presence.ts`, `apps/web/lib/asset-presence.ts`, `tests/db/asset-scan.test.mjs`.
 
+## ADR-0038 — A day-one catalogue, and a model somebody can type
+**Decision:** every company starts with a seeded catalogue in its own tables: Hikvision, Tiandy, Dahua and Uniview cameras and recorders, TP-Link routers and access points, and HP, Canon, Epson, Brother and Xerox printers, as ordinary rows the company can rename or delete. The seed runs for every company that already exists (in the same migration) and for every company created afterwards, through an `after insert` trigger on `tenants` that calls the same function, so a future provisioning path cannot forget it. Matching is on the lowercased name, so nothing duplicates and a company's own row wins. The model picker adds a missing model inline, the way the manufacturer picker already does. And `assets.model_text` keeps a model somebody typed when the list has none: an asset carries a model row or the typed text, never both, and the typed text is never matched to a list row behind the person's back.
+**Why:** the product owner asked on 2026-12-31 for the model list not to be empty on day one, for the models Compu Mob actually installs, for existing companies to get them too, and for a typed model when the exact one is missing. The seeded list is a starting point, not a catalogue the product depends on: nothing validates against it and no asset points at it by name.
+**What it does not do:** it does not touch a company's own rows, does not delete seeded rows on rollback (they are the company's data once created), and does not add a model-matching or autocomplete feature beyond the picker's search.
+**Judgement calls worth a second look:** the seeded list is a fixed starting set in SQL, so extending it later means a new migration that calls `seed_tenant_catalog()` for every company; and a typed model is deliberately not offered for matching against the list.
+**Status:** Taken by the build at the product owner's instruction.
+**Record:** migration `20261231080000_seeded_device_models.sql`, `apps/api/src/modules/inventory/`, `apps/web/app/(product)/assets/page.tsx`, `tests/db/seeded-models.test.mjs`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

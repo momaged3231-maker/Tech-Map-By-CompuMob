@@ -133,6 +133,7 @@ export class AssetImportService {
           status: row.status,
           manufacturerId: null,
           modelId: null,
+          modelText: null,
           serialNumber: row.serialNumber,
           notes: row.notes,
           category: 'other',

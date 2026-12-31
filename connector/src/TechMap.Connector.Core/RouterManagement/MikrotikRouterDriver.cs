@@ -126,7 +126,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
         {
             await PatchAsync(
                 session,
-                $"/rest/interface/wireless/{Uri.EscapeDataString(EntryId(chosen))}",
+                $"/rest/interface/wireless/{EntryId(chosen)}",
                 new JsonObject { ["ssid"] = ssid },
                 cancellationToken);
         }
@@ -144,7 +144,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
 
             await PatchAsync(
                 session,
-                $"/rest/interface/wireless/security-profiles/{Uri.EscapeDataString(EntryId(profile))}",
+                $"/rest/interface/wireless/security-profiles/{EntryId(profile)}",
                 new JsonObject { ["wpa2-pre-shared-key"] = password },
                 cancellationToken);
         }
@@ -172,7 +172,7 @@ public sealed class MikrotikRouterDriver : IRouterDriver
 
         await PatchAsync(
             session,
-            $"/rest/ip/dhcp-server/lease/{Uri.EscapeDataString(EntryId(lease))}",
+            $"/rest/ip/dhcp-server/lease/{EntryId(lease)}",
             new JsonObject { ["comment"] = name },
             cancellationToken);
 
@@ -241,6 +241,10 @@ public sealed class MikrotikRouterDriver : IRouterDriver
             Convert.ToBase64String(Encoding.UTF8.GetBytes(raw)));
     }
 
+    /// <summary>
+    /// RouterOS ids look like `*2`, and its REST API expects that in the path as it is. Escaping
+    /// it turns the `*` into %2A, which RouterOS answers with a 404 - found by the test here.
+    /// </summary>
     private static string EntryId(JsonObject entry) => Str(entry, ".id") ?? string.Empty;
 
     private static string? PayloadString(RouterCommand command, string key) =>

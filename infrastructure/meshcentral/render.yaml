@@ -1,0 +1,29 @@
+# Deploying this container on Render, in one blueprint.
+#
+# Point Render at this file (New → Blueprint → this repository → Blueprint Path:
+# infrastructure/meshcentral/render.yaml) and it creates the service, the disk and the
+# environment in one go.
+#
+# Why `plan: starter` and not free: a free Render web service has an ephemeral disk, and it spins
+# down after 15 minutes without traffic. MeshCentral keeps its own certificate and its enrolled
+# devices on that disk, so a free instance would make a new certificate on every wake-up and every
+# agent would stop connecting. The disk below is what makes it a server instead of a demo.
+services:
+  - type: web
+    name: techmap-meshcentral
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    disk:
+      name: meshcentral-data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: MESHCENTRAL_DATA
+        value: /data
+      # Render sets PORT itself; the entrypoint writes it into the config on first start.
+      - key: NODE_ENV
+        value: production

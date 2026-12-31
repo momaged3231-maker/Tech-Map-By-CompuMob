@@ -51,7 +51,8 @@ export function mintLoginToken(input: LoginTokenInput): string {
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext])
     .toString('base64')
     .replace(/\+/g, '@')
-    .replace(/\//g, '$');
+    .replace(/\//g, '$')
+    .replace(/=+$/, '');
 }
 
 /**
@@ -82,7 +83,7 @@ export function normaliseNodeId(value: string | null | undefined): string | null
   if (!value) return null;
   const trimmed = value.trim();
   if (trimmed === '') return null;
-  const parts = trimmed.split('/').filter((part) => part !== '');
-  const id = parts.length > 0 ? parts[parts.length - 1] : null;
-  return id && id.length > 0 ? id : null;
+  const slash = trimmed.lastIndexOf('/');
+  const id = slash === -1 ? trimmed : trimmed.slice(slash + 1);
+  return id.length > 0 ? id : null;
 }

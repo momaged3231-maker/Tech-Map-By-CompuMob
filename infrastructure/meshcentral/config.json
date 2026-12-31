@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "port": 8080,
+    "aliasPort": 443,
+    "cert": "meshcentral.techmap.local",
+    "allowFraming": true,
+    "allowLoginToken": true,
+    "sessionsamesite": "none",
+    "selfUpdate": false,
+    "minify": true
+  },
+  "domains": {
+    "": {
+      "title": "TechMap Remote",
+      "title2": "CompuMob"
+    }
+  }
+}

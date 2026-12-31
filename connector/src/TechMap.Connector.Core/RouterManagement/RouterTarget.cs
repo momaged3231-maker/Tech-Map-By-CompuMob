@@ -19,4 +19,6 @@ public sealed record RouterTarget(
     string? BaseUrl,
     string DriverId,
     string? Username = null,
-    string? Password = null);
+    string? Password = null,
+    /// <summary>A controller API key, for the vendors that issue one instead of a login.</summary>
+    string? ApiKey = null);

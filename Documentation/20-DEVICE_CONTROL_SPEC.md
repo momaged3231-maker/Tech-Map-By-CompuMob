@@ -38,9 +38,30 @@ In `routers.json` next to the connector's configuration, on the connector machin
     "driverId": "mikrotik-routeros",
     "username": "techmap",
     "password": "..."
+  },
+  {
+    "deviceKey": "unifi-office",
+    "address": "192.168.1.1",
+    "baseUrl": "https://192.168.1.1",
+    "driverId": "unifi",
+    "apiKey": "..."
+  },
+  {
+    "deviceKey": "omada-hotel",
+    "address": "192.168.0.1",
+    "baseUrl": "https://192.168.0.1:8043",
+    "driverId": "omada",
+    "username": "<Open API client id>",
+    "password": "<Open API client secret>",
+    "controllerId": "<omadacId>",
+    "siteId": "<Omada site id>"
   }
 ]
 ```
+
+Every field beyond `deviceKey`, `baseUrl` and `driverId` is optional and depends on the vendor:
+MikroTik wants a login, UniFi takes an API key or a login, Omada needs the Open API client id
+and secret plus its controller and site ids.
 
 The file is re-read when it changes, so adding a router does not need a restart. A file that
 cannot be parsed means "no routers" and keeps the reason, so a bad edit does not stop the
@@ -66,8 +87,15 @@ here from reconfiguring a client's network.
 | driver id | device | rename | Wi-Fi | tested against a real device |
 | --- | --- | --- | --- | --- |
 | `mikrotik-routeros` | MikroTik RouterOS 7+ (REST) | yes | yes | **no** |
-| UniFi | Ubiquiti | planned | planned | no |
-| Omada | TP-Link | planned | planned | no |
+| `unifi` | Ubiquiti, through a controller | yes | yes | **no** |
+| `omada` | TP-Link Omada, through a controller | yes | **no - reported Unsupported** | **no** |
+
+Omada's Wi-Fi change is not implemented on purpose. On Omada it means handing the controller
+back its whole SSID object (the `pskSetting` block and the rest) through a different
+authentication scheme, with both a WLAN id and an SSID id in the path. The call is documented in
+working scripts, but with no controller to test against, writing it would be guessing at a
+client's live wireless configuration. The driver says `Unsupported` and the screen shows that,
+which is better than a change that silently does nothing.
 
 Every driver says what it can do, and the executor checks that before calling it. A driver that
 cannot do something answers `Unsupported` with a reason rather than failing obscurely.

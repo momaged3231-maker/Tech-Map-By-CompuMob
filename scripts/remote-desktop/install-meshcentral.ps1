@@ -198,6 +198,15 @@ Write-Host ("   MeshCentral: " + $meshPath)
 
 Say "٣. بنكتب إعدادات MeshCentral" "Step 3: MeshCentral settings"
 # The server is started with --datapath pointing at this folder, so this is the config it reads.
+# allowedorigin: the tunnel is what the browser sees, so the origin on every websocket is the
+# https://...trycloudflare.com name, which never matches the server's own certificate name, and
+# MeshCentral answers "Invalid origin in HTTP request, click to reconnect". `allowedorigin: true`
+# is the switch for that check - webserver.js CheckWebServerOriginName starts with
+# `if (domain.allowedorigin === true) return true` - and it belongs on the domain, not in settings.
+# NOT tlsOffload: that one means "a proxy in front of me is doing the TLS", and with it set
+# MeshCentral serves plain HTTP (webserver.js serverStart: `if (obj.args.tlsoffload) { ... null ... }`)
+# and drops the Secure flag from the session cookie. Our tunnel speaks HTTPS to the server
+# (`--url https://localhost:8080 --no-tls-verify`), so TLS is not offloaded and this must stay off.
 # allowFraming: TechMap shows the screen inside its own page.
 # allowLoginToken: the login token that removes the second sign-in.
 # sessionsamesite none: without this the session cookie is not sent from inside an iframe on
@@ -229,7 +238,8 @@ if (Test-Path $configPath) {
   "domains": {
     "": {
       "title": "TechMap Remote",
-      "title2": "CompuMob"
+      "title2": "CompuMob",
+      "allowedorigin": true
     }
   }
 }
@@ -297,6 +307,9 @@ function Find-Port {
   # configured port is taken, and a tunnel pointed at the old number gets nothing.
   if (-not (Test-Path $logPath)) { return $null }
   $match = Select-String -Path $logPath -Pattern 'HTTPS server running on .*:(\d+)' | Select-Object -Last 1
+  if ($match -and $match.Matches.Count -gt 0) { return [int]$match.Matches[0].Groups[1].Value }
+  # Plain-HTTP form, printed when the server runs without its own TLS.
+  $match = Select-String -Path $logPath -Pattern 'HTTP server running on port (\d+)' | Select-Object -Last 1
   if ($match -and $match.Matches.Count -gt 0) { return [int]$match.Matches[0].Groups[1].Value }
   return $null
 }

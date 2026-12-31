@@ -101,7 +101,7 @@ export class MeController {
         code: 'PASSWORD_POLICY_VERSION_UNKNOWN',
       });
     }
-    await this.memberships.recordPasswordPolicy(auth.sub, PASSWORD_POLICY_VERSION);
+    await this.memberships.recordPasswordPolicy(auth.sub, auth.email ?? null, PASSWORD_POLICY_VERSION);
     return { data: { current: true, version: PASSWORD_POLICY_VERSION } };
   }
 

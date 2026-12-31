@@ -86,6 +86,8 @@ interface Asset {
   scan: AssetScanState;
   manufacturerId: string | null;
   modelId: string | null;
+  modelText: string | null;
+  modelName: string | null;
   serialNumber: string | null;
   category: AssetCategory;
   specs: AssetSpecs;
@@ -152,6 +154,9 @@ export default function AssetsPage() {
   const [newSpecs, setNewSpecs] = useState<Record<string, string>>({});
   const [manufacturerId, setManufacturerId] = useState('');
   const [modelId, setModelId] = useState('');
+  // The model as typed, for a device whose exact model is not in the list. Only one of the
+  // two is ever set: picking clears the text, typing clears the pick.
+  const [modelText, setModelText] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [models, setModels] = useState<DeviceModel[]>([]);
 
@@ -181,6 +186,48 @@ export default function AssetsPage() {
     setModelId('');
     void loadModels(manufacturerId);
   }, [manufacturerId, loadModels]);
+
+  // The picker searches this tenant's own list for the chosen manufacturer, so a seeded model
+  // and one somebody added a minute ago are the same kind of row.
+  const modelPicker = useEntityPicker<DeviceModel>(
+    manufacturerId ? `/api/v1/device-models?manufacturerId=${manufacturerId}` : null,
+  );
+
+  /**
+   * A model the list does not have yet, added from the picker.
+   *
+   * Same shape as the manufacturer beside it: the list is a window on the tenant's own
+   * catalogue, and no list a developer wrote can hold every camera, router and printer.
+   */
+  async function addModel(term: string): Promise<{ id: string; label: string } | null> {
+    setMessage('');
+    if (!manufacturerId) return null;
+    try {
+      const response = await apiFetch('/api/v1/device-models', {
+        method: 'POST',
+        body: JSON.stringify({ manufacturerId, name: term }),
+      });
+      if (response.status === 201) {
+        const body = (await response.json()) as { data: DeviceModel };
+        modelPicker.reload();
+        void loadModels(manufacturerId);
+        setModelText('');
+        return { id: body.data.id, label: body.data.name };
+      }
+      const problem = await readApiError(response);
+      setMessage(
+        problem.code === 'PERMISSION_DENIED'
+          ? 'Your role cannot add a model.'
+          : problem.code === 'MODEL_TAKEN'
+            ? `"${term}" is already in the list. Search for it and pick it.`
+            : (problem.message ?? 'That did not work.'),
+      );
+      return null;
+    } catch {
+      setMessage('The API did not answer. Try again in a moment.');
+      return null;
+    }
+  }
 
   /**
    * A manufacturer the list does not have yet.
@@ -302,11 +349,14 @@ export default function AssetsPage() {
                     ),
                     manufacturerId: manufacturerId || null,
                     modelId: modelId || null,
+                    modelText: modelId ? null : modelText.trim() || null,
                     serialNumber: serialNumber.trim() || null,
                   },
                   () => {
                     setName('');
                     setSerialNumber('');
+                    setModelText('');
+                    setModelId('');
                     setNewSpecs({});
                     setAdding(null);
                     assets.reload();
@@ -399,21 +449,44 @@ export default function AssetsPage() {
                   onCreate={addManufacturer}
                 />
               </Field>
-              <Field label="Model" htmlFor="asset-model">
-                <select
+              <Field
+                label="Model"
+                htmlFor="asset-model"
+                hint={
+                  manufacturerId
+                    ? 'Not in the list? Type the model and add it.'
+                    : 'Choose a manufacturer first.'
+                }
+              >
+                <EntityPicker
                   id="asset-model"
-                  className="select"
+                  label="Model"
+                  source={modelPicker}
                   value={modelId}
-                  onChange={(event) => setModelId(event.target.value)}
-                  disabled={!manufacturerId}
-                >
-                  <option value="">None</option>
-                  {models.map((model) => (
-                    <option key={model.id} value={model.id}>
-                      {model.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(next) => {
+                    setModelId(next);
+                    if (next) setModelText('');
+                  }}
+                  emptyLabel="None"
+                  onCreate={manufacturerId ? addModel : undefined}
+                />
+              </Field>
+              <Field
+                label="Model, if it is not in the list"
+                htmlFor="asset-model-text"
+                hint="Kept on the asset exactly as you write it. Leave empty when you picked one above."
+              >
+                <input
+                  id="asset-model-text"
+                  className="input"
+                  value={modelText}
+                  maxLength={120}
+                  placeholder="e.g. DS-2CD2043G2-IU"
+                  onChange={(event) => {
+                    setModelText(event.target.value);
+                    if (event.target.value.trim()) setModelId('');
+                  }}
+                />
               </Field>
               <Field label="Serial number" htmlFor="asset-serial" hint="Optional.">
                 <input

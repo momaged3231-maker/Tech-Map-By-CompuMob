@@ -29,6 +29,9 @@ This is a logical ERD specification. Physical SQL types, naming, indexes, and ex
   last observed of it, read from the newest finished `discovery_runs` row and
   `discovery_candidates.last_seen_at` rather than stored on the asset (ADR-0037).
 - `asset_types` / `asset_categories`: controlled classification.
+- `manufacturers` / `device_models`: the company's own catalogue, seeded on creation with the
+  models Compu Mob installs and editable afterwards (ADR-0038). An asset points at a model row
+  (`model_id`) or keeps the model as typed (`model_text`), never both.
 - `asset_interfaces`: network interfaces/ports on assets.
 - `ip_addresses`: addresses assigned to interfaces or explicitly modeled endpoints; include family/version and normalized value.
 - `networks` / `network_segments`: documented logical network scopes.

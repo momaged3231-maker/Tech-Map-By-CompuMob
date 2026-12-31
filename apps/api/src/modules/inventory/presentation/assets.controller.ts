@@ -95,6 +95,7 @@ export class AssetsController {
         status: body.status,
         manufacturerId: body.manufacturerId ?? null,
         modelId: body.modelId ?? null,
+        modelText: body.modelId ? null : body.modelText?.trim() || null,
         serialNumber: body.serialNumber?.trim() || null,
         notes: body.notes?.trim() || null,
         category: body.category ?? 'other',
@@ -116,6 +117,7 @@ export class AssetsController {
     if (body.status !== undefined) changes.status = body.status;
     if (body.manufacturerId !== undefined) changes.manufacturerId = body.manufacturerId;
     if (body.modelId !== undefined) changes.modelId = body.modelId;
+    if (body.modelText !== undefined) changes.modelText = body.modelText?.trim() || null;
     if (body.serialNumber !== undefined) changes.serialNumber = body.serialNumber?.trim() || null;
     if (body.notes !== undefined) changes.notes = body.notes?.trim() || null;
     if (body.specs !== undefined) changes.specs = body.specs;

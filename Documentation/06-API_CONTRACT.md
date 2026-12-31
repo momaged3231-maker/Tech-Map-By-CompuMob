@@ -17,7 +17,11 @@
   link when it carries them (ADR-0036). No Maps API key is involved anywhere.
 - `/projects/*` and `/projects/{id}/sites`
 - `/sites/*` and `/sites/{id}/locations`
-- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`. The asset read shape
+- `/manufacturers/*` and `/device-models/*` carry the company's own catalogue. Every company is
+  seeded with the models Compu Mob installs (ADR-0038), and both lists accept a new name inline.
+- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`. An asset carries
+  `modelId` (a row in the company's list) or `modelText` (a model somebody typed), never both;
+  the read shape returns both plus `modelName` for the row. The asset read shape
   carries `ipAddress` (the primary address on the asset's interfaces, else the address the
   connector last reported) and `scan` (`presence`: `online` / `offline` / `never`, plus
   `lastSeenAt`) from the connector's newest finished run. The list sorts by `name` or

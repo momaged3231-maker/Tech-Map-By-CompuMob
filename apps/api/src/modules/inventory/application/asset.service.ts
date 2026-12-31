@@ -23,11 +23,30 @@ export interface AssetInput {
   status: AssetStatus;
   manufacturerId: string | null;
   modelId: string | null;
+  /** The model as typed, when the list has no row for it. Ignored when modelId is set. */
+  modelText?: string | null | undefined;
   serialNumber: string | null;
   notes: string | null;
   /** Defaults to `other`, so an import or an older client keeps working. */
   category?: AssetCategory | undefined;
   specs?: AssetSpecs | undefined;
+}
+
+/**
+ * Which model the asset keeps after an edit.
+ *
+ * Picking a model from the list clears anything typed, and typing a model clears the pick, so the
+ * two can never disagree. An edit that mentions neither leaves the model exactly as it was.
+ */
+function modelTextFor(
+  changes: { modelId?: string | null | undefined; modelText?: string | null | undefined },
+  current: { modelId: string | null; modelText: string | null },
+): string | null {
+  const modelId = changes.modelId === undefined ? current.modelId : changes.modelId;
+  if (modelId) return null;
+  if (changes.modelText !== undefined) return changes.modelText;
+  if (changes.modelId !== undefined) return null;
+  return current.modelText;
 }
 
 function modelMismatch(): UnprocessableEntityException {
@@ -95,6 +114,7 @@ export class AssetService {
           status: input.status,
           manufacturerId: input.manufacturerId,
           modelId: input.modelId,
+          modelText: input.modelId ? null : (input.modelText ?? null),
           serialNumber: input.serialNumber,
           notes: input.notes,
           category,
@@ -155,6 +175,7 @@ export class AssetService {
           manufacturerId:
             changes.manufacturerId === undefined ? current.manufacturerId : changes.manufacturerId,
           modelId: changes.modelId === undefined ? current.modelId : changes.modelId,
+          modelText: modelTextFor(changes, current),
           serialNumber: changes.serialNumber === undefined ? current.serialNumber : changes.serialNumber,
           notes: changes.notes === undefined ? current.notes : changes.notes,
           specs,

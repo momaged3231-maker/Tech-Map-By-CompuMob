@@ -11,6 +11,7 @@ public static class RouterDriverRegistry
     static RouterDriverRegistry()
     {
         Register(new HuaweiHg630V2Driver());
+        Register(new MikrotikRouterDriver());
     }
 
     public static void Register(IRouterDriver driver)

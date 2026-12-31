@@ -56,6 +56,7 @@ public sealed class RouterCommandExecutor
         RouterCommandAction.Reboot => RouterCapability.Reboot,
         RouterCommandAction.WifiSet => RouterCapability.WifiWrite,
         RouterCommandAction.WifiGet => RouterCapability.WifiRead,
+        RouterCommandAction.DeviceRename => RouterCapability.DeviceRename,
         _ => null,
     };
 }

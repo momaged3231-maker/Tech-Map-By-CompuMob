@@ -50,6 +50,67 @@ function Have($command) {
   return $null -ne (Get-Command $command -ErrorAction SilentlyContinue)
 }
 
+# Native commands, run without letting their stderr end the script.
+#
+# PowerShell 5.1 turns anything a native program writes to stderr into a terminating error when
+# $ErrorActionPreference is 'Stop', which it is here. Querying a scheduled task that does not
+# exist yet, `npm root -g` warning about an update, winget printing progress - all normal, all
+# fatal. That killed a run one line from the end on the first real machine. Every native call in
+# this script goes through these two functions now, and the exit code is what decides.
+function Invoke-Native {
+  param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [string[]]$Arguments = @(),
+    [switch]$AllowFailure
+  )
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $Exe @Arguments 2>&1 | ForEach-Object { Write-Host ("   " + $_) -ForegroundColor DarkGray }
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+  if (-not $code) { $code = 0 }
+  if ($code -ne 0 -and -not $AllowFailure) {
+    throw ("$Exe exited with code $code")
+  }
+  return $code
+}
+
+function Get-NativeOutput {
+  param(
+    [Parameter(Mandatory = $true)][string]$Exe,
+    [string[]]$Arguments = @()
+  )
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    $output = & $Exe @Arguments 2>$null
+    return (($output | Out-String).Trim())
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
+# Whether a scheduled task exists, asked of Windows rather than of schtasks' stderr.
+function Test-ScheduledTask($name) {
+  if (Have 'Get-ScheduledTask') {
+    return $null -ne (Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue)
+  }
+  if (-not (Have 'schtasks')) { return $false }
+  $previous = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    # A stale 0 from an earlier command must not read as "the task exists".
+    $global:LASTEXITCODE = 1
+    & schtasks /Query /TN $name *> $null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $previous
+  }
+}
+
 # ---------------------------------------------------------------- 0. administrator check
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
@@ -67,9 +128,12 @@ $taskName = 'TechMapMeshCentral'
 # ---------------------------------------------------------------- removal
 if ($Remove) {
   Say "بنشيل تشغيل MeshCentral من الويندوز" "Removing the MeshCentral scheduled task"
-  schtasks /Query /TN $taskName *> $null
-  if ($LASTEXITCODE -eq 0) {
-    schtasks /Delete /TN $taskName /F | Out-Null
+  if (Test-ScheduledTask $taskName) {
+    if (Have 'Unregister-ScheduledTask') {
+      Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+    } else {
+      Invoke-Native 'schtasks' @('/Delete', '/TN', $taskName, '/F') -AllowFailure | Out-Null
+    }
     Write-Host "   removed the scheduled task $taskName" -ForegroundColor DarkGray
   } else {
     Write-Host "   there was no scheduled task to remove" -ForegroundColor DarkGray
@@ -89,11 +153,11 @@ if (-not (Have 'node')) {
     Write-Host "winget is missing. Install Node.js LTS from nodejs.org, then run this again." -ForegroundColor Red
     exit 1
   }
-  winget install --id OpenJS.NodeJS.LTS --accept-source-agreements --accept-package-agreements --silent
+  Invoke-Native 'winget' @('install', '--id', 'OpenJS.NodeJS.LTS', '--accept-source-agreements', '--accept-package-agreements', '--silent') -AllowFailure | Out-Null
   $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
 }
 $nodeExe = (Get-Command node).Source
-Write-Host ("   node " + (node --version) + "  (" + $nodeExe + ")")
+Write-Host ("   node " + (Get-NativeOutput 'node' @('--version')) + "  (" + $nodeExe + ")")
 
 Say "٢. بننزّل MeshCentral ونسأل npm هو فين" "Step 2: MeshCentral, and where npm put it"
 if (-not (Have 'npm')) {
@@ -109,7 +173,7 @@ $npmRoot = ''
 $meshPath = ''
 
 function Resolve-MeshCentral {
-  $script:npmRoot = (npm root -g 2>$null | Out-String).Trim()
+  $script:npmRoot = Get-NativeOutput 'npm' @('root', '-g')
   if ([string]::IsNullOrWhiteSpace($script:npmRoot)) { $script:npmRoot = ''; return $null }
   return (Join-Path $script:npmRoot 'meshcentral')
 }
@@ -117,7 +181,7 @@ function Resolve-MeshCentral {
 $meshPath = Resolve-MeshCentral
 if (-not $meshPath -or -not (Test-Path (Join-Path $meshPath 'meshcentral.js'))) {
   Write-Host "   installing meshcentral with npm..." -ForegroundColor DarkGray
-  npm install -g meshcentral
+  Invoke-Native 'npm' @('install', '-g', 'meshcentral', '--no-fund', '--no-audit') -AllowFailure | Out-Null
   $meshPath = Resolve-MeshCentral
 }
 
@@ -190,18 +254,26 @@ cd /d "$root"
 "@ | Set-Content -Encoding ASCII $launcher
 Write-Host ("   launcher: " + $launcher) -ForegroundColor DarkGray
 
-schtasks /Query /TN $taskName *> $null
-if ($LASTEXITCODE -eq 0) {
+if (Test-ScheduledTask $taskName) {
   Write-Host "   replacing the existing task $taskName" -ForegroundColor DarkGray
-  schtasks /Delete /TN $taskName /F | Out-Null
+  if (Have 'Unregister-ScheduledTask') {
+    Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+  } else {
+    Invoke-Native 'schtasks' @('/Delete', '/TN', $taskName, '/F') -AllowFailure | Out-Null
+  }
 }
-schtasks /Create /TN $taskName /TR ("`"" + $launcher + "`"") /SC ONSTART /RU SYSTEM /RL HIGHEST /F | Out-Null
-if ($LASTEXITCODE -ne 0) {
+
+$created = Invoke-Native 'schtasks' @(
+  '/Create', '/TN', $taskName, '/TR', ('"' + $launcher + '"'),
+  '/SC', 'ONSTART', '/RU', 'SYSTEM', '/RL', 'HIGHEST', '/F'
+) -AllowFailure
+if ($created -ne 0) {
   Write-Host "الـ task ما اتعملش. شغّل السكريبت تاني كـ Administrator." -ForegroundColor Red
   Write-Host "The scheduled task could not be created. Run the script again as Administrator." -ForegroundColor Red
+  Write-Host ("   schtasks exited with " + $created) -ForegroundColor Red
   exit 1
 }
-schtasks /Run /TN $taskName | Out-Null
+Invoke-Native 'schtasks' @('/Run', '/TN', $taskName) -AllowFailure | Out-Null
 Write-Host ("   task " + $taskName + " created and started") -ForegroundColor DarkGray
 Write-Host ("   its log: " + $logPath) -ForegroundColor DarkGray
 
@@ -261,7 +333,7 @@ Write-Host ("   answered on https://localhost:" + $port) -ForegroundColor DarkGr
 Say "٦. بنركّب Cloudflare Tunnel" "Step 6: Cloudflare Tunnel"
 if (-not (Have 'cloudflared')) {
   if (Have 'winget') {
-    winget install --id Cloudflare.cloudflared --accept-source-agreements --accept-package-agreements --silent
+    Invoke-Native 'winget' @('install', '--id', 'Cloudflare.cloudflared', '--accept-source-agreements', '--accept-package-agreements', '--silent') -AllowFailure | Out-Null
     $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
   } else {
     Write-Host "نزّل cloudflared من https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/" -ForegroundColor Yellow
@@ -281,11 +353,11 @@ $origin = 'https://localhost:' + $port
 if ($choice -eq '1') {
   Say "٧أ. نفق باسم ودومين ثابت" "Step 7a: named tunnel on your domain"
   Write-Host "هيفتح المتصفح تسجّل فيه دخول Cloudflare، وبعدها اكتب الدومين زي remote.example.com" -ForegroundColor DarkGray
-  cloudflared tunnel login
+  Invoke-Native 'cloudflared' @('tunnel', 'login')
   $tunnelName = 'techmap-remote'
-  cloudflared tunnel create $tunnelName
+  Invoke-Native 'cloudflared' @('tunnel', 'create', $tunnelName) -AllowFailure | Out-Null
   $hostName = Read-Host "اكتب الدومين الفرعي كامل (مثال: remote.example.com)"
-  cloudflared tunnel route dns $tunnelName $hostName
+  Invoke-Native 'cloudflared' @('tunnel', 'route', 'dns', $tunnelName, $hostName) -AllowFailure | Out-Null
   $cfConfig = Join-Path $env:USERPROFILE '.cloudflared\config.yml'
   @"
 tunnel: $tunnelName
@@ -297,7 +369,7 @@ ingress:
       noTLSVerify: true
   - service: http_status:404
 "@ | Set-Content -Encoding UTF8 $cfConfig
-  cloudflared service install
+  Invoke-Native 'cloudflared' @('service', 'install')
   $publicUrl = "https://$hostName"
 } else {
   Say "٧ب. نفق تجربة ببلاش" "Step 7b: free quick tunnel"

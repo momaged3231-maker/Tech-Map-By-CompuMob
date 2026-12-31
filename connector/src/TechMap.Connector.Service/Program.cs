@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Control;
+using TechMap.Connector.Core.RouterManagement;
 using TechMap.Connector.Core.Discovery;
 using TechMap.Connector.Core.Spool;
 using TechMap.Connector.Service;
@@ -100,6 +101,9 @@ builder.Services.AddSingleton(sp => new ConnectorUpdater(
     new HttpClient { Timeout = TimeSpan.FromMinutes(10) },
     settings,
     sp.GetRequiredService<ILogger<ConnectorUpdater>>()));
+builder.Services.AddSingleton<IRouterTargetStore>(_ =>
+    new FileRouterTargetStore(Path.Combine(settings.ResolvedDataDirectory, "routers.json")));
+builder.Services.AddSingleton<DeviceOrderDispatcher>();
 builder.Services.AddSingleton<CommandRunner>();
 builder.Services.AddHostedService<ControlPipeServer>();
 builder.Services.AddHostedService<ConnectorWorker>();

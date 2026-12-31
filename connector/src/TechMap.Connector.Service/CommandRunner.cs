@@ -5,6 +5,7 @@ using TechMap.Connector.Core.Api;
 using TechMap.Connector.Core.Config;
 using TechMap.Connector.Core.Control;
 using TechMap.Connector.Core.Diagnostics;
+using TechMap.Connector.Core.RouterManagement;
 using TechMap.Connector.Core.Spool;
 
 namespace TechMap.Connector.Service;
@@ -23,7 +24,10 @@ namespace TechMap.Connector.Service;
 public sealed class CommandRunner
 {
     /// <summary>The orders this build understands. Anything else is refused, not ignored.</summary>
-    public static readonly string[] SupportedKinds = { "scan", "report", "restart", "update" };
+    public static readonly string[] SupportedKinds =
+    {
+        "scan", "report", "restart", "update", "device_rename", "device_wifi",
+    };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -35,6 +39,7 @@ public sealed class CommandRunner
     private readonly LogBufferProvider _logs;
     private readonly ILogger<CommandRunner> _log;
     private readonly string _agentVersion;
+    private readonly DeviceOrderDispatcher _devices;
 
     public CommandRunner(
         IConnectorApi api,
@@ -43,7 +48,8 @@ public sealed class CommandRunner
         ConnectorUpdater updater,
         ISpoolStore spool,
         LogBufferProvider logs,
-        ILogger<CommandRunner> log)
+        ILogger<CommandRunner> log,
+        DeviceOrderDispatcher devices)
     {
         _api = api;
         _settings = settings;
@@ -52,6 +58,7 @@ public sealed class CommandRunner
         _spool = spool;
         _logs = logs;
         _log = log;
+        _devices = devices;
         _agentVersion = typeof(CommandRunner).Assembly.GetName().Version?.ToString() ?? "0.0.0";
     }
 
@@ -96,6 +103,11 @@ public sealed class CommandRunner
 
                 case "update":
                     await UpdateAsync(command, cancellationToken);
+                    break;
+
+                case "device_rename":
+                case "device_wifi":
+                    await RunDeviceOrderAsync(command, cancellationToken);
                     break;
 
                 default:
@@ -182,6 +194,28 @@ public sealed class CommandRunner
             "succeeded",
             null,
             $"Report uploaded ({accepted.ByteSize} bytes)",
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// One device order: rename a machine on the site's router, or change a Wi-Fi network.
+    ///
+    /// The order says what to change and which router; the address and the credentials come
+    /// from this machine's own router store. Whatever the driver answers is reported as it is,
+    /// including "I do not know that router", so the panel shows an outcome instead of a
+    /// command that looks pending forever.
+    /// </summary>
+    private async Task RunDeviceOrderAsync(CommandEnvelope command, CancellationToken cancellationToken)
+    {
+        var result = await _devices.RunAsync(command.Kind, command.Payload, command.Id, cancellationToken);
+        var succeeded = result.Status == RouterCommandStatus.Succeeded;
+        await ReportAsync(
+            command.Id,
+            succeeded ? "succeeded" : "failed",
+            succeeded ? null : result.Status.ToString().ToUpperInvariant(),
+            succeeded
+                ? $"Done: {command.Kind}"
+                : result.Error ?? result.UnsupportedReason ?? "the router did not accept the change",
             cancellationToken);
     }
 

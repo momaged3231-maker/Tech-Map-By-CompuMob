@@ -368,10 +368,12 @@ test('assets are tenant-scoped and the database allocates the tag', async () => 
 
   const rows = await db.query('select asset_tag from assets order by id');
   assert.ok(
-    rows.rows.every((row) => /^TM-[0-9]{6,}$/.test(row.asset_tag)),
+    rows.rows.every((row) => /^CM-[0-9]{3,}$/.test(row.asset_tag)),
     `tags look generated: ${rows.rows.map((r) => r.asset_tag).join(', ')}`,
   );
-  assert.equal(new Set(rows.rows.map((r) => r.asset_tag)).size, rows.rows.length, 'tags are unique');
+  // The sequence belongs to the company (ADR-0039), so one asset in each of two companies is
+  // CM-001 in both, and that is the intended shape rather than a collision.
+  assert.deepEqual(rows.rows.map((r) => r.asset_tag), ['CM-001', 'CM-001']);
 
   const seen = await asTenant(claimsA, () => db.query('select id from assets'));
   assert.deepEqual(seen.rows.map((r) => r.id), ['a0000000-0000-0000-0000-00000000000a']);

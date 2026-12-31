@@ -19,7 +19,9 @@
 - `/sites/*` and `/sites/{id}/locations`
 - `/manufacturers/*` and `/device-models/*` carry the company's own catalogue. Every company is
   seeded with the models Compu Mob installs (ADR-0038), and both lists accept a new name inline.
-- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`. An asset carries
+- `/assets/*`, `/assets/{id}/interfaces`, `/interfaces/{id}/ip-addresses`. The asset tag is
+  allocated by the database from the company's own counter (CM-001 onwards, ADR-0039); a request
+  never sends one, and the older TM- form still reads as a valid tag. An asset carries
   `modelId` (a row in the company's list) or `modelText` (a model somebody typed), never both;
   the read shape returns both plus `modelName` for the row. The asset read shape
   carries `ipAddress` (the primary address on the asset's interfaces, else the address the

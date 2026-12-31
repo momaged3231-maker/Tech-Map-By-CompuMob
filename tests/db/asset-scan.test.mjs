@@ -175,5 +175,7 @@ test('a device no scan ever reported carries no address and no state', async () 
 test('the generated tag stays on the row, and searching finds a device by part of its address', async () => {
   const { rows } = await list('%10.20.30.77%');
   assert.deepEqual(rows.map((r) => r.name), ['Store room switch']);
-  assert.match(rows[0].asset_tag, /^TM-/);
+  // The tag is the company's own sequence since ADR-0039, so it is CM-xxx here; what matters is
+  // that the row still carries a tag at all.
+  assert.match(rows[0].asset_tag, /^(TM|CM)-[0-9]{3,}$/);
 });

@@ -23,6 +23,7 @@ jobs:
       - run: npm run test:db
       - run: npm run test:db:assets
       - run: npm run test:db:catalog
+      - run: npm run test:db:tags
       - run: npm run test:db:migrations
       - run: npm audit --audit-level=high
       - run: npm run test:integration:web-api

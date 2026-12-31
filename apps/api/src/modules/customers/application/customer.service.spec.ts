@@ -63,8 +63,12 @@ function harness(options: { auditThrows?: boolean; customerMissing?: boolean } =
       data: [CUSTOMER],
       page: { limit: 25, total: 1, nextCursor: null },
     }),
-    updateCustomer: async (_client: PoolClient, input: { name?: string }) =>
-      input.name === undefined ? null : { ...CUSTOMER, name: input.name },
+    // The real query is scoped by tenant and id, so a row outside it comes back null; the
+    // harness keeps that shape, which is what the 404 case leans on.
+    updateCustomer: async (_client: PoolClient, input: { customerId: string; name?: string }) =>
+      input.customerId === 'missing'
+        ? null
+        : { ...CUSTOMER, ...(input.name === undefined ? {} : { name: input.name }) },
     insertSite: async () => ({ id: 'site-1', customerId: 'customer-1', name: 'HQ', createdAt: '2026-12-23T00:00:00.000Z' }),
     listSites: async () => [],
   } as unknown as CustomerRepository;

@@ -112,10 +112,10 @@ public sealed class MikrotikRouterDriverTests
     }
 
     [Fact]
-    public void Capabilities_claim_only_what_the_driver_can_do()
+    public async Task Capabilities_claim_only_what_the_driver_can_do()
     {
         var driver = new MikrotikRouterDriver();
-        var capabilities = driver.GetCapabilitiesAsync(Session(new RecordingHandler(_ => Json("{}")))).GetAwaiter().GetResult();
+        var capabilities = await driver.GetCapabilitiesAsync(Session(new RecordingHandler(_ => Json("{}"))));
 
         Assert.True(capabilities.Supports(RouterCapability.InfoRead));
         Assert.True(capabilities.Supports(RouterCapability.WifiWrite));

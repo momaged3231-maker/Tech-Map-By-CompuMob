@@ -196,6 +196,14 @@
 **Status:** Taken by the build at the product owner's instruction.
 **Record:** migration `20261231080000_seeded_device_models.sql`, `apps/api/src/modules/inventory/`, `apps/web/app/(product)/assets/page.tsx`, `tests/db/seeded-models.test.mjs`.
 
+## ADR-0039 — The asset tag is the company's own sequence: CM-001 onwards
+**Decision:** a new asset's tag comes from a counter per company, allocated in the database by `next_asset_tag()` and filled by a before-insert trigger when the caller supplies none: CM-001, CM-002, CM-003, and CM-1000 after CM-999. A number is never reissued, including after an asset is archived. Every asset that existed before this change was renumbered in the same migration, per company, in creation order, starting at CM-001; the immutability guard was lifted inside that one transaction and restored before it ended. The two constraints on the column moved with it: the tag is unique per company rather than globally (every company starts at CM-001), and the format check accepts both `CM-[0-9]{3,}` and the old `TM-[0-9]{6,}` so nothing that reads a tag has to care which form it is. The global `asset_tag_seq` sequence is left in place, unused.
+**Why:** the product owner asked on 2026-12-31 for a fixed per-company sequence starting at CM-001 instead of the global TM-000001 style, and then for the existing assets to be renumbered too, accepting the cost of the old tags disappearing.
+**What it does not do:** it does not touch any reference to an asset. Ids, interfaces, addresses, documents, diagrams, alerts, work orders and audit rows all point at the asset by id, so a renumbered asset keeps everything attached to it. Two places keep a tag as text deliberately and are left alone: audit metadata and alert detail record what the tag was when the event happened, and `discovery_candidates.asset_tag` is what a scan said about the device itself.
+**Risk accepted:** a device that carries its old TM- tag physically (a printed label) no longer matches its record by tag; the review screen's tag suggestion is the only place that compares tags as text, and serial number and MAC address still match. A tag printed before this change is now wrong on the label.
+**Status:** Taken by the build at the product owner's instruction. Reversible only by renumbering again, which the rollback deliberately refuses to do.
+**Record:** migration `20261231100000_asset_tag_cm_sequence.sql`, `tests/db/asset-tag-sequence.test.mjs`.
+
 ## OPEN DECISIONS
 - Multi-tenant membership: single-tenant user vs multi-tenant user in first release.
 - Exact role-permission matrix and custom roles.

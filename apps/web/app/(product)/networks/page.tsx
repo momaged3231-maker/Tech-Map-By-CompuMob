@@ -12,7 +12,6 @@ import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
 import {
   Badge,
   Card,
-  CardBody,
   CardHead,
   EmptyState,
   Field,
@@ -306,8 +305,6 @@ export default function NetworksPage() {
               </button>
             }
           />
-          <CardBody>
-          </CardBody>
           <ResourceAlerts resource={segments} what="subnets" />
           {segments.busy ? (
             <LoadingState label="Loading subnets" rows={2} />
@@ -376,8 +373,6 @@ export default function NetworksPage() {
               </button>
             }
           />
-          <CardBody>
-          </CardBody>
           {members.busy ? (
             <LoadingState label="Loading members" rows={2} />
           ) : memberRows.length === 0 ? (

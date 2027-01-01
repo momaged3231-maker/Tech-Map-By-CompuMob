@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { type NetworkKind } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { usePagedApi } from '@/lib/use-api';
-import { useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
@@ -25,12 +24,6 @@ import {
 } from '@/components/ui';
 import { IconNetworks, IconPlus } from '@/components/ui/icons';
 import { RowMenu } from '@/components/ui/menu';
-
-interface Asset {
-  id: string;
-  assetTag: string;
-  name: string;
-}
 
 interface Vlan {
   id: string;
@@ -56,20 +49,17 @@ interface Segment {
   vlanId: string | null;
 }
 
-interface Member {
-  id: string;
-  segmentId: string;
-  interfaceId: string | null;
-  assetId: string | null;
-}
-
 /**
- * Networks: the VLANs and subnets of a site, and what sits in each subnet.
+ * Networks: the VLANs and subnets of a site.
  *
- * The screen is three levels deep - network, segment, member - and each level is a card with
- * its own table rather than a section of a single long page, so the reader can see what is
- * open and what it belongs to. The scope opens on all sites; a subnet documented on the
- * other site is not a missing subnet.
+ * Two levels, each a card with its own table rather than a section of one long page, so the
+ * reader can see what is open and what it belongs to. The scope opens on all sites; a subnet
+ * documented on the other site is not a missing subnet.
+ *
+ * The member list is gone on purpose. Subnet membership is a hand-entered row that nothing
+ * derives from an address yet, and showing it invites somebody to maintain a second copy of
+ * what the addresses already say. The rows are untouched; the list comes back with the
+ * decision about whether an address on a port proves which subnet a device is in.
  */
 export default function NetworksPage() {
   useBreadcrumbs([{ label: 'Networks' }]);
@@ -83,28 +73,18 @@ export default function NetworksPage() {
     `/api/v1/vlans?${scope.siteQuery}q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`,
   );
   const networks = usePagedApi<Network>(`/api/v1/networks?${scope.siteQuery}q=${encodeURIComponent(query)}`);
-  const assets = useEntityPicker<Asset>(scope.siteId ? `/api/v1/assets?siteId=${scope.siteId}` : null);
 
   const [networkId, setNetworkId] = useState('');
   const segments = usePagedApi<Segment>(
     networkId ? `/api/v1/network-segments?networkId=${networkId}&q=${encodeURIComponent(query)}` : null,
   );
-  const [segmentId, setSegmentId] = useState('');
-  const members = usePagedApi<Member>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
 
   const [message, setMessage] = useState('');
 
   const networkRows = networks.data ?? [];
   const vlanRows = vlans.data ?? [];
   const segmentRows = segments.data ?? [];
-  const memberRows = members.data ?? [];
   const openNetwork = networkRows.find((network) => network.id === networkId) ?? null;
-  const openSegment = segmentRows.find((segment) => segment.id === segmentId) ?? null;
-
-  const assetLabel = (id: string) => {
-    const asset = (assets.data ?? []).find((candidate) => candidate.id === id);
-    return asset ? `${asset.assetTag} ${asset.name}` : id;
-  };
 
   return (
     <>
@@ -321,9 +301,6 @@ export default function NetworksPage() {
                       <th scope="col">Subnet</th>
                       <th scope="col">Name</th>
                       <th scope="col">Gateway</th>
-                      <th scope="col" className="table__actions">
-                        Actions
-                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -335,15 +312,6 @@ export default function NetworksPage() {
                         <td data-label="Name">{segment.name}</td>
                         <td data-label="Gateway" className="mono muted">
                           {segment.gateway ?? '—'}
-                        </td>
-                        <td data-label="Actions" className="table__actions">
-                          <button
-                            type="button"
-                            className="btn btn--sm btn--primary"
-                            onClick={() => setSegmentId(segment.id)}
-                          >
-                            Members
-                          </button>
                         </td>
                       </tr>
                     ))}
@@ -363,45 +331,6 @@ export default function NetworksPage() {
         </Card>
       ) : null}
 
-      {openSegment ? (
-        <Card>
-          <CardHead
-            title={`Members of ${openSegment.cidr}`}
-            actions={
-              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setSegmentId('')}>
-                Close
-              </button>
-            }
-          />
-          {members.busy ? (
-            <LoadingState label="Loading members" rows={2} />
-          ) : memberRows.length === 0 ? (
-            <EmptyState title="Nothing in this subnet yet">
-              Add the assets that hold an address here, from the site page, so the address is documented where it
-              lives.
-            </EmptyState>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Member</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {memberRows.map((member) => (
-                    <tr key={member.id}>
-                      <th scope="row" data-label="Member">
-                        {member.assetId ? assetLabel(member.assetId) : member.interfaceId}
-                      </th>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      ) : null}
     </>
   );
 }

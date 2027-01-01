@@ -1,10 +1,12 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { AssetSummary, CustomerSummary, NetworkSummary, SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { SiteTabs } from '@/components/site-tabs';
+import { AssetCreate } from '@/components/asset-create';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -44,6 +46,8 @@ export default function SiteDetailPage() {
   const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
+  const [adding, setAdding] = useState(false);
+
   const record = site.data;
   const assetRows = assets.data ?? [];
   const networkRows = networks.data ?? [];
@@ -73,14 +77,34 @@ export default function SiteDetailPage() {
             <Link className="btn" href={`/sites/${siteId}/discovery`}>
               Found by a scan
             </Link>
-            <Link className="btn btn--primary" href={`/assets?siteId=${siteId}`}>
+            <Link className="btn" href={`/assets?siteId=${siteId}`}>
               Manage assets
             </Link>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => setAdding((open) => !open)}
+              aria-expanded={adding}
+            >
+              New asset
+            </button>
           </>
         }
       />
 
       <SiteTabs siteId={siteId} active="overview" />
+
+      {adding ? (
+        <AssetCreate
+          siteId={siteId}
+          siteName={record?.name}
+          onCreated={() => {
+            setAdding(false);
+            assets.reload();
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : null}
 
       <ResourceAlerts resource={site} what="this site" />
 
@@ -137,9 +161,9 @@ export default function SiteDetailPage() {
             icon={<IconAssets size={18} />}
             title="No assets on this site yet"
             action={
-              <Link className="btn btn--sm btn--primary" href={`/assets?siteId=${siteId}`}>
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => setAdding(true)}>
                 Add the first asset
-              </Link>
+              </button>
             }
           >
             Import a list from a spreadsheet, or add them one at a time from the assets screen.

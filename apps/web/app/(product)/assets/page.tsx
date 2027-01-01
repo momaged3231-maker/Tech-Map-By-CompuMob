@@ -5,9 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ASSET_CATEGORIES,
-  ASSET_SPEC_FIELDS,
-  ASSET_STATUSES,
-  activeSpecFields,
   type AssetCategory,
   type AssetScanState,
   type AssetSpecs,
@@ -125,7 +122,7 @@ export default function AssetsPage() {
   const remoteReady = remoteAvailable(remoteConfig.data);
   const [remoteBusy, setRemoteBusy] = useState('');
 
-  const [adding, setAdding] = useState<'asset' | 'import' | 'catalog' | null>(null);
+  const [adding, setAdding] = useState<'import' | 'catalog' | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importProblems, setImportProblems] = useState<ImportProblem[]>([]);
   const [importFileName, setImportFileName] = useState('');
@@ -133,18 +130,9 @@ export default function AssetsPage() {
   const [importMessage, setImportMessage] = useState('');
   const [importBusy, setImportBusy] = useState(false);
 
-  const [name, setName] = useState('');
-  const [status, setStatus] = useState<AssetStatus>('planned');
-  const [newCategory, setNewCategory] = useState<AssetCategory>('other');
-  // The fields of the chosen type, as typed. Blank means "not recorded", which is a
-  // real state on an as-built, so nothing here is required.
-  const [newSpecs, setNewSpecs] = useState<Record<string, string>>({});
+  // The catalogue card edits the tenant's manufacturer and model lists; the manufacturer
+  // picked here is the one a new model is filed under.
   const [manufacturerId, setManufacturerId] = useState('');
-  const [modelId, setModelId] = useState('');
-  // The model as typed, for a device whose exact model is not in the list. Only one of the
-  // two is ever set: picking clears the text, typing clears the pick.
-  const [modelText, setModelText] = useState('');
-  const [serialNumber, setSerialNumber] = useState('');
 
   const [newManufacturer, setNewManufacturer] = useState('');
   const [newModel, setNewModel] = useState('');
@@ -184,76 +172,6 @@ export default function AssetsPage() {
     manufacturerId ? `/api/v1/device-models?manufacturerId=${manufacturerId}` : null,
   );
 
-  /**
-   * A model the list does not have yet, added from the picker.
-   *
-   * Same shape as the manufacturer beside it: the list is a window on the tenant's own
-   * catalogue, and no list a developer wrote can hold every camera, router and printer.
-   */
-  async function addModel(term: string): Promise<{ id: string; label: string } | null> {
-    setMessage('');
-    if (!manufacturerId) return null;
-    try {
-      const response = await apiFetch('/api/v1/device-models', {
-        method: 'POST',
-        body: JSON.stringify({ manufacturerId, name: term }),
-      });
-      if (response.status === 201) {
-        const body = (await response.json()) as { data: DeviceModel };
-        modelPicker.reload();
-        setModelText('');
-        return { id: body.data.id, label: body.data.name };
-      }
-      const problem = await readApiError(response);
-      setMessage(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot add a model.'
-          : problem.code === 'MODEL_TAKEN'
-            ? `"${term}" is already in the list. Search for it and pick it.`
-            : (problem.message ?? 'That did not work.'),
-      );
-      return null;
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-      return null;
-    }
-  }
-
-  /**
-   * A manufacturer the list does not have yet.
-   *
-   * The picker is a window on this tenant's own list, not a fixed set of names, so a
-   * name that is missing is added from the form it is needed on. That is the whole
-   * point: no list a developer wrote can cover every camera, router and printer a
-   * person actually installs.
-   */
-  async function addManufacturer(term: string): Promise<{ id: string; label: string } | null> {
-    setMessage('');
-    try {
-      const response = await apiFetch('/api/v1/manufacturers', {
-        method: 'POST',
-        body: JSON.stringify({ name: term }),
-      });
-      if (response.status === 201) {
-        const body = (await response.json()) as { data: Manufacturer };
-        manufacturers.reload();
-        return { id: body.data.id, label: body.data.name };
-      }
-      const problem = await readApiError(response);
-      setMessage(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot add a manufacturer.'
-          : problem.code === 'MANUFACTURER_TAKEN'
-            ? `"${term}" is already in the list. Search for it and pick it.`
-            : (problem.message ?? 'That did not work.'),
-      );
-      return null;
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-      return null;
-    }
-  }
-
   async function send(path: string, body: unknown, onDone: () => void) {
     setMessage('');
     try {
@@ -291,210 +209,9 @@ export default function AssetsPage() {
             >
               Import CSV
             </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
-              aria-expanded={adding === 'asset'}
-            >
-              <IconPlus size={15} /> New asset
-            </button>
           </>
         }
       />
-
-      {adding === 'asset' ? (
-        <Card>
-          <CardHead
-            title="Add an asset"
-            sub={scope.chosenSite ? `Installed at ${scope.chosenSite.name}` : 'Choose a site first.'}
-          />
-          <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = name.trim();
-                if (!trimmed || !scope.siteId) return;
-                void send(
-                  '/api/v1/assets',
-                  {
-                    siteId: scope.siteId,
-                    name: trimmed,
-                    status,
-                    category: newCategory,
-                    specs: Object.fromEntries(
-                      Object.entries(newSpecs)
-                        .filter(([, value]) => value.trim() !== '')
-                        .map(([key, value]) => [
-                          key,
-                          (ASSET_SPEC_FIELDS[newCategory] ?? []).find((field) => field.key === key)?.kind === 'number'
-                            ? Number(value)
-                            : value.trim(),
-                        ]),
-                    ),
-                    manufacturerId: manufacturerId || null,
-                    modelId: modelId || null,
-                    modelText: modelId ? null : modelText.trim() || null,
-                    serialNumber: serialNumber.trim() || null,
-                  },
-                  () => {
-                    setName('');
-                    setSerialNumber('');
-                    setModelText('');
-                    setModelId('');
-                    setNewSpecs({});
-                    setAdding(null);
-                    assets.reload();
-                  },
-                );
-              }}
-            >
-              <Field label="Name" htmlFor="asset-name">
-                <input
-                  id="asset-name"
-                  className="input"
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  maxLength={200}
-                  placeholder="e.g. Core switch"
-                  autoFocus
-                />
-              </Field>
-              <Field label="Type" htmlFor="asset-category" hint="Decides which fields the asset carries.">
-                <select
-                  id="asset-category"
-                  className="select"
-                  value={newCategory}
-                  onChange={(event) => {
-                    setNewCategory(event.target.value as AssetCategory);
-                    setNewSpecs({});
-                  }}
-                >
-                  {ASSET_CATEGORIES.map((option) => (
-                    <option key={option} value={option}>
-                      {categoryLabel(option)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              {(activeSpecFields(newCategory) ?? []).map((field) => (
-                <Field
-                  key={field.key}
-                  label={field.unit ? `${field.label} (${field.unit})` : field.label}
-                  htmlFor={`new-spec-${field.key}`}
-                  hint="Leave it blank and it records as Not recorded."
-                >
-                  {field.kind === 'enum' ? (
-                    <select
-                      id={`new-spec-${field.key}`}
-                      className="select"
-                      value={newSpecs[field.key] ?? ''}
-                      onChange={(event) => setNewSpecs({ ...newSpecs, [field.key]: event.target.value })}
-                    >
-                      <option value="">Not recorded</option>
-                      {(field.options ?? []).map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      id={`new-spec-${field.key}`}
-                      className="input"
-                      type={field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
-                      value={newSpecs[field.key] ?? ''}
-                      onChange={(event) => setNewSpecs({ ...newSpecs, [field.key]: event.target.value })}
-                    />
-                  )}
-                </Field>
-              ))}
-              <Field label="Status" htmlFor="asset-status">
-                <select
-                  id="asset-status"
-                  className="select"
-                  value={status}
-                  onChange={(event) => setStatus(event.target.value as AssetStatus)}
-                >
-                  {ASSET_STATUSES.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Manufacturer" htmlFor="asset-manufacturer" hint="Not in the list? Type the name and add it.">
-                <EntityPicker
-                  id="asset-manufacturer"
-                  label="Manufacturer"
-                  source={manufacturers}
-                  value={manufacturerId}
-                  onChange={setManufacturerId}
-                  emptyLabel="None"
-                  onCreate={addManufacturer}
-                />
-              </Field>
-              <Field
-                label="Model"
-                htmlFor="asset-model"
-                hint={
-                  manufacturerId
-                    ? 'Not in the list? Type the model and add it.'
-                    : 'Choose a manufacturer first.'
-                }
-              >
-                <EntityPicker
-                  id="asset-model"
-                  label="Model"
-                  source={modelPicker}
-                  value={modelId}
-                  onChange={(next) => {
-                    setModelId(next);
-                    if (next) setModelText('');
-                  }}
-                  emptyLabel="None"
-                  onCreate={manufacturerId ? addModel : undefined}
-                />
-              </Field>
-              <Field
-                label="Model, if it is not in the list"
-                htmlFor="asset-model-text"
-                hint="Kept on the asset exactly as you write it. Leave empty when you picked one above."
-              >
-                <input
-                  id="asset-model-text"
-                  className="input"
-                  value={modelText}
-                  maxLength={120}
-                  placeholder="e.g. DS-2CD2043G2-IU"
-                  onChange={(event) => {
-                    setModelText(event.target.value);
-                    if (event.target.value.trim()) setModelId('');
-                  }}
-                />
-              </Field>
-              <Field label="Serial number" htmlFor="asset-serial" hint="Optional.">
-                <input
-                  id="asset-serial"
-                  className="input mono"
-                  value={serialNumber}
-                  onChange={(event) => setSerialNumber(event.target.value)}
-                  maxLength={120}
-                />
-              </Field>
-              <div className="row">
-                <button type="submit" className="btn btn--primary" disabled={!scope.siteId}>
-                  Add asset
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={() => setAdding(null)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
 
       {adding === 'import' ? (
         <Card>
@@ -713,7 +430,17 @@ export default function AssetsPage() {
                 });
               }}
             >
-              <Field label="New model" htmlFor="model-name" hint="For the manufacturer chosen in the asset form.">
+              <Field label="Manufacturer" htmlFor="catalog-manufacturer" hint="Which list the model belongs to.">
+                <EntityPicker
+                  id="catalog-manufacturer"
+                  label="Manufacturer"
+                  source={manufacturers}
+                  value={manufacturerId}
+                  onChange={setManufacturerId}
+                  emptyLabel="Choose a manufacturer"
+                />
+              </Field>
+              <Field label="New model" htmlFor="model-name" hint="Filed under the manufacturer above.">
                 <input
                   id="model-name"
                   className="input"
@@ -819,14 +546,9 @@ export default function AssetsPage() {
             icon={<IconAssets size={18} />}
             title={query.trim() ? 'No assets match this search' : 'No assets documented yet'}
             action={
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => setAdding('asset')}
-                disabled={!scope.siteId}
-              >
-                <IconPlus size={15} /> Add the first asset
-              </button>
+              <Link className="btn btn--primary" href={scope.siteId ? `/sites/${scope.siteId}` : '/sites'}>
+                <IconPlus size={15} /> Open a site to add one
+              </Link>
             }
           >
             {query.trim()

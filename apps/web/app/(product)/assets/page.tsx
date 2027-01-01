@@ -7,13 +7,11 @@ import {
   ASSET_CATEGORIES,
   ASSET_SPEC_FIELDS,
   ASSET_STATUSES,
-  INTERFACE_KINDS,
   activeSpecFields,
   type AssetCategory,
   type AssetScanState,
   type AssetSpecs,
   type AssetStatus,
-  type InterfaceKind,
 } from '@techmap/contracts';
 import { categoryLabel } from '@/lib/asset-category';
 import { presenceLabel, presenceTone, presenceWhen } from '@/lib/asset-presence';
@@ -95,29 +93,14 @@ interface Asset {
   specs: AssetSpecs;
 }
 
-interface NetInterface {
-  id: string;
-  assetId: string;
-  name: string;
-  macAddress: string | null;
-  kind: InterfaceKind;
-  provenance: string;
-}
-
-interface Address {
-  id: string;
-  interfaceId: string;
-  address: string;
-  family: 4 | 6;
-  isPrimary: boolean;
-  provenance: string;
-}
-
 /**
- * Assets: the equipment itself, then the interfaces on it, then the addresses on those.
+ * Assets: the equipment itself.
  *
- * Three levels, one card each, opened by the row above. The list opens on every site the
- * account can see, because an asset on the customer's other site is not a missing asset.
+ * This screen owns the list and the one form that documents an asset. The interfaces and
+ * the addresses on them belong to the asset's own page: they used to be entered here too,
+ * in a panel opened from the row, which meant one port could be recorded from two screens.
+ * The row now links to the page instead. The list opens on every site the account can see,
+ * because an asset on the customer's other site is not a missing asset.
  */
 export default function AssetsPage() {
   useBreadcrumbs([{ label: 'Assets' }]);
@@ -142,11 +125,6 @@ export default function AssetsPage() {
   const remoteReady = remoteAvailable(remoteConfig.data);
   const [remoteBusy, setRemoteBusy] = useState('');
 
-  const [assetId, setAssetId] = useState('');
-  const interfaces = usePagedApi<NetInterface>(assetId ? `/api/v1/interfaces?assetId=${assetId}` : null);
-  const [interfaceId, setInterfaceId] = useState('');
-  const addresses = usePagedApi<Address>(interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null);
-
   const [adding, setAdding] = useState<'asset' | 'import' | 'catalog' | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importProblems, setImportProblems] = useState<ImportProblem[]>([]);
@@ -168,11 +146,6 @@ export default function AssetsPage() {
   const [modelText, setModelText] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
 
-  const [ifaceName, setIfaceName] = useState('');
-  const [ifaceMac, setIfaceMac] = useState('');
-  const [ifaceKind, setIfaceKind] = useState<InterfaceKind>('ethernet');
-
-  const [newAddress, setNewAddress] = useState('');
   const [newManufacturer, setNewManufacturer] = useState('');
   const [newModel, setNewModel] = useState('');
   const [message, setMessage] = useState('');
@@ -301,10 +274,6 @@ export default function AssetsPage() {
   }
 
   const rows = assets.data ?? [];
-  const interfaceRows = interfaces.data ?? [];
-  const addressRows = addresses.data ?? [];
-  const openAsset = rows.find((asset) => asset.id === assetId) ?? null;
-  const openInterface = interfaceRows.find((iface) => iface.id === interfaceId) ?? null;
   const siteName = (id: string) => (scope.sites.data ?? []).find((site) => site.id === id)?.name ?? '—';
 
   return (
@@ -912,16 +881,9 @@ export default function AssetsPage() {
                       </td>
                       <td data-label="Actions" className="table__actions">
                         <span className="row" style={{ justifyContent: 'flex-end', flexWrap: 'nowrap' }}>
-                          <button
-                            type="button"
-                            className="btn btn--sm btn--primary"
-                            onClick={() => {
-                              setAssetId(asset.id);
-                              setInterfaceId('');
-                            }}
-                          >
+                          <Link className="btn btn--sm btn--primary" href={`/assets/${asset.id}`}>
                             Interfaces
-                          </button>
+                          </Link>
                           {remoteReady ? (
                             <button
                               type="button"
@@ -964,204 +926,6 @@ export default function AssetsPage() {
           </>
         )}
       </Card>
-
-      {openAsset ? (
-        <Card>
-          <CardHead
-            title={`Interfaces on ${openAsset.assetTag}`}
-            sub={openAsset.name}
-            actions={
-              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setAssetId('')}>
-                Close
-              </button>
-            }
-          />
-          <ResourceAlerts resource={interfaces} what="interfaces" />
-          {interfaces.busy ? (
-            <LoadingState label="Loading interfaces" rows={2} />
-          ) : interfaceRows.length === 0 ? (
-            <EmptyState title="No interfaces recorded yet">
-              An interface is a port: its name, its kind and its MAC address.
-            </EmptyState>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Interface</th>
-                    <th scope="col">Kind</th>
-                    <th scope="col">MAC</th>
-                    <th scope="col" className="table__actions">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {interfaceRows.map((iface) => (
-                    <tr key={iface.id}>
-                      <th scope="row" data-label="Interface">
-                        {iface.name}
-                      </th>
-                      <td data-label="Kind">
-                        <Badge>{iface.kind}</Badge>
-                      </td>
-                      <td data-label="MAC" className="mono muted">
-                        {iface.macAddress ?? '—'}
-                      </td>
-                      <td data-label="Actions" className="table__actions">
-                        <button
-                          type="button"
-                          className="btn btn--sm"
-                          onClick={() => {
-                            setInterfaceId(iface.id);
-                            setNewAddress('');
-                          }}
-                        >
-                          Addresses
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = ifaceName.trim();
-                if (!trimmed) return;
-                void send(
-                  '/api/v1/interfaces',
-                  { assetId, name: trimmed, macAddress: ifaceMac.trim() || null, kind: ifaceKind },
-                  () => {
-                    setIfaceName('');
-                    setIfaceMac('');
-                    interfaces.reload();
-                  },
-                );
-              }}
-            >
-              <Field label="New interface" htmlFor="iface-name">
-                <input
-                  id="iface-name"
-                  className="input"
-                  value={ifaceName}
-                  onChange={(event) => setIfaceName(event.target.value)}
-                  maxLength={80}
-                  placeholder="e.g. Gi1/0/1"
-                />
-              </Field>
-              <Field label="MAC address" htmlFor="iface-mac" hint="Optional.">
-                <input
-                  id="iface-mac"
-                  className="input mono"
-                  value={ifaceMac}
-                  onChange={(event) => setIfaceMac(event.target.value)}
-                  placeholder="aa:bb:cc:dd:ee:ff"
-                  maxLength={17}
-                />
-              </Field>
-              <Field label="Kind" htmlFor="iface-kind">
-                <select
-                  id="iface-kind"
-                  className="select"
-                  value={ifaceKind}
-                  onChange={(event) => setIfaceKind(event.target.value as InterfaceKind)}
-                >
-                  {INTERFACE_KINDS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <button type="submit" className="btn btn--primary">
-                Add interface
-              </button>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
-
-      {openInterface ? (
-        <Card>
-          <CardHead
-            title={`Addresses on ${openInterface.name}`}
-            sub="What the interface is configured with. An address is not evidence that the device is online."
-            actions={
-              <button type="button" className="btn btn--sm btn--ghost" onClick={() => setInterfaceId('')}>
-                Close
-              </button>
-            }
-          />
-          <ResourceAlerts resource={addresses} what="addresses" />
-          {addresses.busy ? (
-            <LoadingState label="Loading addresses" rows={2} />
-          ) : addressRows.length === 0 ? (
-            <EmptyState title="No addresses recorded yet">
-              Add the IPv4 or IPv6 address this interface carries.
-            </EmptyState>
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Address</th>
-                    <th scope="col">Family</th>
-                    <th scope="col">Primary</th>
-                    <th scope="col">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {addressRows.map((address) => (
-                    <tr key={address.id}>
-                      <th scope="row" data-label="Address" className="mono">
-                        {address.address}
-                      </th>
-                      <td data-label="Family">IPv{address.family}</td>
-                      <td data-label="Primary">{address.isPrimary ? <Badge tone="info">Primary</Badge> : '—'}</td>
-                      <td data-label="Source" className="muted">
-                        {address.provenance}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = newAddress.trim();
-                if (!trimmed) return;
-                void send('/api/v1/addresses', { interfaceId, address: trimmed }, () => {
-                  setNewAddress('');
-                  addresses.reload();
-                });
-              }}
-            >
-              <Field label="New address" htmlFor="address">
-                <input
-                  id="address"
-                  className="input mono"
-                  value={newAddress}
-                  onChange={(event) => setNewAddress(event.target.value)}
-                  placeholder="10.0.0.5 or 2001:db8::5"
-                  maxLength={64}
-                />
-              </Field>
-              <button type="submit" className="btn btn--primary">
-                Add address
-              </button>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
     </>
   );
 }

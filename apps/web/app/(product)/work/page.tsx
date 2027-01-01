@@ -49,7 +49,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 /**
  * The work: what is wrong, and what was done about it.
  *
- * A fault is opened from an alert on the alerts screen or by hand here, and it is closed by a
+ * A fault is opened from an alert on the alerts screen, and it is closed by a
  * visit - never by a status change. The two lists are the product's answer to "what is still
  * broken" and "what have we actually been to", which is the pair of questions a maintenance
  * customer asks that a documentation tool cannot answer.
@@ -159,7 +159,7 @@ export default function WorkPage() {
           <EmptyState icon={<IconCheck size={18} />} title={status === 'open' ? 'Nothing is open' : 'No faults yet'}>
             {status === 'open'
               ? 'No open faults. An alert on the alerts screen turns into a fault in one press, and it appears here until a visit closes it.'
-              : 'A fault is opened from an alert, or by hand when something is wrong that no scan caught.'}
+              : 'A fault is opened from an alert. Nothing else opens one yet.'}
           </EmptyState>
         ) : (
           <div className="table-wrap">

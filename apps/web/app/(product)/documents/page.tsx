@@ -73,8 +73,10 @@ const size = (bytes: number) => {
  * Documents: the files that describe a site - as-builts, datasheets, signed handovers.
  *
  * The list opens on all sites, because a document that exists on the customer's other site
- * is not "no documents". Uploading needs one site, so the upload card carries its own site
- * choice and says so.
+ * is not "no documents". The site is chosen once, in the upload card, and the upload creates
+ * the attachment in the same request: the list used to carry a second "attach to this site"
+ * action that attached to whatever the filter happened to be showing, which is the same fact
+ * entered twice from two different scopes.
  */
 export default function DocumentsPage() {
   useBreadcrumbs([{ label: 'Documents' }]);
@@ -200,25 +202,6 @@ export default function DocumentsPage() {
           ? 'Your role cannot delete documents.'
           : (problem.message ?? 'Could not delete the document.'),
       );
-    } catch {
-      setError('The API did not answer. Try again in a moment.');
-    }
-  }
-
-  async function onLink(documentId: string) {
-    if (!scope.siteId) return;
-    setError('');
-    try {
-      const response = await apiFetch(`/api/v1/documents/${documentId}/links`, {
-        method: 'POST',
-        body: JSON.stringify({ siteId: scope.siteId }),
-      });
-      if (!response.ok) {
-        const problem = await readApiError(response);
-        setError(problem.message ?? 'Could not attach the document.');
-        return;
-      }
-      setMessage('Attached to this site.');
     } catch {
       setError('The API did not answer. Try again in a moment.');
     }
@@ -403,11 +386,6 @@ export default function DocumentsPage() {
                             Download
                           </button>
                           <RowMenu label={`More actions for ${document.title}`}>
-                            {scope.siteId ? (
-                              <button type="button" onClick={() => void onLink(document.id)}>
-                                Attach to this site
-                              </button>
-                            ) : null}
                             <button
                               type="button"
                               onClick={() => window.document.getElementById(`replace-${document.id}`)?.click()}

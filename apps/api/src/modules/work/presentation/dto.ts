@@ -4,6 +4,11 @@ export class CreateVisitDto {
   @IsUUID()
   siteId!: string;
 
+  /** The project this visit was part of. Optional, and only a project linked to the site. */
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
+
   /** The day the visit happened, as YYYY-MM-DD. Defaults to today. */
   @IsOptional()
   @IsDateString()
@@ -23,6 +28,11 @@ export class OpenFaultDto {
   @IsOptional()
   @IsUUID()
   assetId?: string;
+
+  /** The project this fault belongs to. Optional, and only a project linked to the site. */
+  @IsOptional()
+  @IsUUID()
+  projectId?: string;
 
   @IsString()
   @MinLength(1)

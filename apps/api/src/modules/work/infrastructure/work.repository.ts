@@ -5,6 +5,8 @@ export interface VisitRow {
   id: string;
   siteId: string;
   siteName: string;
+  projectId: string | null;
+  projectName: string | null;
   technicianUserId: string | null;
   technicianEmail: string | null;
   performedOn: string;
@@ -16,6 +18,8 @@ export interface FaultRow {
   id: string;
   siteId: string;
   siteName: string;
+  projectId: string | null;
+  projectName: string | null;
   assetId: string | null;
   assetTag: string | null;
   assetName: string | null;
@@ -27,10 +31,12 @@ export interface FaultRow {
   createdByEmail: string | null;
 }
 
-const VISIT_SELECT = `v.id, v.site_id, s.name as site_name, v.technician_user_id, u.email as technician_email,
+const VISIT_SELECT = `v.id, v.site_id, s.name as site_name, v.project_id, p.name as project_name,
+  v.technician_user_id, u.email as technician_email,
   to_char(v.performed_on, 'YYYY-MM-DD') as performed_on, v.summary, v.created_at`;
 
-const FAULT_SELECT = `f.id, f.site_id, s.name as site_name, f.asset_id, a.asset_tag, a.name as asset_name,
+const FAULT_SELECT = `f.id, f.site_id, s.name as site_name, f.project_id, p.name as project_name,
+  f.asset_id, a.asset_tag, a.name as asset_name,
   f.symptom, f.opened_at, f.closed_at, f.closed_by_visit_id, f.alert_id, u.email as created_by_email`;
 
 /**
@@ -46,6 +52,7 @@ export class WorkRepository {
     input: {
       tenantId: string;
       siteId: string;
+      projectId: string | null;
       technicianUserId: string;
       performedOn: string;
       summary: string;
@@ -53,10 +60,18 @@ export class WorkRepository {
     },
   ): Promise<VisitRow> {
     const { rows } = await client.query<{ id: string }>(
-      `insert into visits (tenant_id, site_id, technician_user_id, performed_on, summary, created_by)
-       values ($1, $2, $3, $4::date, $5, $6)
+      `insert into visits (tenant_id, site_id, project_id, technician_user_id, performed_on, summary, created_by)
+       values ($1, $2, $3, $4, $5::date, $6, $7)
        returning id`,
-      [input.tenantId, input.siteId, input.technicianUserId, input.performedOn, input.summary, input.createdBy],
+      [
+        input.tenantId,
+        input.siteId,
+        input.projectId,
+        input.technicianUserId,
+        input.performedOn,
+        input.summary,
+        input.createdBy,
+      ],
     );
     const row = rows[0];
     if (!row) throw new Error('Visit insert returned no row');
@@ -70,6 +85,7 @@ export class WorkRepository {
       `select ${VISIT_SELECT}
          from visits v
          join sites s on s.id = v.site_id and s.tenant_id = v.tenant_id
+         left join projects p on p.id = v.project_id and p.tenant_id = v.tenant_id
          left join users u on u.id = v.technician_user_id
         where v.tenant_id = $1 and v.id = $2`,
       [tenantId, visitId],
@@ -86,6 +102,7 @@ export class WorkRepository {
       `select ${VISIT_SELECT}
          from visits v
          join sites s on s.id = v.site_id and s.tenant_id = v.tenant_id
+         left join projects p on p.id = v.project_id and p.tenant_id = v.tenant_id
          left join users u on u.id = v.technician_user_id
         where v.tenant_id = $1 and ($2::uuid is null or v.site_id = $2::uuid)
         order by v.performed_on desc, v.created_at desc
@@ -100,6 +117,7 @@ export class WorkRepository {
     input: {
       tenantId: string;
       siteId: string;
+      projectId: string | null;
       assetId: string | null;
       symptom: string;
       openedAt: string;
@@ -108,10 +126,19 @@ export class WorkRepository {
     },
   ): Promise<FaultRow> {
     const { rows } = await client.query<{ id: string }>(
-      `insert into faults (tenant_id, site_id, asset_id, symptom, opened_at, opened_by, alert_id)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into faults (tenant_id, site_id, project_id, asset_id, symptom, opened_at, opened_by, alert_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        returning id`,
-      [input.tenantId, input.siteId, input.assetId, input.symptom, input.openedAt, input.openedBy, input.alertId],
+      [
+        input.tenantId,
+        input.siteId,
+        input.projectId,
+        input.assetId,
+        input.symptom,
+        input.openedAt,
+        input.openedBy,
+        input.alertId,
+      ],
     );
     const row = rows[0];
     if (!row) throw new Error('Fault insert returned no row');
@@ -125,6 +152,7 @@ export class WorkRepository {
       `select ${FAULT_SELECT}
          from faults f
          join sites s on s.id = f.site_id and s.tenant_id = f.tenant_id
+         left join projects p on p.id = f.project_id and p.tenant_id = f.tenant_id
          left join assets a on a.id = f.asset_id
          left join users u on u.id = f.opened_by
         where f.tenant_id = $1 and f.id = $2`,
@@ -142,6 +170,7 @@ export class WorkRepository {
       `select ${FAULT_SELECT}
          from faults f
          join sites s on s.id = f.site_id and s.tenant_id = f.tenant_id
+         left join projects p on p.id = f.project_id and p.tenant_id = f.tenant_id
          left join assets a on a.id = f.asset_id
          left join users u on u.id = f.opened_by
         where f.tenant_id = $1
@@ -230,6 +259,24 @@ export class WorkRepository {
     return this.findFault(client, input.tenantId, input.faultId);
   }
 
+  /**
+   * Whether the project is linked to this site. The composite foreign key already refuses
+   * a project of another site, but the refusal would arrive as a database error; this asks
+   * first so the API can say what is wrong.
+   */
+  async projectLinkedToSite(
+    client: PoolClient,
+    tenantId: string,
+    projectId: string,
+    siteId: string,
+  ): Promise<boolean> {
+    const { rows } = await client.query(
+      'select 1 from project_sites where tenant_id = $1 and project_id = $2 and site_id = $3',
+      [tenantId, projectId, siteId],
+    );
+    return rows.length > 0;
+  }
+
   async siteExists(client: PoolClient, tenantId: string, siteId: string): Promise<boolean> {
     const { rows } = await client.query('select 1 from sites where tenant_id = $1 and id = $2', [tenantId, siteId]);
     return rows.length > 0;
@@ -248,6 +295,8 @@ const toVisit = (row: {
   id: string;
   site_id: string;
   site_name: string;
+  project_id: string | null;
+  project_name: string | null;
   technician_user_id: string | null;
   technician_email: string | null;
   performed_on: string;
@@ -257,6 +306,8 @@ const toVisit = (row: {
   id: row.id,
   siteId: row.site_id,
   siteName: row.site_name,
+  projectId: row.project_id,
+  projectName: row.project_name,
   technicianUserId: row.technician_user_id,
   technicianEmail: row.technician_email,
   performedOn: row.performed_on,
@@ -268,6 +319,8 @@ const toFault = (row: {
   id: string;
   site_id: string;
   site_name: string;
+  project_id: string | null;
+  project_name: string | null;
   asset_id: string | null;
   asset_tag: string | null;
   asset_name: string | null;
@@ -281,6 +334,8 @@ const toFault = (row: {
   id: row.id,
   siteId: row.site_id,
   siteName: row.site_name,
+  projectId: row.project_id,
+  projectName: row.project_name,
   assetId: row.asset_id,
   assetTag: row.asset_tag,
   assetName: row.asset_name,

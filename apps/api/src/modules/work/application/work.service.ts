@@ -37,7 +37,12 @@ export class WorkService {
 
   async recordVisit(
     context: RequestContext,
-    input: { siteId: string; performedOn?: string | undefined; summary: string },
+    input: {
+      siteId: string;
+      projectId?: string | undefined;
+      performedOn?: string | undefined;
+      summary: string;
+    },
   ): Promise<VisitRow> {
     assertCan(context.role, 'asset', 'update');
     const summary = input.summary.trim();
@@ -51,9 +56,16 @@ export class WorkService {
         throw new NotFoundException('Site not found');
       }
 
+      // A project belongs to a customer and reaches a site through its link, so the only
+      // projects a visit may name are the ones already linked to this site.
+      if (input.projectId && !(await this.repository.projectLinkedToSite(client, context.tenantId, input.projectId, input.siteId))) {
+        throw new BadRequestException('That project is not linked to this site');
+      }
+
       const visit = await this.repository.insertVisit(client, {
         tenantId: context.tenantId,
         siteId: input.siteId,
+        projectId: input.projectId ?? null,
         technicianUserId: context.userId,
         performedOn,
         summary,
@@ -67,7 +79,7 @@ export class WorkService {
         targetType: 'visit',
         targetId: visit.id,
         requestId: context.requestId,
-        metadata: { siteId: visit.siteId, performedOn: visit.performedOn },
+        metadata: { siteId: visit.siteId, projectId: visit.projectId, performedOn: visit.performedOn },
       });
 
       return visit;
@@ -86,7 +98,12 @@ export class WorkService {
 
   async openFault(
     context: RequestContext,
-    input: { siteId?: string | undefined; assetId?: string | undefined; symptom: string },
+    input: {
+      siteId?: string | undefined;
+      assetId?: string | undefined;
+      projectId?: string | undefined;
+      symptom: string;
+    },
   ): Promise<FaultRow> {
     assertCan(context.role, 'asset', 'update');
     const symptom = input.symptom.trim();
@@ -107,9 +124,15 @@ export class WorkService {
         throw new NotFoundException('Site not found');
       }
 
+      // Same rule as a visit: the project has to be one this site is already linked to.
+      if (input.projectId && !(await this.repository.projectLinkedToSite(client, context.tenantId, input.projectId, siteId))) {
+        throw new BadRequestException('That project is not linked to this site');
+      }
+
       const fault = await this.repository.insertFault(client, {
         tenantId: context.tenantId,
         siteId,
+        projectId: input.projectId ?? null,
         assetId: input.assetId ?? null,
         symptom,
         openedAt: new Date().toISOString(),
@@ -124,7 +147,7 @@ export class WorkService {
         targetType: 'fault',
         targetId: fault.id,
         requestId: context.requestId,
-        metadata: { siteId: fault.siteId, assetId: fault.assetId, symptom },
+        metadata: { siteId: fault.siteId, projectId: fault.projectId, assetId: fault.assetId, symptom },
       });
 
       return fault;
@@ -160,6 +183,9 @@ export class WorkService {
       const fault = await this.repository.insertFault(client, {
         tenantId: context.tenantId,
         siteId: alert.siteId,
+        // An alert knows its device and its site, not its project: the work can be filed
+        // under one later, when somebody says which job it belongs to.
+        projectId: null,
         assetId: alert.assetId,
         symptom: symptomFromAlert(alert, {
           assetTag: alert.assetTag,

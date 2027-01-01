@@ -45,6 +45,7 @@ export class VisitsController {
     return {
       data: await this.work.recordVisit(context, {
         siteId: body.siteId,
+        projectId: body.projectId,
         performedOn: body.performedOn,
         summary: body.summary,
       }),
@@ -87,6 +88,7 @@ export class FaultsController {
       data: await this.work.openFault(context, {
         siteId: body.siteId,
         assetId: body.assetId,
+        projectId: body.projectId,
         symptom: body.symptom,
       }),
     };

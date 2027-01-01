@@ -28,6 +28,8 @@ const asset = {
   modelId: null,
   modelText: null,
   modelName: null,
+  locationId: null,
+  locationName: null,
   serialNumber: null,
   notes: null,
   category: 'switch' as const,

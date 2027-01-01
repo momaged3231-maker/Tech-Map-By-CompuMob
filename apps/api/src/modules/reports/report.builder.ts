@@ -23,6 +23,8 @@ export interface SiteReportSource {
     specs: Record<string, string | number>;
     manufacturerName: string | null;
     modelName: string | null;
+    /** The location's name, read from the site's own rooms. Null when nobody recorded one. */
+    locationName: string | null;
     /** documented, observed or simulated: where this asset's facts came from. */
     provenance: string;
   }[];
@@ -108,6 +110,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
       specs: asset.specs,
       manufacturer: asset.manufacturerName,
       model: asset.modelName,
+      location: asset.locationName,
       provenance: asset.provenance,
       interfaces: (interfacesByAsset.get(asset.assetTag) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
     }))

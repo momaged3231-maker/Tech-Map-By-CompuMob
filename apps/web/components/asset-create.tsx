@@ -26,6 +26,11 @@ interface DeviceModel {
   name: string;
 }
 
+interface SiteLocation {
+  id: string;
+  name: string;
+}
+
 /**
  * The one form that documents an asset.
  *
@@ -59,10 +64,14 @@ export function AssetCreate({
   // two is ever set: picking clears the text, typing clears the pick.
   const [modelText, setModelText] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
+  // Where inside the site the device stands. Optional: a device is often documented before
+  // anyone knows which room it will end up in.
+  const [locationId, setLocationId] = useState('');
   const [message, setMessage] = useState('');
   const [saving, setSaving] = useState(false);
 
   const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
+  const locations = useEntityPicker<SiteLocation>(siteId ? `/api/v1/locations?siteId=${siteId}` : null);
 
   // A different manufacturer is a different model list: forget the pick that belonged to the
   // old one, so a saved asset can never carry a model from another manufacturer.
@@ -157,6 +166,7 @@ export function AssetCreate({
           manufacturerId: manufacturerId || null,
           modelId: modelId || null,
           modelText: modelId ? null : modelText.trim() || null,
+          locationId: locationId || null,
           serialNumber: serialNumber.trim() || null,
         }),
       });
@@ -171,6 +181,7 @@ export function AssetCreate({
       }
       setName('');
       setSerialNumber('');
+      setLocationId('');
       setModelText('');
       setModelId('');
       setSpecs({});
@@ -222,6 +233,20 @@ export function AssetCreate({
                 </option>
               ))}
             </select>
+          </Field>
+          <Field
+            label="Location"
+            htmlFor="asset-location"
+            hint="A floor, a room, a rack. Leave it blank until you know."
+          >
+            <EntityPicker
+              id="asset-location"
+              label="Location"
+              source={locations}
+              value={locationId}
+              onChange={setLocationId}
+              emptyLabel="Not recorded"
+            />
           </Field>
           {(activeSpecFields(category) ?? []).map((field) => (
             <Field

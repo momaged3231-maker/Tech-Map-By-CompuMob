@@ -58,6 +58,11 @@ export class CreateAssetDto {
   @IsString()
   @MaxLength(120)
   modelText?: string | null;
+  /** The place inside the site where the device stands. Optional: a device can be documented before its room is. */
+  @IsOptional()
+  @IsUUID()
+  locationId?: string | null;
+
 
   @IsOptional()
   @IsString()
@@ -107,6 +112,11 @@ export class UpdateAssetDto {
   @IsString()
   @MaxLength(120)
   modelText?: string | null;
+
+  /** The place inside the site where the device stands. Send null to clear it. */
+  @IsOptional()
+  @IsUUID()
+  locationId?: string | null;
 
   @IsOptional()
   @IsString()

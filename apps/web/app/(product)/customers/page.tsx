@@ -149,9 +149,9 @@ export default function CustomersPage() {
                 />
               </Field>
               <Field
-                label="Location"
+                label="Map link"
                 htmlFor="customer-location"
-                hint="Paste a Google Maps link, or type the address. Coordinates are read from the link, so the map opens without any key."
+                hint="Paste a Google Maps link, or type the address. Coordinates are read from the link, so the map opens without any key. This is the customer's pin on the map, not a room in one of their sites."
               >
                 <input
                   id="customer-location"

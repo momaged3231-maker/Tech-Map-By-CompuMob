@@ -191,7 +191,7 @@ export default function CustomerDetailPage() {
                   ),
                 },
                 {
-                  label: 'Location',
+                  label: 'Map link',
                   value: record.locationText ? (
                     mapLink ? (
                       <a href={mapLink} target="_blank" rel="noreferrer">
@@ -253,9 +253,9 @@ export default function CustomerDetailPage() {
                 />
               </Field>
               <Field
-                label="Location"
+                label="Map link"
                 htmlFor="edit-location"
-                hint="A Google Maps link or an address. Coordinates are read from the link when it carries them."
+                hint="A Google Maps link or an address. Coordinates are read from the link when it carries them. This is the customer's pin on the map, not a room in one of their sites."
               >
                 <input
                   id="edit-location"

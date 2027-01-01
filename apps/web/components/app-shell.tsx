@@ -14,7 +14,6 @@ import {
 } from 'react';
 import type { MeData } from '@techmap/contracts';
 import { useApi } from '@/lib/use-api';
-import { REMOTE_CONFIG_PATH, remoteAvailable, type RemoteDesktopConfig } from '@/lib/remote-desktop';
 import { signOut } from '@/lib/session-client';
 import {
   IconAlert,
@@ -86,7 +85,6 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
 ];
 
 const SECTION_TITLES: Record<string, string> = {
-  'device-control': 'Device control',
   customers: 'Customers',
   sites: 'Sites',
   locations: 'Locations',
@@ -132,20 +130,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const searchInput = useRef<HTMLInputElement>(null);
   const me = useApi<MeData>('/api/v1/me');
-  // Device control is offered only when the API says this person may use it. With the flag off
-  // the navigation is exactly what it was before this screen existed.
-  const deviceControl = useApi<RemoteDesktopConfig>(REMOTE_CONFIG_PATH);
-  const nav = useMemo(() => {
-    if (!remoteAvailable(deviceControl.data)) return NAV;
-    return NAV.map((group) =>
-      group.label === 'Inventory'
-        ? {
-            ...group,
-            items: [...group.items, { href: '/device-control', label: 'Device control', icon: <IconNetworks size={16} /> }],
-          }
-        : group,
-    );
-  }, [deviceControl.data]);
+  // Device control is no longer a sidebar entry: it lives on the site's Router tab, with the
+  // router it changes already known.
+  const nav = NAV;
   const [crumbs, setCrumbs] = useState<Crumb[]>([]);
   const [navOpen, setNavOpen] = useState(false);
 

@@ -14,6 +14,8 @@ import {
   PageHeader,
 } from '@/components/ui';
 import { IconAssets } from '@/components/ui/icons';
+import { DeviceOrderForm } from '@/components/device-order-form';
+import { KNOWN_DRIVERS, routersJsonEntry, type RouterRow } from '@/lib/device-control';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
 
@@ -62,10 +64,14 @@ function displayName(device: RouterDevice): string {
 }
 
 /**
- * The router management screen: the registry of router devices on the site,
- * with the actions each device's driver supports. Reboot and wifi.set need an
- * explicit confirm from the requester; the API also refuses an action the
- * driver's capability flags do not include.
+ * The one screen for a site's router: what the router is, what it can be asked to do, and the
+ * changes queued for it.
+ *
+ * This is where device control lives now. The tenant-wide device control screen asked for a
+ * site first and then offered the same router; here the site is already known, so the order
+ * form, the router's capabilities and its command history are one page. Reboot and wifi.set
+ * need an explicit confirm; the API also refuses an action the driver's capability flags do
+ * not include.
  */
 export default function RouterManagementPage() {
   const params = useParams<{ siteId: string }>();
@@ -84,7 +90,7 @@ export default function RouterManagementPage() {
   useBreadcrumbs([
     { label: 'Sites', href: '/sites' },
     { label: siteId ? decodeURIComponent(siteId) : 'Site', href: `/sites/${siteId}` },
-    { label: 'Router management' },
+    { label: 'Router' },
   ]);
 
   async function runCommand(deviceId: string, action: string) {
@@ -112,11 +118,19 @@ export default function RouterManagementPage() {
   }
 
   const rows = devices.data ?? [];
+  const routerOptions: RouterRow[] = rows.map((device) => ({
+    deviceKey: device.deviceKey,
+    address: device.address,
+    vendor: device.vendor,
+    model: device.model,
+    driver: device.driver,
+    baseUrl: device.baseUrl,
+  }));
 
   return (
     <>
       <PageHeader
-        title="Router management"
+        title="Router"
         subtitle="Router devices registered on this site, with the actions their driver supports. Reboot and WiFi changes need a confirm; the API refuses any action the driver's capability flags do not include."
         actions={
           <>
@@ -188,6 +202,48 @@ export default function RouterManagementPage() {
           </CardBody>
         </Card>
       )}
+
+      <Card>
+        <CardHead
+          title="Change something on the router"
+          sub="A change is queued for the connector, which talks to the router inside the client's network."
+        />
+        <CardBody>
+          {rows.length === 0 ? (
+            <EmptyState title="No router is set up for this site yet">
+              The connector has to know the router before it can change anything on it. Add the entry
+              below to routers.json on the connector machine, then come back.
+            </EmptyState>
+          ) : (
+            <DeviceOrderForm siteId={siteId} routerOptions={routerOptions} enabled />
+          )}
+
+          <details>
+            <summary>Where the router&apos;s password goes</summary>
+            <p className="muted">
+              On the connector machine, in <code>routers.json</code> next to its configuration. It is
+              never typed here and never sent through the queue, so a client&apos;s router password does
+              not live in this app or in its database.
+            </p>
+            <pre className="mono">
+              {routersJsonEntry(
+                routerOptions[0] ?? {
+                  deviceKey: 'mikrotik-main',
+                  address: '192.168.88.1',
+                  vendor: 'MikroTik',
+                  model: '',
+                  driver: 'mikrotik-routeros',
+                },
+              )}
+            </pre>
+            <p className="muted">
+              Drivers in this build: {KNOWN_DRIVERS.map((driver) => driver.label).join(', ')}. None of
+              them has been run against a real router yet, so treat the first change on a live site as
+              a test.
+            </p>
+          </details>
+        </CardBody>
+      </Card>
 
       {commands.busy ? null : (commands.data ?? []).length > 0 ? (
         <Card>

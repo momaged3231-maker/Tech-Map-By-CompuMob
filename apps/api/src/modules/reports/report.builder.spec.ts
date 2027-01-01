@@ -60,6 +60,32 @@ const source: SiteReportSource = {
     { title: 'Site plan', kind: 'drawing', filename: 'plan-v2.pdf', version: 2, addedAt: '2026-12-23T10:00:00.000Z' },
     { title: 'Fire certificate', kind: 'certificate', filename: 'fire.pdf', version: 1, addedAt: '2026-12-20T10:00:00.000Z' },
   ],
+  work: {
+    visits: [
+      { performedOn: '2026-12-22', technician: 'tech@compumob.test', summary: 'Replaced the injector.', projectName: 'Cairo HQ refresh' },
+      { performedOn: '2026-12-19', technician: null, summary: 'Checked the rack.', projectName: null },
+    ],
+    visitsTotal: 12,
+    faults: [
+      {
+        openedAt: '2026-12-21T08:00:00.000Z',
+        closedAt: '2026-12-22T09:00:00.000Z',
+        symptom: 'Lobby camera stopped answering',
+        assetTag: 'CAM-01',
+        assetName: 'Lobby camera',
+        projectName: 'Cairo HQ refresh',
+      },
+      {
+        openedAt: '2026-12-18T08:00:00.000Z',
+        closedAt: null,
+        symptom: 'Site lost contact',
+        assetTag: null,
+        assetName: null,
+        projectName: null,
+      },
+    ],
+    faultsTotal: 2,
+  },
 };
 
 describe('buildSiteReport', () => {
@@ -99,6 +125,26 @@ describe('buildSiteReport', () => {
     const html = renderSiteReportHtml(buildSiteReport(source));
     // 19:00 UTC in December is 21:00 in Cairo.
     expect(html).toContain('23 Dec 2026, 21:00 (Africa/Cairo)');
+  });
+
+  it('shows the work at the site with the project each row belonged to', () => {
+    const report = buildSiteReport(source);
+    expect(report.work.visits.map((visit) => visit.projectName)).toEqual(['Cairo HQ refresh', null]);
+    expect(report.work.faults.map((fault) => fault.projectName)).toEqual(['Cairo HQ refresh', null]);
+
+    const html = renderSiteReportHtml(report);
+    expect(html).toContain('Cairo HQ refresh');
+    expect(html).toContain('No project');
+    // A capped list says how many there are in all, so it never reads as the whole story.
+    expect(html).toContain('The last 2 of 12 visits.');
+  });
+
+  it('says when a site has no work instead of leaving a silent gap', () => {
+    const html = renderSiteReportHtml(
+      buildSiteReport({ ...source, work: { visits: [], visitsTotal: 0, faults: [], faultsTotal: 0 } }),
+    );
+    expect(html).toContain('No visits are recorded for this site.');
+    expect(html).toContain('No faults are recorded for this site.');
   });
 
   it('says when a site has no documents instead of leaving a silent gap', () => {

@@ -87,6 +87,35 @@ export interface ReportDocument {
   addedAt: string;
 }
 
+export interface ReportVisit {
+  performedOn: string;
+  technician: string;
+  summary: string;
+  /** The project the visit belonged to, or null for routine work. */
+  projectName: string | null;
+}
+
+export interface ReportFault {
+  openedAt: string;
+  closedAt: string | null;
+  symptom: string;
+  assetTag: string | null;
+  assetName: string | null;
+  projectName: string | null;
+}
+
+/**
+ * The work at this site, kept deliberately small: the reader wants to know what
+ * happened here and which job it belonged to, not to read a work log. The totals
+ * say how many there are, so a capped list never reads as the whole story.
+ */
+export interface ReportWork {
+  visits: ReportVisit[];
+  visitsTotal: number;
+  faults: ReportFault[];
+  faultsTotal: number;
+}
+
 export interface SiteReportDocument {
   siteName: string;
   customerName: string;
@@ -98,6 +127,7 @@ export interface SiteReportDocument {
   connections: ReportConnection[];
   /** The current version of each document attached to the site or to its assets. */
   documents: ReportDocument[];
+  work: ReportWork;
   gaps: ReportGaps;
   /** Counts for the summary line, derived, so the page cannot contradict itself. */
   totals: {

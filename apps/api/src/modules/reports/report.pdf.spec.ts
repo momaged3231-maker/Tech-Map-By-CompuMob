@@ -48,6 +48,23 @@ function report(overrides: Partial<SiteReportDocument> = {}): SiteReportDocument
         addedAt: '2026-12-20T10:00:00.000Z',
       },
     ],
+    work: {
+      visits: [
+        { performedOn: '2026-12-22', technician: 'tech@compumob.test', summary: 'Replaced the injector.', projectName: 'Cairo HQ refresh' },
+      ],
+      visitsTotal: 1,
+      faults: [
+        {
+          openedAt: '2026-12-21T08:00:00.000Z',
+          closedAt: null,
+          symptom: 'Lobby camera stopped answering',
+          assetTag: 'CAM-01',
+          assetName: 'Lobby camera',
+          projectName: null,
+        },
+      ],
+      faultsTotal: 1,
+    },
     gaps: {
       undocumentedAssets: [],
       interfacesWithoutAddresses: [],

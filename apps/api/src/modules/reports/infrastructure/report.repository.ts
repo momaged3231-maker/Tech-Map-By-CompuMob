@@ -222,6 +222,47 @@ export class ReportRepository {
         kind: row.kind,
         endpoints: row.endpoints ?? [],
       })),
+    // The work at this site, kept small: the last ten of each, newest first, with the
+    // project each one belonged to. count(*) over () carries the full total, so the
+    // section can say "the last ten of forty" instead of quietly truncating.
+    const visits = await client.query<{
+      performed_on: string;
+      technician: string | null;
+      summary: string;
+      project_name: string | null;
+      total: string;
+    }>(
+      `select to_char(v.performed_on, 'YYYY-MM-DD') as performed_on, u.email as technician,
+              v.summary, p.name as project_name, count(*) over () as total
+         from visits v
+         left join users u on u.id = v.technician_user_id
+         left join projects p on p.id = v.project_id and p.tenant_id = v.tenant_id
+        where v.tenant_id = $1 and v.site_id = $2
+        order by v.performed_on desc, v.created_at desc
+        limit 10`,
+      [tenantId, siteId],
+    );
+
+    const faults = await client.query<{
+      opened_at: Date;
+      closed_at: Date | null;
+      symptom: string;
+      asset_tag: string | null;
+      asset_name: string | null;
+      project_name: string | null;
+      total: string;
+    }>(
+      `select f.opened_at, f.closed_at, f.symptom, a.asset_tag, a.name as asset_name,
+              p.name as project_name, count(*) over () as total
+         from faults f
+         left join assets a on a.id = f.asset_id and a.tenant_id = f.tenant_id
+         left join projects p on p.id = f.project_id and p.tenant_id = f.tenant_id
+        where f.tenant_id = $1 and f.site_id = $2
+        order by f.closed_at nulls first, f.opened_at desc
+        limit 10`,
+      [tenantId, siteId],
+    );
+
       documents: documents.rows.map((row) => ({
         title: row.title,
         kind: row.kind,
@@ -229,6 +270,24 @@ export class ReportRepository {
         version: row.version,
         addedAt: row.added_at.toISOString(),
       })),
+      work: {
+        visits: visits.rows.map((row) => ({
+          performedOn: row.performed_on,
+          technician: row.technician,
+          summary: row.summary,
+          projectName: row.project_name,
+        })),
+        visitsTotal: Number(visits.rows[0]?.total ?? 0),
+        faults: faults.rows.map((row) => ({
+          openedAt: row.opened_at.toISOString(),
+          closedAt: row.closed_at ? row.closed_at.toISOString() : null,
+          symptom: row.symptom,
+          assetTag: row.asset_tag,
+          assetName: row.asset_name,
+          projectName: row.project_name,
+        })),
+        faultsTotal: Number(faults.rows[0]?.total ?? 0),
+      },
       generatedAt,
     };
   }

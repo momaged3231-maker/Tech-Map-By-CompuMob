@@ -186,7 +186,8 @@ export class ReportRepository {
       project_name: string | null;
       total: string;
     }>(
-      `select to_char(v.performed_on, 'YYYY-MM-DD') as performed_on, u.email as technician,
+      `select to_char(v.performed_on, 'YYYY-MM-DD') as performed_on,
+              coalesce(u.display_name, 'unknown') as technician,
               v.summary, p.name as project_name, count(*) over () as total
          from visits v
          left join users u on u.id = v.technician_user_id

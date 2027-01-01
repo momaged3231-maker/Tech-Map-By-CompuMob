@@ -62,7 +62,7 @@ const source: SiteReportSource = {
   ],
   work: {
     visits: [
-      { performedOn: '2026-12-22', technician: 'tech@compumob.test', summary: 'Replaced the injector.', projectName: 'Cairo HQ refresh' },
+      { performedOn: '2026-12-22', technician: 'Hassan', summary: 'Replaced the injector.', projectName: 'Cairo HQ refresh' },
       { performedOn: '2026-12-19', technician: null, summary: 'Checked the rack.', projectName: null },
     ],
     visitsTotal: 12,

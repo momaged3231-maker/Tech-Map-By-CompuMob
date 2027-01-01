@@ -27,7 +27,6 @@ import {
   IconDiagrams,
   IconDocuments,
   IconGrid,
-  IconLocations,
   IconMembers,
   IconMenu,
   IconNetworks,
@@ -56,7 +55,6 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
     items: [
       { href: '/customers', label: 'Customers', icon: <IconCustomers size={16} /> },
       { href: '/sites', label: 'Sites', icon: <IconSites size={16} /> },
-      { href: '/locations', label: 'Locations', icon: <IconLocations size={16} /> },
       { href: '/projects', label: 'Projects', icon: <IconProjects size={16} /> },
     ],
   },

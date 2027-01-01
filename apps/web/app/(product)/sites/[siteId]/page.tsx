@@ -7,6 +7,7 @@ import type { AssetSummary, CustomerSummary, NetworkSummary, SiteSummary } from 
 import { useBreadcrumbs } from '@/components/app-shell';
 import { SiteTabs } from '@/components/site-tabs';
 import { AssetCreate } from '@/components/asset-create';
+import { AssetImport } from '@/components/asset-import';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -46,7 +47,7 @@ export default function SiteDetailPage() {
   const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<'asset' | 'import' | null>(null);
 
   const record = site.data;
   const assetRows = assets.data ?? [];
@@ -82,9 +83,17 @@ export default function SiteDetailPage() {
             </Link>
             <button
               type="button"
+              className="btn"
+              onClick={() => setAdding((open) => (open === 'import' ? null : 'import'))}
+              aria-expanded={adding === 'import'}
+            >
+              Import CSV
+            </button>
+            <button
+              type="button"
               className="btn btn--primary"
-              onClick={() => setAdding((open) => !open)}
-              aria-expanded={adding}
+              onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
+              aria-expanded={adding === 'asset'}
             >
               New asset
             </button>
@@ -94,16 +103,20 @@ export default function SiteDetailPage() {
 
       <SiteTabs siteId={siteId} active="overview" />
 
-      {adding ? (
+      {adding === 'asset' ? (
         <AssetCreate
           siteId={siteId}
           siteName={record?.name}
           onCreated={() => {
-            setAdding(false);
+            setAdding(null);
             assets.reload();
           }}
-          onCancel={() => setAdding(false)}
+          onCancel={() => setAdding(null)}
         />
+      ) : null}
+
+      {adding === 'import' ? (
+        <AssetImport onImported={() => assets.reload()} onClose={() => setAdding(null)} />
       ) : null}
 
       <ResourceAlerts resource={site} what="this site" />
@@ -161,7 +174,7 @@ export default function SiteDetailPage() {
             icon={<IconAssets size={18} />}
             title="No assets on this site yet"
             action={
-              <button type="button" className="btn btn--sm btn--primary" onClick={() => setAdding(true)}>
+              <button type="button" className="btn btn--sm btn--primary" onClick={() => setAdding('asset')}>
                 Add the first asset
               </button>
             }

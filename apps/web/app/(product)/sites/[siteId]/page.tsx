@@ -8,6 +8,7 @@ import { useBreadcrumbs } from '@/components/app-shell';
 import { SiteTabs } from '@/components/site-tabs';
 import { AssetCreate } from '@/components/asset-create';
 import { AssetImport } from '@/components/asset-import';
+import { ConnectionCreate } from '@/components/connection-create';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -47,7 +48,7 @@ export default function SiteDetailPage() {
   const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
-  const [adding, setAdding] = useState<'asset' | 'import' | null>(null);
+  const [adding, setAdding] = useState<'asset' | 'import' | 'connection' | null>(null);
 
   const record = site.data;
   const assetRows = assets.data ?? [];
@@ -91,6 +92,14 @@ export default function SiteDetailPage() {
             </button>
             <button
               type="button"
+              className="btn"
+              onClick={() => setAdding((open) => (open === 'connection' ? null : 'connection'))}
+              aria-expanded={adding === 'connection'}
+            >
+              New connection
+            </button>
+            <button
+              type="button"
               className="btn btn--primary"
               onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
               aria-expanded={adding === 'asset'}
@@ -117,6 +126,10 @@ export default function SiteDetailPage() {
 
       {adding === 'import' ? (
         <AssetImport onImported={() => assets.reload()} onClose={() => setAdding(null)} />
+      ) : null}
+
+      {adding === 'connection' ? (
+        <ConnectionCreate siteId={siteId} siteName={record?.name} onCancel={() => setAdding(null)} />
       ) : null}
 
       <ResourceAlerts resource={site} what="this site" />

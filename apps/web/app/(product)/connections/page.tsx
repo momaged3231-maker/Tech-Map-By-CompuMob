@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { CONNECTION_KINDS, type ConnectionKind } from '@techmap/contracts';
+import Link from 'next/link';
+import { type ConnectionKind } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
-import { apiFetch } from '@/lib/session-client';
-import { readApiError, usePagedApi } from '@/lib/use-api';
-import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
+import { usePagedApi } from '@/lib/use-api';
+import { useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { RowMenu } from '@/components/ui/menu';
 import { Pager } from '@/components/pager';
@@ -13,7 +13,6 @@ import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
 import {
   Badge,
   Card,
-  CardBody,
   CardHead,
   EmptyState,
   Field,
@@ -30,12 +29,6 @@ import { IconConnections, IconPlus } from '@/components/ui/icons';
 interface Asset {
   id: string;
   assetTag: string;
-  name: string;
-}
-
-interface NetInterface {
-  id: string;
-  assetId: string;
   name: string;
 }
 
@@ -78,26 +71,7 @@ export default function ConnectionsPage() {
   );
   const assets = useEntityPicker<Asset>(scope.siteId ? `/api/v1/assets?siteId=${scope.siteId}` : null);
 
-  const [creating, setCreating] = useState(false);
-  const [endAssets, setEndAssets] = useState<[string, string]>(['', '']);
-  const [endInterfaces, setEndInterfaces] = useState<[string, string]>(['', '']);
-  const [interfaces, setInterfaces] = useState<Record<string, NetInterface[]>>({});
-  const [kind, setKind] = useState<ConnectionKind>('physical');
-  const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
-
-  async function loadInterfaces(assetId: string) {
-    if (!assetId || interfaces[assetId]) return;
-    try {
-      const response = await apiFetch(`/api/v1/interfaces?assetId=${assetId}`);
-      if (response.ok) {
-        const body = (await response.json()) as { data: NetInterface[] };
-        setInterfaces((current) => ({ ...current, [assetId]: body.data }));
-      }
-    } catch {
-      // Leave the interface list empty; the asset end still works on its own.
-    }
-  }
 
   /**
    * One end, in the words a person uses: the asset and the port.
@@ -123,41 +97,6 @@ export default function ConnectionsPage() {
     return 'unknown end';
   }
 
-  async function onCreate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!endAssets[0] || !endAssets[1]) return;
-    setMessage('');
-
-    const endpoints = [
-      { assetId: endAssets[0], interfaceId: endInterfaces[0] || null },
-      { assetId: endAssets[1], interfaceId: endInterfaces[1] || null },
-    ];
-
-    try {
-      const response = await apiFetch('/api/v1/connections', {
-        method: 'POST',
-        body: JSON.stringify({ kind, label: label.trim() || null, endpoints }),
-      });
-      if (response.status === 201) {
-        setEndAssets(['', '']);
-        setEndInterfaces(['', '']);
-        setLabel('');
-        setCreating(false);
-        setMessage('Connection recorded.');
-        connections.reload();
-        return;
-      }
-      const problem = await readApiError(response);
-      setMessage(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot document connections.'
-          : (problem.message ?? 'Could not record the connection.'),
-      );
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-    }
-  }
-
   const rows = connections.data ?? [];
 
   return (
@@ -165,109 +104,7 @@ export default function ConnectionsPage() {
       <PageHeader
         title="Connections"
         subtitle="What is plugged into what: patch leads, uplinks and cross-connects."
-        actions={
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => setCreating((open) => !open)}
-            aria-expanded={creating}
-          >
-            <IconPlus size={15} /> New connection
-          </button>
-        }
       />
-
-      {creating ? (
-        <Card>
-          <CardHead
-            title="Record a connection"
-            sub={
-              scope.siteId
-                ? 'Both ends belong to the assets on the selected site.'
-                : 'Choose a site first: the ends are assets on one site.'
-            }
-          />
-          <CardBody>
-            <form onSubmit={onCreate} className="form-grid">
-              {[0, 1].map((index) => (
-                <Field
-                  key={index}
-                  label={`End ${index + 1}`}
-                  htmlFor={`end-asset-${index}`}
-                  hint="Pick an asset, then one of its interfaces."
-                >
-                  <div className="row" style={{ gap: 6, flexWrap: 'nowrap' }}>
-                    <EntityPicker
-                      id={`end-asset-${index}`}
-                      label={`End ${index + 1} asset`}
-                      source={assets}
-                      value={endAssets[index] ?? ''}
-                      onChange={(value) => {
-                        setEndAssets((current) => (index === 0 ? [value, current[1]] : [current[0], value]));
-                        setEndInterfaces((current) => (index === 0 ? ['', current[1]] : [current[0], '']));
-                        void loadInterfaces(value);
-                      }}
-                      nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
-                      emptyLabel="Choose an asset"
-                    />
-                    <select
-                      className="select"
-                      aria-label={`End ${index + 1} interface`}
-                      value={endInterfaces[index]}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setEndInterfaces((current) => (index === 0 ? [value, current[1]] : [current[0], value]));
-                      }}
-                    >
-                      <option value="">Whole asset</option>
-                      {(interfaces[endAssets[index] ?? ''] ?? []).map((iface) => (
-                        <option key={iface.id} value={iface.id}>
-                          {iface.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </Field>
-              ))}
-              <Field label="Kind" htmlFor="connection-kind">
-                <select
-                  id="connection-kind"
-                  className="select"
-                  value={kind}
-                  onChange={(event) => setKind(event.target.value as ConnectionKind)}
-                >
-                  {CONNECTION_KINDS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Label" htmlFor="connection-label" hint="Optional: a cable number or a note.">
-                <input
-                  id="connection-label"
-                  className="input"
-                  value={label}
-                  onChange={(event) => setLabel(event.target.value)}
-                  maxLength={200}
-                />
-              </Field>
-              <div className="row">
-                <button
-                  type="submit"
-                  className="btn btn--primary"
-                  disabled={!scope.siteId || !endAssets[0] || !endAssets[1]}
-                >
-                  Record connection
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={() => setCreating(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
 
       {message ? (
         <p className="toast" role="status">
@@ -325,14 +162,14 @@ export default function ConnectionsPage() {
             icon={<IconConnections size={18} />}
             title={query.trim() ? 'No connections match this search' : 'No connections documented yet'}
             action={
-              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
-                <IconPlus size={15} /> Record the first connection
-              </button>
+              <Link className="btn btn--primary" href={scope.siteId ? `/sites/${scope.siteId}` : '/sites'}>
+                <IconPlus size={15} /> Open a site to record one
+              </Link>
             }
           >
             {query.trim()
               ? 'Try a shorter search, or clear the site filter.'
-              : 'A connection is two ends: an asset or one of its interfaces at each side.'}
+              : 'A connection is two ends: an asset or one of its interfaces at each side. Record it from the site it is on.'}
           </EmptyState>
         ) : (
           <>

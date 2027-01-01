@@ -1,22 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { DOCUMENT_KINDS, type DocumentKind } from '@techmap/contracts';
+import { type DocumentKind } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { RowMenu } from '@/components/ui/menu';
 import { readApiError, usePagedApi } from '@/lib/use-api';
-import { EntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
 import {
   Badge,
   Card,
-  CardBody,
   CardHead,
   EmptyState,
-  Field,
   Filters,
   LoadingState,
   PageHeader,
@@ -87,57 +84,8 @@ export default function DocumentsPage() {
     `/api/v1/documents?${scope.siteQuery}q=${encodeURIComponent(query)}`,
   );
 
-  const [uploading, setUploading] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState('');
-  const [kind, setKind] = useState<DocumentKind>('other');
-  const [uploadSiteId, setUploadSiteId] = useState('');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!uploadSiteId && scope.siteOptions[0]) setUploadSiteId(scope.siteOptions[0].id);
-  }, [scope.siteOptions, uploadSiteId]);
-
-  async function onUpload(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!file || !uploadSiteId) return;
-    setError('');
-    setMessage('');
-
-    const form = new FormData();
-    form.append('file', file);
-    form.append('title', title.trim() || file.name);
-    form.append('kind', kind);
-
-    try {
-      const response = await apiFetch('/api/v1/documents', { method: 'POST', body: form });
-      if (response.status === 201) {
-        const created = (await response.json().catch(() => null)) as { data?: { id?: string } } | null;
-        const id = created?.data?.id;
-        if (id) {
-          await apiFetch(`/api/v1/documents/${id}/links`, {
-            method: 'POST',
-            body: JSON.stringify({ siteId: uploadSiteId }),
-          }).catch(() => undefined);
-        }
-        setFile(null);
-        setTitle('');
-        setUploading(false);
-        setMessage('Uploaded.');
-        documents.reload();
-        return;
-      }
-      const problem = await readApiError(response);
-      setError(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot upload documents.'
-          : (problem.message ?? 'Could not upload the file.'),
-      );
-    } catch {
-      setError('The API did not answer. Try again in a moment.');
-    }
-  }
 
   async function onDownload(documentId: string) {
     setError('');
@@ -214,81 +162,8 @@ export default function DocumentsPage() {
       <PageHeader
         title="Documents"
         subtitle="As-builts, datasheets and handovers, filed against the site they describe."
-        actions={
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => setUploading((open) => !open)}
-            aria-expanded={uploading}
-          >
-            <IconPlus size={15} /> Upload
-          </button>
-        }
       />
 
-      {uploading ? (
-        <Card>
-          <CardHead title="Upload a document" sub="Up to 25 MiB: PDF, PNG, JPEG, WebP, TXT, CSV, DOCX or XLSX." />
-          <CardBody>
-            <form onSubmit={onUpload} className="form-grid">
-              <Field label="File" htmlFor="document-file">
-                <input
-                  id="document-file"
-                  className="input"
-                  type="file"
-                  accept={DOCUMENT_ACCEPT}
-                  onChange={(event) => {
-                    const chosen = event.target.files?.[0] ?? null;
-                    setFile(chosen);
-                    if (chosen && !title) setTitle(chosen.name);
-                  }}
-                />
-              </Field>
-              <Field label="Title" htmlFor="document-title">
-                <input
-                  id="document-title"
-                  className="input"
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  maxLength={200}
-                />
-              </Field>
-              <Field label="Kind" htmlFor="document-kind">
-                <select
-                  id="document-kind"
-                  className="select"
-                  value={kind}
-                  onChange={(event) => setKind(event.target.value as DocumentKind)}
-                >
-                  {DOCUMENT_KINDS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="Site" htmlFor="document-site" hint="A document is filed against one site.">
-                <EntityPicker
-                  id="document-site"
-                  label="Site"
-                  source={{ ...scope.sites, data: scope.siteOptions }}
-                  value={uploadSiteId}
-                  onChange={setUploadSiteId}
-                  emptyLabel="Choose a site"
-                />
-              </Field>
-              <div className="row">
-                <button type="submit" className="btn btn--primary" disabled={!file || !uploadSiteId}>
-                  Upload document
-                </button>
-                <button type="button" className="btn btn--ghost" onClick={() => setUploading(false)}>
-                  Cancel
-                </button>
-              </div>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
 
       {message ? (
         <p className="toast" role="status">
@@ -333,14 +208,14 @@ export default function DocumentsPage() {
             icon={<IconDocuments size={18} />}
             title={query.trim() ? 'No documents match this search' : 'No documents yet'}
             action={
-              <button type="button" className="btn btn--primary" onClick={() => setUploading(true)}>
-                <IconPlus size={15} /> Upload the first document
-              </button>
+              <Link className="btn btn--primary" href={scope.siteId ? `/sites/${scope.siteId}` : '/sites'}>
+                <IconPlus size={15} /> Open a site to upload one
+              </Link>
             }
           >
             {query.trim()
               ? 'Try a shorter search, or clear the site filter.'
-              : 'File the as-built, the datasheet or the signed handover against its site, so the next person finds it.'}
+              : 'File the as-built, the datasheet or the signed handover against its site, from the site page, so the next person finds it.'}
           </EmptyState>
         ) : (
           <>

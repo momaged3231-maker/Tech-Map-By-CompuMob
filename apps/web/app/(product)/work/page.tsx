@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import type { SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
@@ -16,6 +16,7 @@ import {
   Segmented,
 } from '@/components/ui';
 import { IconCheck, IconPlus } from '@/components/ui/icons';
+import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, useApi } from '@/lib/use-api';
 
@@ -23,6 +24,8 @@ interface Fault {
   id: string;
   siteId: string;
   siteName: string;
+  projectId: string | null;
+  projectName: string | null;
   assetId: string | null;
   assetTag: string | null;
   assetName: string | null;
@@ -38,6 +41,8 @@ interface Visit {
   id: string;
   siteId: string;
   siteName: string;
+  projectId: string | null;
+  projectName: string | null;
   technicianEmail: string | null;
   performedOn: string;
   summary: string;
@@ -63,11 +68,21 @@ export default function WorkPage() {
   const sites = useApi<SiteSummary[]>('/api/v1/sites');
 
   const [siteId, setSiteId] = useState('');
+  // The project the work belongs to. Optional, and only from the projects linked to the
+  // site the visit is for, because that link is what makes a project reach a site.
+  const [projectId, setProjectId] = useState('');
   const [performedOn, setPerformedOn] = useState(today());
   const [summary, setSummary] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [closingWith, setClosingWith] = useState<Record<string, string>>({});
+
+  const projects = useEntityPicker<{ id: string; name: string }>(siteId ? `/api/v1/projects?siteId=${siteId}` : null);
+
+  // A different site is a different project list: the pick belonged to the old one.
+  useEffect(() => {
+    setProjectId('');
+  }, [siteId]);
 
   const faultRows = faults.data ?? [];
   const visitRows = visits.data ?? [];
@@ -79,10 +94,11 @@ export default function WorkPage() {
     try {
       const response = await apiFetch('/api/v1/visits', {
         method: 'POST',
-        body: JSON.stringify({ siteId, performedOn, summary }),
+        body: JSON.stringify({ siteId, projectId: projectId || undefined, performedOn, summary }),
       });
       if (response.ok) {
         setSummary('');
+        setProjectId('');
         visits.reload();
         setMessage('Visit recorded.');
         return;
@@ -170,6 +186,7 @@ export default function WorkPage() {
                   <th scope="col">Symptom</th>
                   <th scope="col">Device</th>
                   <th scope="col">Site</th>
+                  <th scope="col">Project</th>
                   <th scope="col">State</th>
                 </tr>
               </thead>
@@ -193,6 +210,9 @@ export default function WorkPage() {
                       </td>
                       <td data-label="Site">
                         <Link href={`/sites/${fault.siteId}`}>{fault.siteName}</Link>
+                      </td>
+                      <td data-label="Project">
+                        {fault.projectName ?? <span className="muted">No project</span>}
                       </td>
                       <td data-label="State">
                         {fault.closedAt ? (
@@ -258,6 +278,20 @@ export default function WorkPage() {
               />
             </Field>
           </div>
+          <Field
+            label="Project"
+            htmlFor="visit-project"
+            hint="Only the projects linked to this site. Leave it blank for routine work that belongs to no job."
+          >
+            <EntityPicker
+              id="visit-project"
+              label="Project"
+              source={projects}
+              value={projectId}
+              onChange={setProjectId}
+              emptyLabel="No project"
+            />
+          </Field>
           <Field label="What was done" htmlFor="visit-summary">
             <textarea
               id="visit-summary"
@@ -295,6 +329,7 @@ export default function WorkPage() {
                 <tr>
                   <th scope="col">Day</th>
                   <th scope="col">Site</th>
+                  <th scope="col">Project</th>
                   <th scope="col">Who</th>
                   <th scope="col">What was done</th>
                 </tr>
@@ -307,6 +342,9 @@ export default function WorkPage() {
                     </td>
                     <td data-label="Site">
                       <Link href={`/sites/${visit.siteId}`}>{visit.siteName}</Link>
+                    </td>
+                    <td data-label="Project">
+                      {visit.projectName ?? <span className="muted">No project</span>}
                     </td>
                     <td data-label="Who" className="muted">
                       {visit.technicianEmail ?? 'unknown'}

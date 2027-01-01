@@ -37,6 +37,8 @@ function harness() {
     closeFault: jest.fn(async () => ({ id: 'fault-1', closedAt: '2026-12-27T12:00:00.000Z' })),
     siteExists: jest.fn(async () => true),
     assetSite: jest.fn(async () => alert.siteId),
+    projectLinkedToSite: jest.fn(async () => true),
+    insertVisit: jest.fn(async () => ({ id: 'visit-1', siteId: alert.siteId, performedOn: '2026-12-27' })),
   };
   const service = new WorkService(unitOfWork as unknown as UnitOfWork, repository as unknown as WorkRepository, audit);
   return { service, repository };
@@ -108,5 +110,31 @@ describe('WorkService (unit)', () => {
     } as never);
 
     await expect(service.closeFault(context, 'fault-1', 'visit-1')).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('refuses a project the site is not linked to, instead of letting the foreign key answer', async () => {
+    const { service, repository } = harness();
+    repository.projectLinkedToSite.mockResolvedValueOnce(false);
+
+    await expect(
+      service.recordVisit(context, {
+        siteId: alert.siteId,
+        projectId: '66666666-6666-6666-6666-666666666666',
+        summary: 'Replaced the injector',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.insertVisit).not.toHaveBeenCalled();
+  });
+
+  it('records a visit with the project it belongs to', async () => {
+    const { service, repository } = harness();
+    const projectId = '66666666-6666-6666-6666-666666666666';
+
+    await service.recordVisit(context, { siteId: alert.siteId, projectId, summary: 'Replaced the injector' });
+
+    expect(repository.insertVisit).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ siteId: alert.siteId, projectId }),
+    );
   });
 });

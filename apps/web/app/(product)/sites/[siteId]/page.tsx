@@ -23,6 +23,7 @@ import {
   LoadingState,
   PageHeader,
   ResourceAlerts,
+  SearchInput,
   Stat,
   StatusPill,
 } from '@/components/ui';
@@ -48,7 +49,10 @@ export default function SiteDetailPage() {
   const customer = useApi<CustomerSummary>(
     site.data?.customerId ? `/api/v1/customers/${site.data.customerId}` : null,
   );
-  const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
+  const [assetQuery, setAssetQuery] = useState('');
+  const assets = usePagedApi<AssetSummary>(
+    siteId ? `/api/v1/assets?siteId=${siteId}&q=${encodeURIComponent(assetQuery)}` : null,
+  );
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
   const [adding, setAdding] = useState<
@@ -222,9 +226,17 @@ export default function SiteDetailPage() {
           title="Assets"
           sub="Switches, routers, servers and patch panels installed at this site."
           actions={
-            <Link className="btn btn--sm" href={`/assets?siteId=${siteId}`}>
-              Add or import
-            </Link>
+            <>
+              <SearchInput
+                inline
+                value={assetQuery}
+                onChange={setAssetQuery}
+                placeholder="Search this site's assets"
+              />
+              <Link className="btn btn--sm" href={`/assets?siteId=${siteId}`}>
+                Open the full list
+              </Link>
+            </>
           }
         />
         <ResourceAlerts resource={assets} what="the assets" />
@@ -233,7 +245,7 @@ export default function SiteDetailPage() {
         ) : assetRows.length === 0 ? (
           <EmptyState
             icon={<IconAssets size={18} />}
-            title="No assets on this site yet"
+            title={assetQuery.trim() ? 'No assets on this site match that search' : 'No assets on this site yet'}
             action={
               <button type="button" className="btn btn--sm btn--primary" onClick={() => setAdding('asset')}>
                 Add the first asset

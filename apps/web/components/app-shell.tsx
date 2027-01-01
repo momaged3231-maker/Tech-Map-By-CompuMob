@@ -30,7 +30,6 @@ import {
   IconMembers,
   IconMenu,
   IconNetworks,
-  IconProjects,
   IconSearch,
   IconSignOut,
   IconSites,
@@ -55,7 +54,6 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
     items: [
       { href: '/customers', label: 'Customers', icon: <IconCustomers size={16} /> },
       { href: '/sites', label: 'Sites', icon: <IconSites size={16} /> },
-      { href: '/projects', label: 'Projects', icon: <IconProjects size={16} /> },
     ],
   },
   {

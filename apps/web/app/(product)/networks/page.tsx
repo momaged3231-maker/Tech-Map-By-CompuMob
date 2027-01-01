@@ -1,11 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import { NETWORK_KINDS, type NetworkKind } from '@techmap/contracts';
+import Link from 'next/link';
+import { type NetworkKind } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
-import { apiFetch } from '@/lib/session-client';
-import { readApiError, usePagedApi } from '@/lib/use-api';
-import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
+import { usePagedApi } from '@/lib/use-api';
+import { useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
@@ -93,36 +93,7 @@ export default function NetworksPage() {
   const [segmentId, setSegmentId] = useState('');
   const members = usePagedApi<Member>(segmentId ? `/api/v1/network-segments/${segmentId}/members` : null);
 
-  const [adding, setAdding] = useState<'network' | 'vlan' | null>(null);
-  const [vlanNumber, setVlanNumber] = useState('10');
-  const [vlanName, setVlanName] = useState('');
-  const [networkName, setNetworkName] = useState('');
-  const [networkKind, setNetworkKind] = useState<NetworkKind>('lan');
-  const [cidr, setCidr] = useState('');
-  const [segmentName, setSegmentName] = useState('');
-  const [gateway, setGateway] = useState('');
-  const [segmentVlanId, setSegmentVlanId] = useState('');
-  const [memberAssetId, setMemberAssetId] = useState('');
   const [message, setMessage] = useState('');
-
-  async function send(path: string, body: unknown, onDone: () => void) {
-    setMessage('');
-    try {
-      const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
-      if (response.status === 201) {
-        onDone();
-        return;
-      }
-      const problem = await readApiError(response);
-      setMessage(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot change networks.'
-          : (problem.message ?? 'That did not work.'),
-      );
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
-    }
-  }
 
   const networkRows = networks.data ?? [];
   const vlanRows = vlans.data ?? [];
@@ -141,130 +112,7 @@ export default function NetworksPage() {
       <PageHeader
         title="Networks"
         subtitle="VLANs and subnets per site, and the assets that sit in each subnet."
-        actions={
-          <>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setAdding((open) => (open === 'vlan' ? null : 'vlan'))}
-              disabled={!scope.siteId}
-              aria-expanded={adding === 'vlan'}
-            >
-              <IconPlus size={15} /> VLAN
-            </button>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => setAdding((open) => (open === 'network' ? null : 'network'))}
-              disabled={!scope.siteId}
-              aria-expanded={adding === 'network'}
-            >
-              <IconPlus size={15} /> Network
-            </button>
-          </>
-        }
       />
-
-      {adding ? (
-        <Card>
-          <CardHead
-            title={adding === 'network' ? 'Add a network' : 'Add a VLAN'}
-            sub={scope.chosenSite ? `On ${scope.chosenSite.name}` : 'Choose a site first.'}
-          />
-          <CardBody>
-            {adding === 'network' ? (
-              <form
-                className="form-grid"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const trimmed = networkName.trim();
-                  if (!trimmed || !scope.siteId) return;
-                  void send(
-                    '/api/v1/networks',
-                    { siteId: scope.siteId, name: trimmed, kind: networkKind },
-                    () => {
-                      setNetworkName('');
-                      setAdding(null);
-                      networks.reload();
-                    },
-                  );
-                }}
-              >
-                <Field label="Name" htmlFor="network-name">
-                  <input
-                    id="network-name"
-                    className="input"
-                    value={networkName}
-                    onChange={(event) => setNetworkName(event.target.value)}
-                    maxLength={200}
-                    placeholder="e.g. Management"
-                    autoFocus
-                  />
-                </Field>
-                <Field label="Kind" htmlFor="network-kind">
-                  <select
-                    id="network-kind"
-                    className="select"
-                    value={networkKind}
-                    onChange={(event) => setNetworkKind(event.target.value as NetworkKind)}
-                  >
-                    {NETWORK_KINDS.map((option) => (
-                      <option key={option} value={option}>
-                        {option}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <button type="submit" className="btn btn--primary" disabled={!scope.siteId}>
-                  Add network
-                </button>
-              </form>
-            ) : (
-              <form
-                className="form-grid"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const trimmed = vlanName.trim();
-                  if (!trimmed || !scope.siteId) return;
-                  void send(
-                    '/api/v1/vlans',
-                    { siteId: scope.siteId, vlanNumber: Number(vlanNumber) || 1, name: trimmed },
-                    () => {
-                      setVlanName('');
-                      setAdding(null);
-                      vlans.reload();
-                    },
-                  );
-                }}
-              >
-                <Field label="Number" htmlFor="vlan-number">
-                  <input
-                    id="vlan-number"
-                    className="input"
-                    value={vlanNumber}
-                    onChange={(event) => setVlanNumber(event.target.value)}
-                    inputMode="numeric"
-                  />
-                </Field>
-                <Field label="Name" htmlFor="vlan-name">
-                  <input
-                    id="vlan-name"
-                    className="input"
-                    value={vlanName}
-                    onChange={(event) => setVlanName(event.target.value)}
-                    maxLength={200}
-                    placeholder="e.g. Cameras"
-                    autoFocus
-                  />
-                </Field>
-                <button type="submit" className="btn btn--primary" disabled={!scope.siteId}>
-                  Add VLAN
-                </button>
-              </form>
-            )}
-          </CardBody>
-        </Card>
-      ) : null}
 
       {message ? (
         <p className="toast" role="status">
@@ -325,14 +173,9 @@ export default function NetworksPage() {
             icon={<IconNetworks size={18} />}
             title={query.trim() ? 'No networks match this search' : 'No networks documented yet'}
             action={
-              <button
-                type="button"
-                className="btn btn--primary"
-                onClick={() => setAdding('network')}
-                disabled={!scope.siteId}
-              >
-                <IconPlus size={15} /> Add the first network
-              </button>
+              <Link className="btn btn--primary" href={scope.siteId ? `/sites/${scope.siteId}` : '/sites'}>
+                <IconPlus size={15} /> Open a site to add one
+              </Link>
             }
           >
             {query.trim()
@@ -464,79 +307,6 @@ export default function NetworksPage() {
             }
           />
           <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmedCidr = cidr.trim();
-                const trimmedName = segmentName.trim();
-                if (!trimmedCidr || !trimmedName) return;
-                void send(
-                  '/api/v1/network-segments',
-                  {
-                    networkId,
-                    cidr: trimmedCidr,
-                    name: trimmedName,
-                    gateway: gateway.trim() || null,
-                    vlanId: segmentVlanId || null,
-                  },
-                  () => {
-                    setCidr('');
-                    setSegmentName('');
-                    setGateway('');
-                    segments.reload();
-                  },
-                );
-              }}
-            >
-              <Field label="Subnet" htmlFor="cidr">
-                <input
-                  id="cidr"
-                  className="input mono"
-                  value={cidr}
-                  onChange={(event) => setCidr(event.target.value)}
-                  placeholder="10.0.0.0/24"
-                  maxLength={64}
-                />
-              </Field>
-              <Field label="Name" htmlFor="segment-name">
-                <input
-                  id="segment-name"
-                  className="input"
-                  value={segmentName}
-                  onChange={(event) => setSegmentName(event.target.value)}
-                  maxLength={200}
-                />
-              </Field>
-              <Field label="Gateway" htmlFor="gateway">
-                <input
-                  id="gateway"
-                  className="input mono"
-                  value={gateway}
-                  onChange={(event) => setGateway(event.target.value)}
-                  placeholder="10.0.0.1"
-                  maxLength={64}
-                />
-              </Field>
-              <Field label="VLAN" htmlFor="segment-vlan">
-                <select
-                  id="segment-vlan"
-                  className="select"
-                  value={segmentVlanId}
-                  onChange={(event) => setSegmentVlanId(event.target.value)}
-                >
-                  <option value="">None</option>
-                  {vlanRows.map((vlan) => (
-                    <option key={vlan.id} value={vlan.id}>
-                      {vlan.vlanNumber} {vlan.name}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <button type="submit" className="btn btn--primary">
-                Add subnet
-              </button>
-            </form>
           </CardBody>
           <ResourceAlerts resource={segments} what="subnets" />
           {segments.busy ? (
@@ -573,10 +343,7 @@ export default function NetworksPage() {
                           <button
                             type="button"
                             className="btn btn--sm btn--primary"
-                            onClick={() => {
-                              setSegmentId(segment.id);
-                              setMemberAssetId('');
-                            }}
+                            onClick={() => setSegmentId(segment.id)}
                           >
                             Members
                           </button>
@@ -610,38 +377,13 @@ export default function NetworksPage() {
             }
           />
           <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (!memberAssetId) return;
-                void send(`/api/v1/network-segments/${segmentId}/members`, { assetId: memberAssetId }, () => {
-                  setMemberAssetId('');
-                  members.reload();
-                });
-              }}
-            >
-              <Field label="Add an asset to this subnet" htmlFor="member-asset">
-                <EntityPicker
-                  id="member-asset"
-                  label="Asset"
-                  source={assets}
-                  value={memberAssetId}
-                  onChange={setMemberAssetId}
-                  nameOf={(asset) => `${asset.assetTag} ${asset.name}`}
-                  emptyLabel="Choose an asset"
-                />
-              </Field>
-              <button type="submit" className="btn btn--primary" disabled={!memberAssetId}>
-                Add to subnet
-              </button>
-            </form>
           </CardBody>
           {members.busy ? (
             <LoadingState label="Loading members" rows={2} />
           ) : memberRows.length === 0 ? (
             <EmptyState title="Nothing in this subnet yet">
-              Add the assets that hold an address here, so the address is documented where it lives.
+              Add the assets that hold an address here, from the site page, so the address is documented where it
+              lives.
             </EmptyState>
           ) : (
             <div className="table-wrap">

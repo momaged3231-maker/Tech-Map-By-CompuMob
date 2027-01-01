@@ -10,6 +10,7 @@ import { AssetCreate } from '@/components/asset-create';
 import { AssetImport } from '@/components/asset-import';
 import { ConnectionCreate } from '@/components/connection-create';
 import { DocumentUpload } from '@/components/document-upload';
+import { NetworkCreate } from '@/components/network-create';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -49,7 +50,7 @@ export default function SiteDetailPage() {
   const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
-  const [adding, setAdding] = useState<'asset' | 'import' | 'connection' | 'document' | null>(null);
+  const [adding, setAdding] = useState<'asset' | 'import' | 'connection' | 'document' | 'network' | null>(null);
 
   const record = site.data;
   const assetRows = assets.data ?? [];
@@ -109,6 +110,14 @@ export default function SiteDetailPage() {
             </button>
             <button
               type="button"
+              className="btn"
+              onClick={() => setAdding((open) => (open === 'network' ? null : 'network'))}
+              aria-expanded={adding === 'network'}
+            >
+              Add to the network
+            </button>
+            <button
+              type="button"
               className="btn btn--primary"
               onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
               aria-expanded={adding === 'asset'}
@@ -143,6 +152,17 @@ export default function SiteDetailPage() {
 
       {adding === 'document' ? (
         <DocumentUpload siteId={siteId} siteName={record?.name} onCancel={() => setAdding(null)} />
+      ) : null}
+
+      {adding === 'network' ? (
+        <NetworkCreate
+          siteId={siteId}
+          siteName={record?.name}
+          onCreated={() => {
+            networks.reload();
+          }}
+          onCancel={() => setAdding(null)}
+        />
       ) : null}
 
       <ResourceAlerts resource={site} what="this site" />

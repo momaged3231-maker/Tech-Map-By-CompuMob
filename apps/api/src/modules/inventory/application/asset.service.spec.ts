@@ -154,6 +154,7 @@ describe('AssetService (unit)', () => {
       manufacturerId: null,
       modelId: null,
       modelText: null,
+      locationId: null,
       serialNumber: null,
       notes: null,
       specs: {},

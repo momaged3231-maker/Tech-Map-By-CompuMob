@@ -7,6 +7,7 @@ import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { ArchiveButton } from '@/components/archive-button';
 import { Pager } from '@/components/pager';
+import { SiteTabs } from '@/components/site-tabs';
 import {
   Card,
   CardBody,
@@ -60,8 +61,23 @@ export default function ProjectsPage() {
   const [query, setQuery] = useState('');
   const [view, setView] = useState<'active' | 'all'>('active');
   const includeArchived = view === 'all';
+
+  // A link from the site screen arrives with the site already chosen: the list then answers for
+  // that site only, and the customer picker follows the site so a new project lands in the right
+  // place.
+  const [siteFilter, setSiteFilter] = useState('');
+  // The query string is read in an effect, so the first list request waits for it: a list that
+  // started before the read would show the whole tenant under a site's heading for a moment.
+  const [urlRead, setUrlRead] = useState(false);
+  const siteLookup = useEntityPicker<Site>(siteFilter ? '/api/v1/sites' : null);
+  const filteredSite = siteFilter ? (siteLookup.data ?? []).find((site) => site.id === siteFilter) ?? null : null;
+
   const projects = usePagedApi<Project>(
-    `/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}`,
+    urlRead
+      ? `/api/v1/projects?q=${encodeURIComponent(query)}${includeArchived ? '&includeArchived=true' : ''}${
+          siteFilter ? `&siteId=${siteFilter}` : ''
+        }`
+      : null,
   );
 
   const [customerId, setCustomerId] = useState('');
@@ -83,6 +99,16 @@ export default function ProjectsPage() {
     const first = customers.data?.[0];
     if (!customerId && first) setCustomerId(first.id);
   }, [customers.data, customerId]);
+
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get('siteId');
+    if (requested) setSiteFilter(requested);
+    setUrlRead(true);
+  }, []);
+
+  useEffect(() => {
+    if (filteredSite?.customerId) setCustomerId(filteredSite.customerId);
+  }, [filteredSite]);
 
   const loadProject = useCallback(async (project: Project) => {
     setSelected(project);
@@ -197,9 +223,11 @@ export default function ProjectsPage() {
         }
       />
 
+      {filteredSite ? <SiteTabs siteId={filteredSite.id} active="projects" /> : null}
+
       {creating ? (
         <Card>
-          <CardHead title="Add a project" />
+          <CardHead title="Add a project" sub={filteredSite ? `For ${filteredSite.name}` : undefined} />
           <CardBody>
             <form onSubmit={onCreate} className="form-grid">
               <Field label="Customer" htmlFor="project-customer">
@@ -267,7 +295,7 @@ export default function ProjectsPage() {
 
       <div className={selected ? 'grid grid--sidebar' : undefined}>
         <Card>
-          <CardHead title="Projects" />
+          <CardHead title={filteredSite ? `Projects at ${filteredSite.name}` : 'Projects'} />
           <ResourceAlerts resource={projects} what="projects" />
 
           {projects.busy ? (
@@ -275,7 +303,13 @@ export default function ProjectsPage() {
           ) : projects.blocked ? null : rows.length === 0 ? (
             <EmptyState
               icon={<IconProjects size={18} />}
-              title={query.trim() ? 'No projects match this search' : 'No projects yet'}
+              title={
+                query.trim()
+                  ? 'No projects match this search'
+                  : filteredSite
+                    ? `No projects at ${filteredSite.name} yet`
+                    : 'No projects yet'
+              }
               action={
                 <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
                   <IconPlus size={15} /> Add the first project
@@ -284,7 +318,9 @@ export default function ProjectsPage() {
             >
               {query.trim()
                 ? 'Try a shorter search, or switch to All to include archived projects.'
-                : 'A project groups the work you do on a customer, across their sites.'}
+                : filteredSite
+                  ? 'A project shows here once it is linked to this site. Create one, then link this site to it.'
+                  : 'A project groups the work you do on a customer, across their sites.'}
             </EmptyState>
           ) : (
             <>

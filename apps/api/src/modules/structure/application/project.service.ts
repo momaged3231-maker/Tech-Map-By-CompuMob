@@ -28,7 +28,13 @@ export class ProjectService {
 
   async list(
     context: RequestContext,
-    options: { customerId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      customerId?: string | undefined;
+      siteId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<ProjectSummary>> {
     assertCan(context.role, 'project', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>

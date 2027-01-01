@@ -9,6 +9,7 @@ const asset: ReportAsset = {
   specs: { port_count: 48, poe_budget_w: 740 },
   manufacturer: 'Cisco',
   model: 'C9300-48P',
+  location: 'Rack A',
   provenance: 'documented',
   interfaces: [
     {
@@ -153,6 +154,7 @@ describe('renderSiteReportPdf', () => {
       specs: {},
       manufacturer: null,
       model: null,
+      location: null,
       provenance: 'documented',
       interfaces: [],
     };
@@ -181,6 +183,7 @@ describe('renderSiteReportPdf', () => {
       specs: { resolution: '4 MP', lens: '2.8 mm' },
       manufacturer: null,
       model: null,
+      location: null,
       provenance: 'documented',
       interfaces: [],
     };
@@ -216,6 +219,7 @@ describe('renderSiteReportPdf', () => {
       specs: {},
       manufacturer: null,
       model: null,
+      location: null,
       provenance: 'observed',
       interfaces: [],
     };

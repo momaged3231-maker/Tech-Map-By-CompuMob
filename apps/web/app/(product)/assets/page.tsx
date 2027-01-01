@@ -16,7 +16,6 @@ import { useBreadcrumbs } from '@/components/app-shell';
 import { apiFetch } from '@/lib/session-client';
 import { REMOTE_CONFIG_PATH, remoteAvailable, type RemoteDesktopConfig } from '@/lib/remote-desktop';
 import { readApiError, useApi, usePagedApi } from '@/lib/use-api';
-import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
 import { RowMenu } from '@/components/ui/menu';
 import { SiteScopeFields, useSiteScope } from '@/components/site-scope';
@@ -36,17 +35,6 @@ import {
   StatusPill,
 } from '@/components/ui';
 import { IconAssets, IconPlus } from '@/components/ui/icons';
-
-interface Manufacturer {
-  id: string;
-  name: string;
-}
-
-interface DeviceModel {
-  id: string;
-  manufacturerId: string;
-  name: string;
-}
 
 interface ImportProblem {
   line: number;
@@ -98,6 +86,10 @@ interface Asset {
  * in a panel opened from the row, which meant one port could be recorded from two screens.
  * The row now links to the page instead. The list opens on every site the account can see,
  * because an asset on the customer's other site is not a missing asset.
+ *
+ * The manufacturer and model catalogue used to live here too, as a card behind a button in the
+ * filters. It is tenant settings, not inventory, and both of its lists are already editable
+ * from the fields that need them in the asset form, so the card is gone rather than moved.
  */
 export default function AssetsPage() {
   useBreadcrumbs([{ label: 'Assets' }]);
@@ -113,7 +105,6 @@ export default function AssetsPage() {
       categoryFilter ? `&category=${categoryFilter}` : ''
     }`,
   );
-  const manufacturers = useEntityPicker<Manufacturer>('/api/v1/manufacturers');
 
   // Remote desktop is asked about once per screen: the API owns the flag, the MeshCentral
   // address and the role check, so this only decides whether a button is drawn.
@@ -122,7 +113,7 @@ export default function AssetsPage() {
   const remoteReady = remoteAvailable(remoteConfig.data);
   const [remoteBusy, setRemoteBusy] = useState('');
 
-  const [adding, setAdding] = useState<'import' | 'catalog' | null>(null);
+  const [adding, setAdding] = useState<'import' | null>(null);
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importProblems, setImportProblems] = useState<ImportProblem[]>([]);
   const [importFileName, setImportFileName] = useState('');
@@ -130,12 +121,6 @@ export default function AssetsPage() {
   const [importMessage, setImportMessage] = useState('');
   const [importBusy, setImportBusy] = useState(false);
 
-  // The catalogue card edits the tenant's manufacturer and model lists; the manufacturer
-  // picked here is the one a new model is filed under.
-  const [manufacturerId, setManufacturerId] = useState('');
-
-  const [newManufacturer, setNewManufacturer] = useState('');
-  const [newModel, setNewModel] = useState('');
   const [message, setMessage] = useState('');
 
   async function openRemote(asset: Asset) {
@@ -157,31 +142,6 @@ export default function AssetsPage() {
       setMessage('The API did not answer. Try again in a moment.');
     } finally {
       setRemoteBusy('');
-    }
-  }
-
-  // The picker searches this tenant's own list for the chosen manufacturer, so a seeded model
-  // and one somebody added a minute ago are the same kind of row.
-  const modelPicker = useEntityPicker<DeviceModel>(
-    manufacturerId ? `/api/v1/device-models?manufacturerId=${manufacturerId}` : null,
-  );
-
-  async function send(path: string, body: unknown, onDone: () => void) {
-    setMessage('');
-    try {
-      const response = await apiFetch(path, { method: 'POST', body: JSON.stringify(body) });
-      if (response.status === 201) {
-        onDone();
-        return;
-      }
-      const problem = await readApiError(response);
-      setMessage(
-        problem.code === 'PERMISSION_DENIED'
-          ? 'Your role cannot change this.'
-          : (problem.message ?? 'That did not work.'),
-      );
-    } catch {
-      setMessage('The API did not answer. Try again in a moment.');
     }
   }
 
@@ -382,76 +342,6 @@ export default function AssetsPage() {
         </Card>
       ) : null}
 
-      {adding === 'catalog' ? (
-        <Card>
-          <CardHead title="Manufacturers and models" sub="What the asset pickers offer." />
-          <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = newManufacturer.trim();
-                if (!trimmed) return;
-                void send('/api/v1/manufacturers', { name: trimmed }, () => {
-                  setNewManufacturer('');
-                  manufacturers.reload();
-                });
-              }}
-            >
-              <Field label="New manufacturer" htmlFor="manufacturer-name">
-                <input
-                  id="manufacturer-name"
-                  className="input"
-                  value={newManufacturer}
-                  onChange={(event) => setNewManufacturer(event.target.value)}
-                  maxLength={200}
-                />
-              </Field>
-              <button type="submit" className="btn">
-                Add manufacturer
-              </button>
-            </form>
-            <form
-              className="form-grid"
-              style={{ marginTop: 12 }}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = newModel.trim();
-                if (!trimmed || !manufacturerId) return;
-                void send('/api/v1/device-models', { manufacturerId, name: trimmed }, () => {
-                  setNewModel('');
-                  modelPicker.reload();
-                });
-              }}
-            >
-              <Field label="Manufacturer" htmlFor="catalog-manufacturer" hint="Which list the model belongs to.">
-                <EntityPicker
-                  id="catalog-manufacturer"
-                  label="Manufacturer"
-                  source={manufacturers}
-                  value={manufacturerId}
-                  onChange={setManufacturerId}
-                  emptyLabel="Choose a manufacturer"
-                />
-              </Field>
-              <Field label="New model" htmlFor="model-name" hint="Filed under the manufacturer above.">
-                <input
-                  id="model-name"
-                  className="input"
-                  value={newModel}
-                  onChange={(event) => setNewModel(event.target.value)}
-                  maxLength={200}
-                  disabled={!manufacturerId}
-                />
-              </Field>
-              <button type="submit" className="btn" disabled={!manufacturerId}>
-                Add model
-              </button>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
-
       {message ? (
         <p className="toast" role="status">
           {message}
@@ -514,16 +404,6 @@ export default function AssetsPage() {
                   { value: 'all', label: 'With archived' },
                 ]}
               />
-            </Field>
-            <Field label="Catalogue" htmlFor="assets-catalog">
-              <button
-                id="assets-catalog"
-                type="button"
-                className="btn"
-                onClick={() => setAdding((open) => (open === 'catalog' ? null : 'catalog'))}
-              >
-                Manufacturers and models
-              </button>
             </Field>
           </>
         }

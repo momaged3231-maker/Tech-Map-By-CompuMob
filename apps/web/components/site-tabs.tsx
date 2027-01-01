@@ -21,6 +21,7 @@ export type SiteTab =
   | 'networks'
   | 'connections'
   | 'documents'
+  | 'projects'
   | 'connector'
   | 'discovery';
 
@@ -31,6 +32,7 @@ const TABS: { key: SiteTab; label: string }[] = [
   { key: 'networks', label: 'Networks' },
   { key: 'connections', label: 'Connections' },
   { key: 'documents', label: 'Documents' },
+  { key: 'projects', label: 'Projects' },
   { key: 'connector', label: 'Connector' },
   { key: 'discovery', label: 'Found by a scan' },
 ];
@@ -49,6 +51,8 @@ function hrefFor(siteId: string, tab: SiteTab): string {
       return `/connections?siteId=${siteId}`;
     case 'documents':
       return `/documents?siteId=${siteId}`;
+    case 'projects':
+      return `/projects?siteId=${siteId}`;
     case 'connector':
       return `/sites/${siteId}/connector`;
     case 'discovery':

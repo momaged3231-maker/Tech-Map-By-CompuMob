@@ -65,6 +65,10 @@ export class ListProjectsQueryDto extends ArchivablePageQueryDto {
   @IsOptional()
   @IsUUID(undefined, { message: 'customerId must be a UUID.' })
   customerId?: string;
+
+  @IsOptional()
+  @IsUUID(undefined, { message: 'siteId must be a UUID.' })
+  siteId?: string;
 }
 
 export class ListProjectSitesQueryDto extends PageQueryDto {}

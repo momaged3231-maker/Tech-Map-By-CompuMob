@@ -58,7 +58,13 @@ export class ProjectRepository {
   async listProjects(
     client: PoolClient,
     tenantId: string,
-    options: { customerId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      customerId?: string | undefined;
+      siteId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<ProjectSummary>> {
     return pagedQuery<ProjectRow, ProjectSummary>({
       client,
@@ -68,8 +74,15 @@ export class ProjectRepository {
         'tenant_id = $1',
         '($2::uuid is null or customer_id = $2::uuid)',
         '($3::boolean or archived_at is null)',
+        // A project answers for a site when it is linked to it; the link lives in project_sites.
+        '($4::uuid is null or exists (select 1 from project_sites ps where ps.tenant_id = projects.tenant_id and ps.project_id = projects.id and ps.site_id = $4::uuid))',
       ],
-      values: [tenantId, options.customerId ?? null, options.includeArchived ?? false],
+      values: [
+        tenantId,
+        options.customerId ?? null,
+        options.includeArchived ?? false,
+        options.siteId ?? null,
+      ],
       page: options.page,
       search: { expr: 'name', value: options.search ?? null },
       map: toProject,

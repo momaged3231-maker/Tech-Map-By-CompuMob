@@ -25,7 +25,7 @@ export class ProjectsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List projects in the active tenant, optionally by customer' })
+  @ApiOperation({ summary: 'List projects in the active tenant, optionally by customer or by site' })
   @ApiOkResponse({ description: 'Projects visible to the caller' })
   async list(
     @Req() request: AuthenticatedRequest,
@@ -34,6 +34,7 @@ export class ProjectsController {
     const context = await this.context(request);
     return this.projects.list(context, {
       customerId: query.customerId,
+      siteId: query.siteId,
       includeArchived: query.includeArchived === 'true',
       search: searchTerm(query.q),
       page: parsePageQuery(query, PROJECT_SORTS),

@@ -17,6 +17,7 @@ import Link from 'next/link';
 export type SiteTab =
   | 'overview'
   | 'assets'
+  | 'locations'
   | 'networks'
   | 'connections'
   | 'documents'
@@ -26,6 +27,7 @@ export type SiteTab =
 const TABS: { key: SiteTab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'assets', label: 'Assets' },
+  { key: 'locations', label: 'Locations' },
   { key: 'networks', label: 'Networks' },
   { key: 'connections', label: 'Connections' },
   { key: 'documents', label: 'Documents' },
@@ -39,6 +41,8 @@ function hrefFor(siteId: string, tab: SiteTab): string {
       return `/sites/${siteId}`;
     case 'assets':
       return `/assets?siteId=${siteId}`;
+    case 'locations':
+      return `/locations?siteId=${siteId}`;
     case 'networks':
       return `/networks?siteId=${siteId}`;
     case 'connections':

@@ -7,6 +7,7 @@ import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
 import { Pager } from '@/components/pager';
+import { SiteTabs } from '@/components/site-tabs';
 import {
   Card,
   CardBody,
@@ -98,13 +99,22 @@ export default function LocationsPage() {
     if (!customerId && first) setCustomerId(first.id);
   }, [customers.data, customerId]);
 
-  // A link from the sites screen arrives with the site already chosen.
+  // A link from the site screen arrives with the site already chosen. Keep the request so the
+  // customer picker can follow the site once the site list lands, otherwise the two disagree.
+  const [requestedSiteId, setRequestedSiteId] = useState('');
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('siteId');
     if (requested) {
       setSiteId(requested);
+      setRequestedSiteId(requested);
     }
   }, []);
+
+  useEffect(() => {
+    if (!requestedSiteId) return;
+    const site = (sites.data ?? []).find((entry) => entry.id === requestedSiteId);
+    if (site?.customerId) setCustomerId(site.customerId);
+  }, [sites.data, requestedSiteId]);
 
   useEffect(() => {
     const first = siteOptions[0];
@@ -188,6 +198,8 @@ export default function LocationsPage() {
           </button>
         }
       />
+
+      {chosenSite ? <SiteTabs siteId={chosenSite.id} active="locations" /> : null}
 
       {creating ? (
         <Card>

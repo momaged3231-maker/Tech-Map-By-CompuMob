@@ -11,6 +11,7 @@ import { AssetImport } from '@/components/asset-import';
 import { ConnectionCreate } from '@/components/connection-create';
 import { DocumentUpload } from '@/components/document-upload';
 import { NetworkCreate } from '@/components/network-create';
+import { DiagramCreate } from '@/components/diagram-create';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -50,7 +51,9 @@ export default function SiteDetailPage() {
   const assets = usePagedApi<AssetSummary>(siteId ? `/api/v1/assets?siteId=${siteId}` : null);
   const networks = usePagedApi<NetworkSummary>(siteId ? `/api/v1/networks?siteId=${siteId}` : null);
 
-  const [adding, setAdding] = useState<'asset' | 'import' | 'connection' | 'document' | 'network' | null>(null);
+  const [adding, setAdding] = useState<
+    'asset' | 'import' | 'connection' | 'document' | 'network' | 'diagram' | null
+  >(null);
 
   const record = site.data;
   const assetRows = assets.data ?? [];
@@ -118,6 +121,14 @@ export default function SiteDetailPage() {
             </button>
             <button
               type="button"
+              className="btn"
+              onClick={() => setAdding((open) => (open === 'diagram' ? null : 'diagram'))}
+              aria-expanded={adding === 'diagram'}
+            >
+              New diagram
+            </button>
+            <button
+              type="button"
               className="btn btn--primary"
               onClick={() => setAdding((open) => (open === 'asset' ? null : 'asset'))}
               aria-expanded={adding === 'asset'}
@@ -163,6 +174,10 @@ export default function SiteDetailPage() {
           }}
           onCancel={() => setAdding(null)}
         />
+      ) : null}
+
+      {adding === 'diagram' ? (
+        <DiagramCreate siteId={siteId} siteName={record?.name} onCreated={() => undefined} onCancel={() => setAdding(null)} />
       ) : null}
 
       <ResourceAlerts resource={site} what="this site" />

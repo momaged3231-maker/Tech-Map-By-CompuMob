@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { useEffect, useRef, useState } from 'react';
 import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
 import { apiFetch } from '@/lib/session-client';
@@ -124,8 +126,6 @@ export default function DiagramsPage() {
   const nodes = usePagedApi<Node>(diagramId ? `/api/v1/diagram-nodes?diagramId=${diagramId}` : null);
   const edges = usePagedApi<Edge>(diagramId ? `/api/v1/diagram-edges?diagramId=${diagramId}` : null);
 
-  const [creating, setCreating] = useState(false);
-  const [diagramName, setDiagramName] = useState('');
   const [nodeLabel, setNodeLabel] = useState('');
   const [nodeAssetId, setNodeAssetId] = useState('');
   const [nodeX, setNodeX] = useState('40');
@@ -291,54 +291,7 @@ export default function DiagramsPage() {
       <PageHeader
         title="Diagrams"
         subtitle="A drawn topology of one site: nodes for the equipment, lines for what connects them."
-        actions={
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => setCreating((open) => !open)}
-            disabled={!siteId}
-            aria-expanded={creating}
-          >
-            <IconPlus size={15} /> New diagram
-          </button>
-        }
       />
-
-      {creating ? (
-        <Card>
-          <CardHead title="New diagram" sub={defaultSite ? `On ${defaultSite}` : 'Choose a site first.'} />
-          <CardBody>
-            <form
-              className="form-grid"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = diagramName.trim();
-                if (!trimmed || !siteId) return;
-                void send('/api/v1/diagrams', { siteId, name: trimmed }, () => {
-                  setDiagramName('');
-                  setCreating(false);
-                  diagrams.reload();
-                });
-              }}
-            >
-              <Field label="Name" htmlFor="diagram-name">
-                <input
-                  id="diagram-name"
-                  className="input"
-                  value={diagramName}
-                  onChange={(event) => setDiagramName(event.target.value)}
-                  maxLength={200}
-                  placeholder="e.g. Ground floor data"
-                  autoFocus
-                />
-              </Field>
-              <button type="submit" className="btn btn--primary" disabled={!siteId}>
-                Add diagram
-              </button>
-            </form>
-          </CardBody>
-        </Card>
-      ) : null}
 
       {message ? (
         <p className="toast" role="status">
@@ -415,13 +368,13 @@ export default function DiagramsPage() {
             icon={<IconDiagrams size={18} />}
             title="No diagrams on this site yet"
             action={
-              <button type="button" className="btn btn--primary" onClick={() => setCreating(true)} disabled={!siteId}>
-                <IconPlus size={15} /> Draw the first diagram
-              </button>
+              <Link className="btn btn--primary" href={siteId ? `/sites/${siteId}` : '/sites'}>
+                <IconPlus size={15} /> Open a site to start one
+              </Link>
             }
           >
             A diagram is where the topology is explained to a person: nodes for the equipment, lines for
-            the connections.
+            the connections. Start one from its site, then draw it here.
           </EmptyState>
         ) : (
           <>

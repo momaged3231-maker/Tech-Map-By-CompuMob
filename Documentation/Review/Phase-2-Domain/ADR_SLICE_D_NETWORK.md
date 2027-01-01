@@ -57,6 +57,16 @@ columns later is a migration with a backfill, and widening never needs one.
 - Membership is `segment_members`: exactly one of interface or asset per row,
   unique per segment, so "which segment is this port in" is a query.
 
+**Amendment, 2 January 2027: the membership UI is hidden.** The rows stay, and the API
+still accepts a membership, but the screens no longer offer one: the "Asset in a subnet"
+mode is gone from the site page's network card, and the subnet list no longer opens a
+member list. The reason is the open question in "What is still missing" below - whether an
+address on a port is proof that the device is in that subnet. While that is undecided the
+member list is a second copy of what the addresses say, maintained by hand, which is the
+duplication the information-architecture review was about. If the answer is yes,
+membership becomes derived and the existing rows are backfilled from addresses; if it is
+no, the control returns as something a person maintains. No table, row or grant changed.
+
 **Alternative rejected: VLAN as an integer on the segment.** Then two segments can
 claim VLAN 10 with different names, and there is no place to document the VLAN
 itself (name, description, site).

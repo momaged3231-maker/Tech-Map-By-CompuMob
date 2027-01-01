@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
+import { SiteTabs } from '@/components/site-tabs';
 import {
   Badge,
   Card,
@@ -123,6 +124,8 @@ export default function DiscoveryReviewPage() {
           </>
         }
       />
+
+      <SiteTabs siteId={siteId} active="discovery" />
 
       <ResourceAlerts resource={candidates} what="what the scan found" />
 

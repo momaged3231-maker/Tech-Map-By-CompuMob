@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { AssetSummary, CustomerSummary, NetworkSummary, SiteSummary } from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
+import { SiteTabs } from '@/components/site-tabs';
 import { Pager } from '@/components/pager';
 import {
   Badge,
@@ -78,6 +79,8 @@ export default function SiteDetailPage() {
           </>
         }
       />
+
+      <SiteTabs siteId={siteId} active="overview" />
 
       <ResourceAlerts resource={site} what="this site" />
 

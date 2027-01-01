@@ -137,8 +137,9 @@ ${report.connections
 
 function renderAsset(asset: SiteReportDocument['assets'][number]): string {
   const model = [asset.manufacturer, asset.model].filter(Boolean).join(' ');
+  const where = asset.location ? ` &middot; ${escapeHtml(asset.location)}` : '';
   return `<h3>${escapeHtml(asset.assetTag)} &middot; ${escapeHtml(asset.name)}</h3>
-<p class="muted">${escapeHtml(humanize(asset.status))}${model ? ` &middot; ${escapeHtml(model)}` : ''}</p>
+<p class="muted">${escapeHtml(humanize(asset.status))}${model ? ` &middot; ${escapeHtml(model)}` : ''}${where}</p>
 ${
   asset.interfaces.length === 0
     ? '<p class="muted">No interfaces recorded.</p>'

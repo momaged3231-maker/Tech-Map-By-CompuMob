@@ -108,6 +108,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
       specs: asset.specs,
       manufacturer: asset.manufacturerName,
       model: asset.modelName,
+      location: asset.locationName,
       provenance: asset.provenance,
       interfaces: (interfacesByAsset.get(asset.assetTag) ?? []).sort((a, b) => a.name.localeCompare(b.name)),
     }))

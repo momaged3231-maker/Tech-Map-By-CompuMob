@@ -25,6 +25,8 @@ export interface AssetInput {
   modelId: string | null;
   /** The model as typed, when the list has no row for it. Ignored when modelId is set. */
   modelText?: string | null | undefined;
+  /** The place inside the site where the device stands. Optional, and cleared by sending null. */
+  locationId?: string | null | undefined;
   serialNumber: string | null;
   notes: string | null;
   /** Defaults to `other`, so an import or an older client keeps working. */
@@ -115,6 +117,7 @@ export class AssetService {
           manufacturerId: input.manufacturerId,
           modelId: input.modelId,
           modelText: input.modelId ? null : (input.modelText ?? null),
+          locationId: input.locationId ?? null,
           serialNumber: input.serialNumber,
           notes: input.notes,
           category,
@@ -176,6 +179,7 @@ export class AssetService {
             changes.manufacturerId === undefined ? current.manufacturerId : changes.manufacturerId,
           modelId: changes.modelId === undefined ? current.modelId : changes.modelId,
           modelText: modelTextFor(changes, current),
+          locationId: changes.locationId === undefined ? current.locationId : changes.locationId,
           serialNumber: changes.serialNumber === undefined ? current.serialNumber : changes.serialNumber,
           notes: changes.notes === undefined ? current.notes : changes.notes,
           specs,

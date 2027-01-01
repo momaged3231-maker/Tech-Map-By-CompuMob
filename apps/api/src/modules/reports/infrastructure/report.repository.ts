@@ -34,10 +34,13 @@ export class ReportRepository {
       specs: Record<string, string | number>;
       manufacturer_name: string | null;
       model_name: string | null;
+      location_name: string | null;
       provenance: string;
     }>(
       `select a.asset_tag, a.name, a.status::text as status, a.category, a.specs,
-              m.name as manufacturer_name, d.name as model_name, a.provenance::text as provenance
+              m.name as manufacturer_name, d.name as model_name,
+              (select l.name from locations l where l.id = a.location_id and l.tenant_id = a.tenant_id) as location_name,
+              a.provenance::text as provenance
          from assets a
          left join manufacturers m on m.id = a.manufacturer_id and m.tenant_id = a.tenant_id
          left join device_models d on d.id = a.model_id and d.tenant_id = a.tenant_id
@@ -183,6 +186,7 @@ export class ReportRepository {
         specs: row.specs ?? {},
         manufacturerName: row.manufacturer_name,
         modelName: row.model_name,
+        locationName: row.location_name,
         provenance: row.provenance,
       })),
       channels: channels.rows.map((row) => ({

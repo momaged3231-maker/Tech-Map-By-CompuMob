@@ -31,6 +31,8 @@ export interface ReportAsset {
   specs: Record<string, string | number>;
   manufacturer: string | null;
   model: string | null;
+  /** Where inside the site the device stands, as a person recorded it. Null when nobody has. */
+  location: string | null;
   /**
    * Where this asset's facts came from: documented by a person, observed by a scan,
    * or simulated. The closing note of the report is written from these, so a report

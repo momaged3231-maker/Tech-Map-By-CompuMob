@@ -308,6 +308,10 @@ export interface AssetSummary {
   modelText: string | null;
   /** The name of the model row the asset points at, read beside it. Null when none is chosen. */
   modelName: string | null;
+  /** The place inside the site where the device stands. Null when nobody recorded one. */
+  locationId: string | null;
+  /** The location's name, read beside the asset. Null when no location is set. */
+  locationName: string | null;
   serialNumber: string | null;
   notes: string | null;
   category: AssetCategory;

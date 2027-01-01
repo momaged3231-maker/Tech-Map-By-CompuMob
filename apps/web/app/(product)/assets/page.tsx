@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -159,12 +159,6 @@ export default function AssetsPage() {
       setRemoteBusy('');
     }
   }
-
-  // A different manufacturer is a different model list: forget the pick that belonged to the old
-  // one, so a saved asset can never carry a model from another manufacturer.
-  useEffect(() => {
-    setModelId('');
-  }, [manufacturerId]);
 
   // The picker searches this tenant's own list for the chosen manufacturer, so a seeded model
   // and one somebody added a minute ago are the same kind of row.

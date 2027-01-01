@@ -23,6 +23,8 @@ export interface SiteReportSource {
     specs: Record<string, string | number>;
     manufacturerName: string | null;
     modelName: string | null;
+    /** The location's name, read from the site's own rooms. Null when nobody recorded one. */
+    locationName: string | null;
     /** documented, observed or simulated: where this asset's facts came from. */
     provenance: string;
   }[];

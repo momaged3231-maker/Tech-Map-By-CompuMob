@@ -134,6 +134,8 @@ export class AssetImportService {
           manufacturerId: null,
           modelId: null,
           modelText: null,
+          // An import says where the device is by site; the room is filled in later, by hand.
+          locationId: null,
           serialNumber: row.serialNumber,
           notes: row.notes,
           category: 'other',

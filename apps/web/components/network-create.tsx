@@ -202,10 +202,7 @@ export function NetworkCreate({
                   id="subnet-network"
                   className="select"
                   value={networkId}
-                  onChange={(event) => {
-                    setNetworkId(event.target.value);
-                    setSegmentId('');
-                  }}
+                  onChange={(event) => setNetworkId(event.target.value)}
                 >
                   <option value="">Choose a network</option>
                   {(networks.data ?? []).map((network) => (

@@ -197,10 +197,7 @@ export default function NetworksPage() {
                           <button
                             type="button"
                             className="btn btn--sm btn--primary"
-                            onClick={() => {
-                              setNetworkId(network.id);
-                              setSegmentId('');
-                            }}
+                            onClick={() => setNetworkId(network.id)}
                           >
                             Segments
                           </button>

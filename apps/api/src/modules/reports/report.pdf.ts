@@ -361,6 +361,49 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
     'No documents are filed against this site yet.',
   );
 
+  layout.heading('Work');
+  layout.subheading('Visits');
+  layout.table(
+    [
+      { header: 'Day', width: 70 },
+      { header: 'Who', width: 140 },
+      { header: 'Project', width: 100 },
+      { header: 'What was done', width: 189 },
+    ],
+    report.work.visits.map((visit) => [
+      visit.performedOn,
+      visit.technician,
+      visit.projectName ?? 'No project',
+      visit.summary,
+    ]),
+    'No visits are recorded for this site yet.',
+  );
+  if (report.work.visitsTotal > report.work.visits.length) {
+    layout.paragraph(`The last ${report.work.visits.length} of ${report.work.visitsTotal} visits.`, 8, MUTED);
+  }
+
+  layout.subheading('Faults');
+  layout.table(
+    [
+      { header: 'Opened', width: 70 },
+      { header: 'Symptom', width: 180 },
+      { header: 'Device', width: 90 },
+      { header: 'Project', width: 90 },
+      { header: 'State', width: 69 },
+    ],
+    report.work.faults.map((fault) => [
+      fault.openedAt.slice(0, 10),
+      fault.symptom,
+      fault.assetTag ? `${fault.assetTag}${fault.assetName ? ` ${fault.assetName}` : ''}` : 'The whole site',
+      fault.projectName ?? 'No project',
+      fault.closedAt ? `Closed ${fault.closedAt.slice(0, 10)}` : 'Open',
+    ]),
+    'No faults are recorded for this site yet.',
+  );
+  if (report.work.faultsTotal > report.work.faults.length) {
+    layout.paragraph(`The last ${report.work.faults.length} of ${report.work.faultsTotal} faults.`, 8, MUTED);
+  }
+
   layout.heading('What is still missing');
   const { gaps } = report;
   const lines = [

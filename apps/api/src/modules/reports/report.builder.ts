@@ -69,6 +69,25 @@ export interface SiteReportSource {
     version: number;
     addedAt: string;
   }[];
+  /** The last few visits and faults, and how many there are in all. */
+  work: {
+    visits: {
+      performedOn: string;
+      technician: string | null;
+      summary: string;
+      projectName: string | null;
+    }[];
+    visitsTotal: number;
+    faults: {
+      openedAt: string;
+      closedAt: string | null;
+      symptom: string;
+      assetTag: string | null;
+      assetName: string | null;
+      projectName: string | null;
+    }[];
+    faultsTotal: number;
+  };
   generatedAt: string;
 }
 
@@ -174,6 +193,25 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     }))
     .sort((a, b) => a.nvrTag.localeCompare(b.nvrTag) || a.channelNumber - b.channelNumber);
 
+  const work = {
+    visits: source.work.visits.map((visit) => ({
+      performedOn: visit.performedOn,
+      technician: visit.technician ?? 'unknown',
+      summary: visit.summary,
+      projectName: visit.projectName,
+    })),
+    visitsTotal: source.work.visitsTotal,
+    faults: source.work.faults.map((fault) => ({
+      openedAt: fault.openedAt,
+      closedAt: fault.closedAt,
+      symptom: fault.symptom,
+      assetTag: fault.assetTag,
+      assetName: fault.assetName,
+      projectName: fault.projectName,
+    })),
+    faultsTotal: source.work.faultsTotal,
+  };
+
   const totals = {
     assets: assets.length,
     cameras: assets.filter((asset) => asset.category === 'camera').length,
@@ -198,6 +236,7 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     customerName: source.site.customerName,
     generatedAt: source.generatedAt,
     documents,
+    work,
     assets,
     channels,
     segments,

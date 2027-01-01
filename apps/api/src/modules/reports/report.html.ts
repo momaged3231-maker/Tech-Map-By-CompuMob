@@ -29,6 +29,52 @@ function renderDocuments(documents: ReportDocument[]): string {
 }
 
 
+
+/**
+ * The work at this site: what was done, and what went wrong. Two short tables, each
+ * row saying which project it belonged to, because that is the question a reader has
+ * when they open a site report. A capped list says how many there are in all.
+ */
+function renderWork(work: SiteReportDocument['work']): string {
+  const visits =
+    work.visits.length === 0
+      ? '<p class="muted">No visits are recorded for this site.</p>'
+      : `<table><thead><tr><th>Day</th><th>Who</th><th>Project</th><th>What was done</th></tr></thead><tbody>${work.visits
+          .map(
+            (visit) =>
+              `<tr><td>${escapeHtml(visit.performedOn)}</td><td>${escapeHtml(visit.technician)}</td>` +
+              `<td>${visit.projectName ? escapeHtml(visit.projectName) : '<span class="muted">No project</span>'}</td>` +
+              `<td>${escapeHtml(visit.summary)}</td></tr>`,
+          )
+          .join('')}</tbody></table>` +
+        (work.visitsTotal > work.visits.length
+          ? `<p class="muted">The last ${work.visits.length} of ${work.visitsTotal} visits.</p>`
+          : '');
+
+  const faults =
+    work.faults.length === 0
+      ? '<p class="muted">No faults are recorded for this site.</p>'
+      : `<table><thead><tr><th>Opened</th><th>Symptom</th><th>Device</th><th>Project</th><th>State</th></tr></thead><tbody>${work.faults
+          .map((fault) => {
+            const device = fault.assetTag
+              ? `${fault.assetTag}${fault.assetName ? ` ${fault.assetName}` : ''}`
+              : 'The whole site';
+            const state = fault.closedAt ? `Closed ${fault.closedAt.slice(0, 10)}` : 'Open';
+            return (
+              `<tr><td>${escapeHtml(fault.openedAt.slice(0, 10))}</td><td>${escapeHtml(fault.symptom)}</td>` +
+              `<td>${escapeHtml(device)}</td>` +
+              `<td>${fault.projectName ? escapeHtml(fault.projectName) : '<span class="muted">No project</span>'}</td>` +
+              `<td>${escapeHtml(state)}</td></tr>`
+            );
+          })
+          .join('')}</tbody></table>` +
+        (work.faultsTotal > work.faults.length
+          ? `<p class="muted">The last ${work.faults.length} of ${work.faultsTotal} faults.</p>`
+          : '');
+
+  return visits + faults;
+}
+
 export function renderSiteReportHtml(report: SiteReportDocument): string {
   const summary = [
     countOf(report.totals.assets, 'asset'),
@@ -113,6 +159,8 @@ ${report.segments
 
 <h2>Documents</h2>
 ${renderDocuments(report.documents)}
+<h2>Work</h2>
+${renderWork(report.work)}
 <h2>Documented connections</h2>
 ${
   report.connections.length === 0

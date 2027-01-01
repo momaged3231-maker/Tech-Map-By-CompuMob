@@ -14,7 +14,6 @@ import {
   Card,
   CardHead,
   EmptyState,
-  Field,
   Filters,
   LoadingState,
   PageHeader,

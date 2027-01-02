@@ -21,14 +21,12 @@ import {
   IconAudit,
   IconCheck,
   IconClose,
-  IconConnections,
   IconCustomers,
   IconDiagrams,
   IconDocuments,
   IconGrid,
   IconMembers,
   IconMenu,
-  IconNetworks,
   IconSearch,
   IconSignOut,
   IconSites,
@@ -60,8 +58,6 @@ const NAV: { label: string; items: { href: string; label: string; icon: ReactNod
     items: [
       { href: '/assets', label: 'Assets', icon: <IconAssets size={16} /> },
       { href: '/alerts', label: 'Alerts', icon: <IconAlert size={16} /> },
-      { href: '/networks', label: 'Networks', icon: <IconNetworks size={16} /> },
-      { href: '/connections', label: 'Connections', icon: <IconConnections size={16} /> },
     ],
   },
   {

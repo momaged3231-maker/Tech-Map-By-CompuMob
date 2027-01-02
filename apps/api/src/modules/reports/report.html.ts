@@ -146,11 +146,11 @@ ${
   report.segments.length === 0
     ? '<p class="muted">No segments recorded for this site.</p>'
     : `<table>
-<thead><tr><th>Network</th><th>Segment</th><th>CIDR</th><th>Gateway</th><th>VLAN</th><th>Members</th></tr></thead>
+<thead><tr><th>Network</th><th>Segment</th><th>CIDR</th><th>Gateway</th><th>VLAN</th></tr></thead>
 <tbody>
 ${report.segments
   .map(
-    (segment) => `<tr><td>${escapeHtml(segment.networkName)}</td><td>${escapeHtml(segment.name)}</td><td><code>${escapeHtml(segment.cidr)}</code></td><td>${segment.gateway ? `<code>${escapeHtml(segment.gateway)}</code>` : '<span class="muted">not recorded</span>'}</td><td>${segment.vlan ? `${segment.vlan.number}${segment.vlan.name ? ` ${escapeHtml(segment.vlan.name)}` : ''}` : '<span class="muted">none</span>'}</td><td>${segment.memberCount}</td></tr>`,
+    (segment) => `<tr><td>${escapeHtml(segment.networkName)}</td><td>${escapeHtml(segment.name)}</td><td><code>${escapeHtml(segment.cidr)}</code></td><td>${segment.gateway ? `<code>${escapeHtml(segment.gateway)}</code>` : '<span class="muted">not recorded</span>'}</td><td>${segment.vlan ? `${segment.vlan.number}${segment.vlan.name ? ` ${escapeHtml(segment.vlan.name)}` : ''}` : '<span class="muted">none</span>'}</td></tr>`,
   )
   .join('\n')}
 </tbody>

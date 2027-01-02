@@ -178,6 +178,23 @@ describe('NetworkRepository.listConnections', () => {
     expect(result.data.map((row) => row.id)).toContain('c-interfaces');
   });
 
+  it('passes the asset id through as a fourth parameter, and asks for both kinds of end', async () => {
+    const client = new FakeClient([assetToAsset, interfaceToInterface]);
+
+    await new NetworkRepository().listConnections(client as unknown as PoolClient, TENANT, {
+      assetId: 'asset-a',
+      page: page(),
+    });
+
+    const list = client.statements.find((statement) => statement.sql.includes('from connections c'));
+    expect(list).toBeDefined();
+    // The predicate has to read the device end and the port end: a patch lead is documented
+    // against a port far more often than against the box.
+    expect(list?.sql).toContain('ce.asset_id = $4::uuid');
+    expect(list?.sql).toContain('ni.asset_id = $4::uuid');
+    expect(list?.values[3]).toBe('asset-a');
+  });
+
   it('does not list a connection on another site', async () => {
     const client = new FakeClient([assetToAsset, interfaceToInterface, elsewhere]);
 

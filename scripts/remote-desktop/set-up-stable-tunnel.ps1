@@ -18,6 +18,16 @@
 #
 # Run it in a normal PowerShell window (no Administrator needed):
 #     powershell -ExecutionPolicy Bypass -File set-up-stable-tunnel.ps1
+#
+# The authtoken is a secret. Copy it from the vault or the ngrok dashboard and just run the
+# command: if the clipboard holds a token, the script offers it and you press Enter. Typing it at
+# the hidden prompt works too, and so does -Authtoken, but a token typed on a command line stays
+# in PowerShell's history, so the clipboard is the better route.
+
+param(
+  [string]$Authtoken,
+  [string]$AuthtokenFile
+)
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -113,9 +123,28 @@ if ($check -match 'Valid configuration file') { $needToken = $false }
 if ($needToken) {
   Write-Host "افتح https://dashboard.ngrok.com/get-started/your-authtoken وانسخ الـ authtoken، والصقه هنا." -ForegroundColor Yellow
   Write-Host "Open https://dashboard.ngrok.com/get-started/your-authtoken, copy the authtoken, and paste it here." -ForegroundColor Yellow
-  $secure = Read-Host "Authtoken" -AsSecureString
-  $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
-    [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+  $plain = $null
+  if (-not [string]::IsNullOrWhiteSpace($Authtoken)) {
+    $plain = $Authtoken.Trim()
+  } elseif (-not [string]::IsNullOrWhiteSpace($AuthtokenFile) -and (Test-Path $AuthtokenFile)) {
+    $plain = (Get-Content -Path $AuthtokenFile -Raw).Trim()
+  } else {
+    # A token copied from the vault or the dashboard is on the clipboard; reading it there means
+    # it is never typed and never lands in PowerShell's history.
+    $clip = $null
+    try { $clip = Get-Clipboard -Raw -ErrorAction Stop } catch { }
+    if ($clip -and $clip.Trim() -match '^[A-Za-z0-9_\.\-]{20,}$') {
+      Write-Host "في توكن في الـ clipboard. دوس Enter تستخدمه، أو اكتب N وتدخله بإيدك." -ForegroundColor Yellow
+      Write-Host "There is a token in the clipboard. Press Enter to use it, or type N to enter it yourself." -ForegroundColor Yellow
+      $answer = Read-Host "Enter / N"
+      if ([string]::IsNullOrWhiteSpace($answer) -or $answer -match '^(y|yes|enter)$') { $plain = $clip.Trim() }
+    }
+    if ([string]::IsNullOrWhiteSpace($plain)) {
+      $secure = Read-Host "Authtoken" -AsSecureString
+      $plain = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto(
+        [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+    }
+  }
   if ([string]::IsNullOrWhiteSpace($plain)) {
     Write-Host "مفيش توكن، مش هقدر أكمل." -ForegroundColor Red
     Write-Host "No token was entered, so there is nothing to authenticate with." -ForegroundColor Red
@@ -180,6 +209,22 @@ if (-not $publicUrl) {
 Write-Host ""
 Write-Host ("العنوان الثابت بتاعك: " + $publicUrl) -ForegroundColor Green
 Write-Host ("Your permanent address: " + $publicUrl) -ForegroundColor Green
+
+# The address existing is not the same as it reaching MeshCentral. The skip header is the one
+# ngrok documents for clients you control, so the check sees the server and not the free-plan
+# warning page.
+$reached = $false
+try {
+  $check2 = Invoke-WebRequest -Uri $publicUrl -UseBasicParsing -TimeoutSec 20 -Headers @{ 'ngrok-skip-browser-warning' = 'true' }
+  if ($check2.StatusCode -eq 200) { $reached = $true }
+} catch { }
+if ($reached) {
+  Write-Host "العنوان بيوصل فعلاً للسيرفر (200)." -ForegroundColor Green
+  Write-Host "Checked from this PC: the address reaches MeshCentral (200)." -ForegroundColor Green
+} else {
+  Write-Host "العنوان اتسجل بس مش بيرد لحد دلوقتي. استنى ١٠ ثواني وجرب تفتحه في المتصفح." -ForegroundColor Yellow
+  Write-Host "The address is registered but did not answer yet; give it ten seconds and open it in a browser." -ForegroundColor Yellow
+}
 Write-Host ""
 Write-Host "ابعت العنوان ده وأنا أربطه بزرار الريموت. بعد كده مايتغيرش لو الجهاز عمل restart." -ForegroundColor Cyan
 Write-Host "Send that address and it gets wired into the Remote button; it will not change on a restart."

@@ -70,7 +70,7 @@ describe('SearchService (unit)', () => {
     const results = await service.search(context, { term: 'switch', limit: 3 });
     expect(results.hits).toHaveLength(3);
     expect(results.truncated).toBe(true);
-    expect(results.searchedTypes).toEqual(['asset', 'site', 'customer', 'network', 'document']);
+    expect(results.searchedTypes).toEqual(['asset', 'site', 'customer', 'network', 'document', 'connection']);
   });
 
   it('returns a complete list without the truncated flag', async () => {

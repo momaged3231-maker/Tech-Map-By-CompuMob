@@ -31,7 +31,6 @@ interface FakeConnection {
   id: string;
   kind: string;
   label: string | null;
-  notes: string | null;
   provenance: string;
   archived_at: Date | null;
   created_at: Date;
@@ -45,7 +44,6 @@ function connection(id: string, label: string, sites: string[], endpoints: FakeE
     id,
     kind: 'physical',
     label,
-    notes: null,
     provenance: 'manual',
     archived_at: null,
     created_at: new Date('2026-12-20T09:00:00Z'),

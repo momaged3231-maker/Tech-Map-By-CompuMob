@@ -7,12 +7,11 @@ interface ProjectRow {
   id: string;
   customer_id: string;
   name: string;
-  description: string | null;
   created_at: Date;
   archived_at: Date | null;
 }
 
-const PROJECT_COLUMNS = 'id, customer_id, name, description, created_at, archived_at';
+const PROJECT_COLUMNS = 'id, customer_id, name, created_at, archived_at';
 
 interface SiteRow {
   id: string;
@@ -27,7 +26,6 @@ function toProject(row: ProjectRow): ProjectSummary {
     id: row.id,
     customerId: row.customer_id,
     name: row.name,
-    description: row.description,
     createdAt: row.created_at.toISOString(),
     archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
   };
@@ -100,13 +98,13 @@ export class ProjectRepository {
 
   async insertProject(
     client: PoolClient,
-    input: { tenantId: string; customerId: string; name: string; description: string | null; createdBy: string },
+    input: { tenantId: string; customerId: string; name: string; createdBy: string },
   ): Promise<ProjectSummary> {
     const { rows } = await client.query<ProjectRow>(
-      `insert into projects (tenant_id, customer_id, name, description, created_by)
-       values ($1, $2, $3, $4, $5)
+      `insert into projects (tenant_id, customer_id, name, created_by)
+       values ($1, $2, $3, $4)
        returning ${PROJECT_COLUMNS}`,
-      [input.tenantId, input.customerId, input.name, input.description, input.createdBy],
+      [input.tenantId, input.customerId, input.name, input.createdBy],
     );
     const row = rows[0];
     if (!row) throw new Error('Insert returned no row');
@@ -115,13 +113,13 @@ export class ProjectRepository {
 
   async updateProject(
     client: PoolClient,
-    input: { tenantId: string; projectId: string; name: string; description: string | null },
+    input: { tenantId: string; projectId: string; name: string },
   ): Promise<ProjectSummary | null> {
     const { rows } = await client.query<ProjectRow>(
-      `update projects set name = $3, description = $4
+      `update projects set name = $3
         where tenant_id = $1 and id = $2
         returning ${PROJECT_COLUMNS}`,
-      [input.tenantId, input.projectId, input.name, input.description],
+      [input.tenantId, input.projectId, input.name],
     );
     const row = rows[0];
     return row ? toProject(row) : null;

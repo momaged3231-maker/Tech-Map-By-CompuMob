@@ -403,7 +403,7 @@ export class NetworkService {
    */
   async createConnection(
     context: RequestContext,
-    input: { kind: ConnectionKind; label: string | null; notes: string | null; endpoints: ConnectionEndpointInput[] },
+    input: { kind: ConnectionKind; label: string | null; endpoints: ConnectionEndpointInput[] },
   ): Promise<ConnectionSummary> {
     assertCan(context.role, 'connection', 'create');
     if (input.endpoints.length !== 2) {
@@ -432,7 +432,6 @@ export class NetworkService {
         tenantId: context.tenantId,
         kind: input.kind,
         label: input.label,
-        notes: input.notes,
         createdBy: context.userId,
       });
 
@@ -477,7 +476,6 @@ export class NetworkService {
         id: connectionId,
         kind: input.kind,
         label: input.label,
-        notes: input.notes,
         provenance: 'documented' as const,
         archivedAt: null,
         endpoints,
@@ -488,7 +486,7 @@ export class NetworkService {
   async updateConnection(
     context: RequestContext,
     connectionId: string,
-    changes: { kind?: ConnectionKind; label?: string | null; notes?: string | null },
+    changes: { kind?: ConnectionKind; label?: string | null },
   ): Promise<ConnectionSummary> {
     assertCan(context.role, 'connection', 'update');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
@@ -499,7 +497,6 @@ export class NetworkService {
         connectionId,
         kind: changes.kind ?? current.kind,
         label: changes.label === undefined ? current.label : changes.label,
-        notes: changes.notes === undefined ? current.notes : changes.notes,
       });
       if (!updated) throw new NotFoundException('Connection not found');
       await this.audit.record(client, {

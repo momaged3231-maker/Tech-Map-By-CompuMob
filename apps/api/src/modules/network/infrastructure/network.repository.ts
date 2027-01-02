@@ -57,7 +57,6 @@ interface ConnectionRow {
   id: string;
   kind: ConnectionKind;
   label: string | null;
-  notes: string | null;
   provenance: Provenance;
   archived_at: Date | null;
   /** Selected for the list cursor only; not part of the summary. */
@@ -91,7 +90,7 @@ const SEGMENT_SELECT = `s.id, s.network_id, text(s.cidr) as cidr, s.name, host(s
 const SEGMENT_FROM = `network_segments s
   left join vlans v on v.id = s.vlan_id and v.tenant_id = s.tenant_id`;
 const MEMBER_COLUMNS = 'id, segment_id, interface_id, asset_id, provenance, created_at';
-const CONNECTION_COLUMNS = 'id, kind, label, notes, provenance, archived_at';
+const CONNECTION_COLUMNS = 'id, kind, label, provenance, archived_at';
 /**
  * An end with the names it points at.
  *
@@ -500,7 +499,6 @@ export class NetworkRepository {
       id: row.id,
       kind: row.kind,
       label: row.label,
-      notes: row.notes,
       provenance: row.provenance,
       archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
       endpoints: [] as ConnectionEndpointSummary[],
@@ -543,7 +541,6 @@ export class NetworkRepository {
       id: row.id,
       kind: row.kind,
       label: row.label,
-      notes: row.notes,
       provenance: row.provenance,
       archivedAt: row.archived_at ? row.archived_at.toISOString() : null,
       endpoints: endpoints.rows.map(toEndpoint),
@@ -552,23 +549,23 @@ export class NetworkRepository {
 
   async insertConnection(
     client: PoolClient,
-    input: { id: string; tenantId: string; kind: ConnectionKind; label: string | null; notes: string | null; createdBy: string },
+    input: { id: string; tenantId: string; kind: ConnectionKind; label: string | null; createdBy: string },
   ): Promise<void> {
     await client.query(
-      `insert into connections (id, tenant_id, kind, label, notes, created_by)
-       values ($1, $2, $3, $4, $5, $6)`,
-      [input.id, input.tenantId, input.kind, input.label, input.notes, input.createdBy],
+      `insert into connections (id, tenant_id, kind, label, created_by)
+       values ($1, $2, $3, $4, $5)`,
+      [input.id, input.tenantId, input.kind, input.label, input.createdBy],
     );
   }
 
   async updateConnection(
     client: PoolClient,
-    input: { tenantId: string; connectionId: string; kind: ConnectionKind; label: string | null; notes: string | null },
+    input: { tenantId: string; connectionId: string; kind: ConnectionKind; label: string | null },
   ): Promise<ConnectionSummary | null> {
     const { rows } = await client.query<ConnectionRow>(
-      `update connections set kind = $3, label = $4, notes = $5
+      `update connections set kind = $3, label = $4
         where tenant_id = $1 and id = $2 returning ${CONNECTION_COLUMNS}`,
-      [input.tenantId, input.connectionId, input.kind, input.label, input.notes],
+      [input.tenantId, input.connectionId, input.kind, input.label],
     );
     const row = rows[0];
     return row ? this.findConnection(client, input.tenantId, row.id) : null;

@@ -15,7 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthGuard, type AuthenticatedRequest } from '../../../auth/auth.guard';
 import { RequestContextFactory } from '../../../auth/request-context.factory';
 import { WorkService } from '../application/work.service';
-import { CloseFaultDto, CreateVisitDto, OpenFaultDto } from './dto';
+import { CloseFaultDto, CreateVisitDto } from './dto';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -75,21 +75,6 @@ export class FaultsController {
       data: await this.work.listFaults(context, {
         siteId,
         status: status === 'all' || status === 'closed' ? status : 'open',
-      }),
-    };
-  }
-
-  @Post()
-  @HttpCode(201)
-  @ApiOperation({ summary: 'Open a fault by hand, against an asset or a site' })
-  async open(@Req() request: AuthenticatedRequest, @Body() body: OpenFaultDto) {
-    const context = await this.contextFactory.fromRequest(request);
-    return {
-      data: await this.work.openFault(context, {
-        siteId: body.siteId,
-        assetId: body.assetId,
-        projectId: body.projectId,
-        symptom: body.symptom,
       }),
     };
   }

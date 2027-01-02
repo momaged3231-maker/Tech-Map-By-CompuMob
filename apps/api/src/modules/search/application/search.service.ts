@@ -13,18 +13,21 @@ export const DEFAULT_SEARCH_LIMIT = 20;
 export const MAX_SEARCH_LIMIT = 50;
 
 /** The permission each kind of result is read under. */
-const RESOURCE_FOR: Readonly<Record<SearchEntityType, 'asset' | 'site' | 'customer' | 'network' | 'document'>> = {
+const RESOURCE_FOR: Readonly<
+  Record<SearchEntityType, 'asset' | 'site' | 'customer' | 'network' | 'document' | 'connection'>
+> = {
   asset: 'asset',
   site: 'site',
   customer: 'customer',
   network: 'network',
   document: 'document',
+  connection: 'connection',
 };
 
 /**
  * Turn the `types` parameter into a list of types to search.
  *
- * Omitted means every type. A type that is not one of the five is a 400 rather than a
+ * Omitted means every type. A type that is not one of the six is a 400 rather than a
  * silently ignored word: a caller who typed "assets" instead of "asset" would
  * otherwise get an empty list and conclude there was no match.
  */

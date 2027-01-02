@@ -1,5 +1,5 @@
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
-import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
+import { DIAGRAM_SHAPES, type DiagramShape } from '@techmap/contracts';
 
 export class CreateDiagramDto {
   @IsUUID()
@@ -89,47 +89,4 @@ export class UpdateNodeDto {
   @IsOptional()
   @IsNumber()
   y?: number;
-}
-
-export class CreateEdgeDto {
-  @IsUUID()
-  diagramId!: string;
-
-  @IsUUID()
-  fromNodeId!: string;
-
-  @IsUUID()
-  toNodeId!: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  label?: string | null;
-
-  @IsOptional()
-  @IsIn(EDGE_KINDS)
-  kind?: EdgeKind;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(200)
-  pageNumber?: number;
-}
-
-export class UpdateEdgeDto {
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  label?: string | null;
-
-  @IsOptional()
-  @IsIn(EDGE_KINDS)
-  kind?: EdgeKind;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(200)
-  pageNumber?: number;
 }

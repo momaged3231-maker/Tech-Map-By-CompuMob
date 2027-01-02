@@ -1,5 +1,4 @@
 import {
-  ConflictException,
   Inject,
   Injectable,
   NotFoundException,
@@ -7,10 +6,10 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { Paged, PageQuery } from '../../../common/pagination';
-import type { DiagramEdgeSummary, DiagramNodeSummary, DiagramShape, DiagramSummary, EdgeKind } from '@techmap/contracts';
+import type { DiagramEdgeSummary, DiagramNodeSummary, DiagramShape, DiagramSummary } from '@techmap/contracts';
 import { AUDIT_PORT, type AuditPort } from '../../../audit/audit.port';
 import { assertCan } from '../../../auth/permissions';
-import { isCheckViolation, isForeignKeyViolation, isUniqueViolation } from '../../../common/pg-errors';
+import { isCheckViolation, isForeignKeyViolation } from '../../../common/pg-errors';
 import { claimsFor, type RequestContext } from '../../../common/request-context';
 import { UnitOfWork } from '../../../database/unit-of-work';
 import { DiagramRepository } from '../infrastructure/diagram.repository';
@@ -237,104 +236,6 @@ export class DiagramService {
     );
   }
 
-  async createEdge(
-    context: RequestContext,
-    input: {
-      diagramId: string;
-      fromNodeId: string;
-      toNodeId: string;
-      label: string | null;
-      kind: EdgeKind;
-      pageNumber: number;
-    },
-  ): Promise<DiagramEdgeSummary> {
-    assertCan(context.role, 'diagram', 'create');
-    if (input.fromNodeId === input.toNodeId) {
-      throw unprocessable('EDGE_SELF_LOOP', 'An edge needs two different nodes');
-    }
-    return this.db.withTenantContext(claimsFor(context), async (client) => {
-      const diagram = await this.repository.findDiagram(client, context.tenantId, input.diagramId);
-      if (!diagram) throw new NotFoundException('Diagram not found');
-
-      const from = await this.repository.findNode(client, context.tenantId, input.fromNodeId);
-      const to = await this.repository.findNode(client, context.tenantId, input.toNodeId);
-      if (!from || !to || from.diagramId !== input.diagramId || to.diagramId !== input.diagramId) {
-        throw unprocessable('EDGE_ENDPOINT_INVALID', 'Both endpoints must be nodes of this diagram');
-      }
-
-      let created: DiagramEdgeSummary;
-      try {
-        created = await this.repository.insertEdge(client, {
-          tenantId: context.tenantId,
-          ...input,
-          createdBy: context.userId,
-        });
-      } catch (error) {
-        if (isUniqueViolation(error)) {
-          throw new ConflictException({ message: 'That connection already exists', code: 'EDGE_ALREADY_EXISTS' });
-        }
-        if (isForeignKeyViolation(error)) {
-          throw unprocessable('EDGE_ENDPOINT_INVALID', 'Both endpoints must be nodes of this diagram');
-        }
-        if (isCheckViolation(error)) throw unprocessable('EDGE_INVALID', 'The connection data is not valid');
-        throw error;
-      }
-
-      await this.audit.record(client, {
-        tenantId: context.tenantId,
-        actorUserId: context.userId,
-        action: 'diagram_edge.created',
-        targetType: 'diagram_edge',
-        targetId: created.id,
-        requestId: context.requestId,
-        metadata: {
-          diagramId: created.diagramId,
-          fromNodeId: created.fromNodeId,
-          toNodeId: created.toNodeId,
-          kind: created.kind,
-        },
-      });
-      return created;
-    });
-  }
-
-  async updateEdge(
-    context: RequestContext,
-    edgeId: string,
-    changes: { label?: string | null; kind?: EdgeKind; pageNumber?: number },
-  ): Promise<DiagramEdgeSummary> {
-    assertCan(context.role, 'diagram', 'update');
-    return this.db.withTenantContext(claimsFor(context), async (client) => {
-      const current = await this.repository.findEdge(client, context.tenantId, edgeId);
-      if (!current) throw new NotFoundException('Connection not found');
-
-      let updated: DiagramEdgeSummary | null;
-      try {
-        updated = await this.repository.updateEdge(client, {
-          tenantId: context.tenantId,
-          edgeId,
-          label: changes.label === undefined ? current.label : changes.label,
-          kind: changes.kind ?? current.kind,
-          pageNumber: changes.pageNumber ?? current.pageNumber,
-        });
-      } catch (error) {
-        if (isCheckViolation(error)) throw unprocessable('EDGE_INVALID', 'The connection data is not valid');
-        throw error;
-      }
-      if (!updated) throw new NotFoundException('Connection not found');
-
-      await this.audit.record(client, {
-        tenantId: context.tenantId,
-        actorUserId: context.userId,
-        action: 'diagram_edge.updated',
-        targetType: 'diagram_edge',
-        targetId: updated.id,
-        requestId: context.requestId,
-        metadata: { diagramId: updated.diagramId, kind: updated.kind },
-      });
-      return updated;
-    });
-  }
   /**
    * One diagram, scoped to the caller's tenant and role. A record outside this
    * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
@@ -362,19 +263,4 @@ export class DiagramService {
     if (!found) throw new NotFoundException('Node not found');
     return found;
   }
-
-  /**
-   * One edge, scoped to the caller's tenant and role. A record outside this
-   * tenant is a 404 rather than a 403: a 403 would confirm that the record exists
-   * somewhere, which is the one thing a tenant boundary must not leak.
-   */
-  async findEdge(context: RequestContext, edgeId: string): Promise<DiagramEdgeSummary> {
-    assertCan(context.role, 'diagram', 'read');
-    const found = await this.db.withTenantContext(claimsFor(context), (client) =>
-      this.repository.findEdge(client, context.tenantId, edgeId),
-    );
-    if (!found) throw new NotFoundException('Edge not found');
-    return found;
-  }
-
 }

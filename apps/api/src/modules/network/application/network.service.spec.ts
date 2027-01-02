@@ -50,7 +50,7 @@ function harness() {
     listMembers: jest.fn(async () => []),
     insertMember: jest.fn(async () => ({ id: 'member-1', segmentId: 'segment-1', interfaceId: 'interface-1', assetId: null, provenance: 'documented' })),
     listConnections: jest.fn(async () => []),
-    findConnection: jest.fn(async () => ({ id: 'connection-1', kind: 'physical', label: null, notes: null, provenance: 'documented', endpoints: [] })),
+    findConnection: jest.fn(async () => ({ id: 'connection-1', kind: 'physical', label: null, provenance: 'documented', endpoints: [] })),
     insertConnection: jest.fn(async () => undefined),
     updateConnection: jest.fn(async () => null),
     insertEndpoint: jest.fn(async () => ({ id: 'endpoint-1', connectionId: 'connection-1', position: 1, interfaceId: 'interface-1', assetId: null })),
@@ -134,7 +134,6 @@ describe('NetworkService (unit)', () => {
       service.createConnection(context, {
         kind: 'physical',
         label: null,
-        notes: null,
         endpoints: [{ interfaceId: 'interface-1', assetId: null }],
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -147,7 +146,6 @@ describe('NetworkService (unit)', () => {
       service.createConnection(context, {
         kind: 'physical',
         label: null,
-        notes: null,
         endpoints: [
           { interfaceId: 'interface-1', assetId: 'asset-1' },
           { interfaceId: 'interface-2', assetId: null },
@@ -163,7 +161,6 @@ describe('NetworkService (unit)', () => {
       service.createConnection(context, {
         kind: 'physical',
         label: null,
-        notes: null,
         endpoints: [
           { interfaceId: 'other-tenant', assetId: null },
           { interfaceId: 'interface-2', assetId: null },
@@ -178,7 +175,6 @@ describe('NetworkService (unit)', () => {
     const created = await service.createConnection(context, {
       kind: 'physical',
       label: 'Uplink',
-      notes: null,
       endpoints: [
         { interfaceId: 'interface-1', assetId: null },
         { assetId: 'asset-2', interfaceId: null },

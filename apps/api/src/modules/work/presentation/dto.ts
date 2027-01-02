@@ -20,26 +20,6 @@ export class CreateVisitDto {
   summary!: string;
 }
 
-export class OpenFaultDto {
-  @IsOptional()
-  @IsUUID()
-  siteId?: string;
-
-  @IsOptional()
-  @IsUUID()
-  assetId?: string;
-
-  /** The project this fault belongs to. Optional, and only a project linked to the site. */
-  @IsOptional()
-  @IsUUID()
-  projectId?: string;
-
-  @IsString()
-  @MinLength(1)
-  @MaxLength(4000)
-  symptom!: string;
-}
-
 export class CloseFaultDto {
   @IsUUID()
   visitId!: string;

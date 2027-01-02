@@ -166,11 +166,6 @@ export class CreateConnectionDto {
   @MaxLength(200)
   label?: string | null;
 
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  notes?: string | null;
-
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => ConnectionEndpointDto)
@@ -186,9 +181,4 @@ export class UpdateConnectionDto {
   @IsString()
   @MaxLength(200)
   label?: string | null;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(2000)
-  notes?: string | null;
 }

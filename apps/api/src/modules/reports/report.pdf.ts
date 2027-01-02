@@ -312,18 +312,16 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
       layout.subheading(networkName);
       layout.table(
         [
-          { header: 'Segment', width: 130 },
-          { header: 'Address range', width: 110 },
-          { header: 'Gateway', width: 100 },
-          { header: 'VLAN', width: 60 },
-          { header: 'Members', width: 99 },
+          { header: 'Segment', width: 165 },
+          { header: 'Address range', width: 140 },
+          { header: 'Gateway', width: 120 },
+          { header: 'VLAN', width: 74 },
         ],
         segments.map((segment) => [
           segment.name,
           segment.cidr,
           segment.gateway ?? NOT_RECORDED,
           segment.vlan ? String(segment.vlan.number) : NOT_RECORDED,
-          String(segment.memberCount),
         ]),
       );
     }
@@ -409,7 +407,6 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
   const lines = [
     ...gaps.undocumentedAssets.map((tag) => `Asset with no interface recorded: ${tag}`),
     ...gaps.interfacesWithoutAddresses.map((name) => `Interface with no address recorded: ${name}`),
-    ...gaps.segmentsWithoutMembers.map((name) => `Segment with nobody in it: ${name}`),
     ...gaps.connectionsWithoutTwoEnds.map((label) => `Connection with fewer than two ends: ${label}`),
   ];
   if (lines.length === 0) {

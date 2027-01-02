@@ -85,12 +85,9 @@ export class ReportRepository {
       gateway: string | null;
       vlan_number: number | null;
       vlan_name: string | null;
-      member_count: number;
     }>(
       `select n.name as network_name, s.name, s.cidr::text as cidr, host(s.gateway) as gateway,
               v.vlan_number, v.name as vlan_name,
-              (select count(*)::int from segment_members sm
-                where sm.tenant_id = s.tenant_id and sm.segment_id = s.id) as member_count
          from network_segments s
          join networks n on n.id = s.network_id and n.tenant_id = s.tenant_id
          left join vlans v on v.id = s.vlan_id and v.tenant_id = s.tenant_id
@@ -257,7 +254,6 @@ export class ReportRepository {
         gateway: row.gateway,
         vlanNumber: row.vlan_number,
         vlanName: row.vlan_name,
-        memberCount: row.member_count,
       })),
       connections: connections.rows.map((row) => ({
         label: row.label ?? `${row.kind} connection`,

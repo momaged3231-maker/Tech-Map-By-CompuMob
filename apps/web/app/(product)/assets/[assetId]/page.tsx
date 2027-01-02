@@ -3,7 +3,13 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import type { AddressSummary, AssetSummary, InterfaceSummary, SiteSummary } from '@techmap/contracts';
+import type {
+  AddressSummary,
+  AssetSummary,
+  ConnectionKind,
+  InterfaceSummary,
+  SiteSummary,
+} from '@techmap/contracts';
 import { useBreadcrumbs } from '@/components/app-shell';
 import { Pager } from '@/components/pager';
 import {
@@ -26,11 +32,37 @@ import { categoryLabel } from '@/lib/asset-category';
 import { AssetHistoryCard } from '@/components/asset-history-card';
 import { useApi, usePagedApi } from '@/lib/use-api';
 
+/** One end of a connection, as the API names it back: "SW-01 Gi1/0/12". */
+interface ConnectionEnd {
+  id: string;
+  interfaceId: string | null;
+  assetId: string | null;
+  assetTag?: string | null;
+  assetName?: string | null;
+  interfaceName?: string | null;
+}
+
+interface AssetConnection {
+  id: string;
+  kind: ConnectionKind;
+  label: string | null;
+  endpoints: ConnectionEnd[];
+}
+
+const endName = (end: ConnectionEnd): string => {
+  const asset = [end.assetTag, end.assetName].filter(Boolean).join(' ');
+  if (end.interfaceName && asset) return `${asset} ${end.interfaceName}`;
+  if (end.interfaceName) return end.interfaceName;
+  return asset || 'an end with no name recorded';
+};
+
 const day = (value: string) =>
   new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 
 /**
- * One asset: what it is, where it is, the interfaces on it and the addresses on those.
+ * One asset: what it is, where it is, the interfaces on it, the addresses on those, and the
+ * connections it takes part in. The connections are the one thing here that describes the
+ * device by what it touches rather than by what it is.
  *
  * The asset is the unit a technician is sent to, so the screen leads with the tag, the site
  * and the state, then the ports. Addresses are documented, not observed: nothing here says a
@@ -80,10 +112,16 @@ export default function AssetDetailPage() {
   const addresses = usePagedApi<AddressSummary>(
     interfaceId ? `/api/v1/addresses?interfaceId=${interfaceId}` : null,
   );
+  // What this device is plugged into. The API answers for both kinds of end: a connection
+  // recorded against the device, and one recorded against a port on it.
+  const connections = usePagedApi<AssetConnection>(
+    assetId ? `/api/v1/connections?assetId=${assetId}` : null,
+  );
 
   const record = asset.data;
   const interfaceRows = interfaces.data ?? [];
   const addressRows = addresses.data ?? [];
+  const connectionRows = connections.data ?? [];
   const openInterface = interfaceRows.find((row) => row.id === interfaceId) ?? null;
 
   useBreadcrumbs([
@@ -232,6 +270,61 @@ export default function AssetDetailPage() {
               />
             </div>
           </>
+        )}
+      </Card>
+
+      <Card>
+        <CardHead
+          title="Connections"
+          sub="What this device is plugged into, as somebody documented it. Not evidence that the cable is there now."
+          actions={
+            record?.siteId ? (
+              <Link className="btn btn--sm btn--ghost" href={`/connections?siteId=${record.siteId}`}>
+                All connections
+              </Link>
+            ) : null
+          }
+        />
+        <ResourceAlerts resource={connections} what="the connections" />
+        {connections.busy ? (
+          <LoadingState label="Loading the connections" rows={2} />
+        ) : connectionRows.length === 0 ? (
+          <EmptyState icon={<IconAssets size={18} />} title="This device is not in a connection">
+            No connection has been documented with this device at either end, and none with one of its ports.
+          </EmptyState>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">Connection</th>
+                  <th scope="col">Kind</th>
+                  <th scope="col">Other end</th>
+                </tr>
+              </thead>
+              <tbody>
+                {connectionRows.map((connection) => {
+                  // The other end is the end that is not this device. It is matched on the id
+                  // and on the tag, because an end recorded against a port carries the port and
+                  // its asset's tag rather than the asset's id.
+                  const isThisDevice = (end: ConnectionEnd) =>
+                    end.assetId === assetId || (record?.assetTag != null && end.assetTag === record.assetTag);
+                  const other = connection.endpoints.find((end) => !isThisDevice(end));
+                  return (
+                    <tr key={connection.id}>
+                      <th scope="row" data-label="Connection">
+                        {connection.label ?? 'Unlabelled connection'}
+                      </th>
+                      <td data-label="Kind" className="muted">
+                        {connection.kind}
+                      </td>
+                      <td data-label="Other end">{other ? endName(other) : 'the other end is not recorded'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </Card>
 

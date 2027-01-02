@@ -33,6 +33,7 @@ export class ConnectionsController {
     const context = await this.context(request);
     return this.network.listConnections(context, {
       siteId: query.siteId,
+      assetId: query.assetId,
       includeArchived: query.includeArchived === 'true',
       search: searchTerm(query.q),
       page: parsePageQuery(query, CONNECTION_SORTS),

@@ -464,7 +464,13 @@ export class NetworkRepository {
   async listConnections(
     client: PoolClient,
     tenantId: string,
-    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      siteId?: string | undefined;
+      assetId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<ConnectionSummary>> {
     const paged = await pagedQuery<ConnectionRow, ConnectionRow>({
       client,
@@ -475,8 +481,16 @@ export class NetworkRepository {
         'c.tenant_id = $1',
         '($3::boolean or c.archived_at is null)',
         CONNECTION_SITE_FILTER,
+        // Either the device itself is an end, or the port that is an end belongs to it: a
+        // patch lead is documented against a port far more often than against the box.
+        `($4::uuid is null or exists (
+          select 1 from connection_endpoints ce
+            left join network_interfaces ni on ni.id = ce.interface_id and ni.tenant_id = ce.tenant_id
+           where ce.connection_id = c.id
+             and ce.tenant_id = c.tenant_id
+             and (ce.asset_id = $4::uuid or ni.asset_id = $4::uuid)))`,
       ],
-      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false],
+      values: [tenantId, options.siteId ?? null, options.includeArchived ?? false, options.assetId ?? null],
       page: options.page,
       search: { expr: 'c.label', value: options.search ?? null },
       map: (row) => row,

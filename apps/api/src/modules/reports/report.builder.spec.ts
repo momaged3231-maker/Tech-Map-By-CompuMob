@@ -49,8 +49,8 @@ const source: SiteReportSource = {
     { assetTag: 'SW-01', interfaceName: 'Gi0/1', address: '10.0.0.3', primary: false },
   ],
   segments: [
-    { networkName: 'Core LAN', name: 'Management', cidr: '10.0.0.0/24', gateway: '10.0.0.1', vlanNumber: 10, vlanName: 'MGMT', memberCount: 2 },
-    { networkName: 'Core LAN', name: 'Voice', cidr: '10.0.9.0/24', gateway: null, vlanNumber: null, vlanName: null, memberCount: 0 },
+    { networkName: 'Core LAN', name: 'Management', cidr: '10.0.0.0/24', gateway: '10.0.0.1', vlanNumber: 10, vlanName: 'MGMT' },
+    { networkName: 'Core LAN', name: 'Voice', cidr: '10.0.9.0/24', gateway: null, vlanNumber: null, vlanName: null },
   ],
   connections: [
     { label: 'Uplink to core', kind: 'ethernet', endpoints: ['SW-01 Gi0/1', 'SW-01 Gi0/2'] },
@@ -93,9 +93,8 @@ describe('buildSiteReport', () => {
     const report = buildSiteReport(source);
     expect(report.gaps.undocumentedAssets).toEqual(['AP-02', 'SRV-03']);
     expect(report.gaps.interfacesWithoutAddresses).toEqual(['SW-01 Gi0/2']);
-    expect(report.gaps.segmentsWithoutMembers).toEqual(['10.0.9.0/24 Voice']);
     expect(report.gaps.connectionsWithoutTwoEnds).toEqual(['Spare run']);
-    expect(report.totals.gaps).toBe(5);
+    expect(report.totals.gaps).toBe(4);
   });
 
   it('counts what it prints, so the summary cannot contradict the tables', () => {

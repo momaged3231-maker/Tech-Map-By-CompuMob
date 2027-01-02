@@ -383,7 +383,13 @@ export class NetworkService {
 
   async listConnections(
     context: RequestContext,
-    options: { siteId?: string | undefined; includeArchived?: boolean | undefined; search?: string | null | undefined; page: PageQuery },
+    options: {
+      siteId?: string | undefined;
+      assetId?: string | undefined;
+      includeArchived?: boolean | undefined;
+      search?: string | null | undefined;
+      page: PageQuery;
+    },
   ): Promise<Paged<ConnectionSummary>> {
     assertCan(context.role, 'connection', 'read');
     return this.db.withTenantContext(claimsFor(context), (client) =>

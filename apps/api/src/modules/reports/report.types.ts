@@ -57,7 +57,6 @@ export interface ReportSegment {
   cidr: string;
   gateway: string | null;
   vlan: { number: number; name: string } | null;
-  memberCount: number;
 }
 
 export interface ReportConnection {
@@ -73,7 +72,6 @@ export interface ReportGaps {
   /** Interfaces with no address recorded. */
   interfacesWithoutAddresses: string[];
   /** Segments nobody is a member of. */
-  segmentsWithoutMembers: string[];
   /** Connections with fewer than two ends, so nothing is actually linked. */
   connectionsWithoutTwoEnds: string[];
 }

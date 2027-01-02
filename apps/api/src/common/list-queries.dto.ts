@@ -167,6 +167,11 @@ export class ListConnectionsQueryDto extends ArchivablePageQueryDto {
   @IsOptional()
   @IsUUID(undefined, { message: 'siteId must be a UUID.' })
   siteId?: string;
+
+  /** Only the connections this asset takes part in, whether as a whole device or on a port. */
+  @IsOptional()
+  @IsUUID(undefined, { message: 'assetId must be a UUID.' })
+  assetId?: string;
 }
 
 export class ListMembershipsQueryDto extends PageQueryDto {}

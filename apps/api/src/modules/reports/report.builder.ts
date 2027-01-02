@@ -54,7 +54,6 @@ export interface SiteReportSource {
     gateway: string | null;
     vlanNumber: number | null;
     vlanName: string | null;
-    memberCount: number;
   }[];
   connections: {
     label: string;
@@ -145,7 +144,6 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
         segment.vlanNumber === null
           ? null
           : { number: segment.vlanNumber, name: segment.vlanName ?? '' },
-      memberCount: segment.memberCount,
     }))
     .sort((a, b) => a.cidr.localeCompare(b.cidr, undefined, { numeric: true }));
 
@@ -174,9 +172,6 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
         .filter((iface) => iface.addresses.length === 0)
         .map((iface) => `${asset.assetTag} ${iface.name}`),
     ),
-    segmentsWithoutMembers: segments
-      .filter((segment) => segment.memberCount === 0)
-      .map((segment) => `${segment.cidr} ${segment.name}`.trim()),
     connectionsWithoutTwoEnds: connections
       .filter((connection) => connection.endpoints.length < 2)
       .map((connection) => connection.label),
@@ -227,7 +222,6 @@ export function buildSiteReport(source: SiteReportSource): SiteReportDocument {
     gaps:
       gaps.undocumentedAssets.length +
       gaps.interfacesWithoutAddresses.length +
-      gaps.segmentsWithoutMembers.length +
       gaps.connectionsWithoutTwoEnds.length,
   };
 

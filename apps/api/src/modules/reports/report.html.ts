@@ -134,7 +134,6 @@ export function renderSiteReportHtml(report: SiteReportDocument): string {
 <p class="muted">These are the gaps in the record at the time it was generated. They are listed here so the document is read for what it is, not for what it looks like.</p>
 ${gapList('Assets with no interface recorded', report.gaps.undocumentedAssets)}
 ${gapList('Interfaces with no address recorded', report.gaps.interfacesWithoutAddresses)}
-${gapList('Segments with no members', report.gaps.segmentsWithoutMembers)}
 ${gapList('Connections with fewer than two ends', report.gaps.connectionsWithoutTwoEnds)}
 </section>
 

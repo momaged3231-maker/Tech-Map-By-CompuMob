@@ -35,7 +35,6 @@ function report(overrides: Partial<SiteReportDocument> = {}): SiteReportDocument
         cidr: '10.20.30.0/24',
         gateway: '10.20.30.1',
         vlan: { number: 30, name: 'Users' },
-        memberCount: 1,
       },
     ],
     connections: [{ label: 'Uplink to ISP', kind: 'fibre', endpoints: ['SW-01 Gi0/48', 'ISP ONT'] }],
@@ -68,7 +67,6 @@ function report(overrides: Partial<SiteReportDocument> = {}): SiteReportDocument
     gaps: {
       undocumentedAssets: [],
       interfacesWithoutAddresses: [],
-      segmentsWithoutMembers: [],
       connectionsWithoutTwoEnds: [],
     },
     totals: { assets: 1, cameras: 0, channels: 0, interfaces: 1, addresses: 1, segments: 1, connections: 1, documents: 1, gaps: 0 },

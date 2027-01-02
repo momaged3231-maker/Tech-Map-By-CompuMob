@@ -407,7 +407,6 @@ export function renderSiteReportPdf(report: SiteReportDocument): Buffer {
   const lines = [
     ...gaps.undocumentedAssets.map((tag) => `Asset with no interface recorded: ${tag}`),
     ...gaps.interfacesWithoutAddresses.map((name) => `Interface with no address recorded: ${name}`),
-    ...gaps.segmentsWithoutMembers.map((name) => `Segment with nobody in it: ${name}`),
     ...gaps.connectionsWithoutTwoEnds.map((label) => `Connection with fewer than two ends: ${label}`),
   ];
   if (lines.length === 0) {

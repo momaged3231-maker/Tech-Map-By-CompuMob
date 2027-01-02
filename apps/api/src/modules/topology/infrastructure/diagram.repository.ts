@@ -34,7 +34,56 @@ interface EdgeRow {
 
 const DIAGRAM_COLUMNS = 'id, site_id, name, description, created_at';
 const NODE_COLUMNS = 'id, diagram_id, asset_id, label, shape, page_number, x, y';
-const EDGE_COLUMNS = 'id, diagram_id, from_node_id, to_node_id, label, kind, page_number';
+/**
+ * The lines of a diagram are the connections somebody already recorded.
+ *
+ * A node may name an asset, and a connection joins two assets. When both of a connection's
+ * ends are placed on this diagram, that connection is the line between those two nodes.
+ * The screen used to keep its own `diagram_edges` copy of the same fact, so a drawing could
+ * show a cable the Connections screen did not have, and the two disagreed with no way to
+ * tell which was right. Now there is one record and the drawing reads it.
+ */
+const EDGE_SQL = `
+with ends as (
+  select ce.connection_id,
+         coalesce(ce.asset_id, i.asset_id) as asset_id,
+         ce.position
+    from connection_endpoints ce
+    left join network_interfaces i
+      on i.id = ce.interface_id and i.tenant_id = ce.tenant_id
+   where ce.tenant_id = $1
+),
+placed as (
+  select distinct on (n.asset_id) n.asset_id, n.id as node_id
+    from diagram_nodes n
+   where n.tenant_id = $1 and n.diagram_id = $2 and n.asset_id is not null
+   order by n.asset_id, n.id
+),
+ranked as (
+  select e.connection_id, e.asset_id,
+         row_number() over (partition by e.connection_id order by e.position) as end_rank
+    from (select distinct connection_id, asset_id, position from ends where asset_id is not null) e
+),
+first_end as (select connection_id, asset_id from ranked where end_rank = 1),
+second_end as (select connection_id, asset_id from ranked where end_rank = 2)
+select c.id,
+       $2::uuid as diagram_id,
+       a.node_id as from_node_id,
+       b.node_id as to_node_id,
+       c.label,
+       c.kind,
+       1 as page_number
+  from connections c
+  join first_end f on f.connection_id = c.id
+  join second_end s on s.connection_id = c.id
+  join placed a on a.asset_id = f.asset_id
+  join placed b on b.asset_id = s.asset_id
+ where c.tenant_id = $1
+   and c.archived_at is null
+   and a.node_id <> b.node_id
+   and ($3::text is null or c.label ilike $3)
+ order by c.created_at desc, c.id
+ limit $4`;
 
 function toDiagram(row: DiagramRow): DiagramSummary {
   return {
@@ -249,74 +298,26 @@ export class DiagramRepository {
     return row ? toNode(row) : null;
   }
 
+  /**
+   * The connections placed on this diagram, read from the connections themselves.
+   *
+   * Read-only on purpose: there is nothing here to create, relabel or delete, because the
+   * record it shows belongs to the Connections screen and is edited there.
+   */
   async listEdges(
     client: PoolClient,
     tenantId: string,
     options: { diagramId: string; search?: string | null | undefined; page: PageQuery },
   ): Promise<Paged<DiagramEdgeSummary>> {
-    return pagedQuery<EdgeRow, DiagramEdgeSummary>({
-      client,
-      select: EDGE_COLUMNS,
-      from: 'diagram_edges',
-      where: ['tenant_id = $1', 'diagram_id = $2'],
-      values: [tenantId, options.diagramId],
-      page: options.page,
-      search: { expr: 'label', value: options.search ?? null },
-      map: toEdge,
-    });
-  }
-
-  async findEdge(client: PoolClient, tenantId: string, edgeId: string): Promise<DiagramEdgeSummary | null> {
-    const { rows } = await client.query<EdgeRow>(
-      `select ${EDGE_COLUMNS} from diagram_edges where tenant_id = $1 and id = $2`,
-      [tenantId, edgeId],
-    );
-    const row = rows[0];
-    return row ? toEdge(row) : null;
-  }
-
-  async insertEdge(
-    client: PoolClient,
-    input: {
-      tenantId: string;
-      diagramId: string;
-      fromNodeId: string;
-      toNodeId: string;
-      label: string | null;
-      kind: EdgeKind;
-      pageNumber: number;
-      createdBy: string;
-    },
-  ): Promise<DiagramEdgeSummary> {
-    const { rows } = await client.query<EdgeRow>(
-      `insert into diagram_edges (tenant_id, diagram_id, from_node_id, to_node_id, label, kind, page_number, created_by)
-       values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${EDGE_COLUMNS}`,
-      [
-        input.tenantId,
-        input.diagramId,
-        input.fromNodeId,
-        input.toNodeId,
-        input.label,
-        input.kind,
-        input.pageNumber,
-        input.createdBy,
-      ],
-    );
-    const row = rows[0];
-    if (!row) throw new Error('Insert returned no row');
-    return toEdge(row);
-  }
-
-  async updateEdge(
-    client: PoolClient,
-    input: { tenantId: string; edgeId: string; label: string | null; kind: EdgeKind; pageNumber: number },
-  ): Promise<DiagramEdgeSummary | null> {
-    const { rows } = await client.query<EdgeRow>(
-      `update diagram_edges set label = $3, kind = $4, page_number = $5
-        where tenant_id = $1 and id = $2 returning ${EDGE_COLUMNS}`,
-      [input.tenantId, input.edgeId, input.label, input.kind, input.pageNumber],
-    );
-    const row = rows[0];
-    return row ? toEdge(row) : null;
+    const { rows } = await client.query<EdgeRow>(EDGE_SQL, [
+      tenantId,
+      options.diagramId,
+      options.search ? `%${options.search}%` : null,
+      options.page.limit,
+    ]);
+    return {
+      data: rows.map(toEdge),
+      page: { limit: options.page.limit, total: rows.length, nextCursor: null },
+    };
   }
 }

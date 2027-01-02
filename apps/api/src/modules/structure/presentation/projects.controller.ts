@@ -53,22 +53,20 @@ export class ProjectsController {
       data: await this.projects.create(context, {
         customerId: body.customerId,
         name: body.name.trim(),
-        description: body.description?.trim() || null,
       }),
     };
   }
 
   @Put(':projectId')
-  @ApiOperation({ summary: 'Rename a project or change its description' })
+  @ApiOperation({ summary: 'Rename a project' })
   async update(
     @Req() request: AuthenticatedRequest,
     @Param('projectId', new ParseUUIDPipe()) projectId: string,
     @Body() body: UpdateProjectDto,
   ): Promise<{ data: ProjectSummary }> {
     const context = await this.context(request);
-    const changes: { name?: string; description?: string | null } = {};
+    const changes: { name?: string } = {};
     if (body.name !== undefined) changes.name = body.name.trim();
-    if (body.description !== undefined) changes.description = body.description?.trim() || null;
     return { data: await this.projects.update(context, projectId, changes) };
   }
 

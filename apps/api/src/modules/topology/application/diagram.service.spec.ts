@@ -58,9 +58,6 @@ function harness() {
     insertNode: jest.fn(async () => node),
     updateNode: jest.fn(async () => node),
     listEdges: jest.fn(async () => [edge]),
-    findEdge: jest.fn(async () => edge),
-    insertEdge: jest.fn(async () => edge),
-    updateEdge: jest.fn(async () => edge),
   };
   const service = new DiagramService(unitOfWork, audit, repository as unknown as DiagramRepository);
   return { service, auditCalls, client, repository };
@@ -119,53 +116,6 @@ describe('DiagramService (unit)', () => {
       y: 20,
     });
     expect(auditCalls[0]?.event).toMatchObject({ action: 'diagram_node.created', targetType: 'diagram_node' });
-  });
-
-  it('refuses a self loop before writing anything', async () => {
-    const { service, repository } = harness();
-    await expect(
-      service.createEdge(context, {
-        diagramId: 'diagram-1',
-        fromNodeId: 'node-1',
-        toNodeId: 'node-1',
-        label: null,
-        kind: 'physical',
-        pageNumber: 1,
-      }),
-    ).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(repository.insertEdge).not.toHaveBeenCalled();
-  });
-
-  it('refuses an endpoint from another diagram', async () => {
-    const { service, repository } = harness();
-    repository.findNode.mockImplementationOnce(async () => ({ ...node, diagramId: 'diagram-other' }) as never);
-    await expect(
-      service.createEdge(context, {
-        diagramId: 'diagram-1',
-        fromNodeId: 'node-1',
-        toNodeId: 'node-2',
-        label: null,
-        kind: 'physical',
-        pageNumber: 1,
-      }),
-    ).rejects.toBeInstanceOf(UnprocessableEntityException);
-    expect(repository.insertEdge).not.toHaveBeenCalled();
-  });
-
-  it('records diagram_edge.created', async () => {
-    const { service, auditCalls } = harness();
-    await service.createEdge(context, {
-      diagramId: 'diagram-1',
-      fromNodeId: 'node-1',
-      toNodeId: 'node-2',
-      label: 'uplink',
-      kind: 'physical',
-      pageNumber: 1,
-    });
-    expect(auditCalls[0]?.event).toMatchObject({
-      action: 'diagram_edge.created',
-      metadata: { diagramId: 'diagram-1', fromNodeId: 'node-1', toNodeId: 'node-2' },
-    });
   });
 
   it('returns 404 for a node outside the tenant', async () => {

@@ -281,14 +281,6 @@ export class WorkRepository {
     const { rows } = await client.query('select 1 from sites where tenant_id = $1 and id = $2', [tenantId, siteId]);
     return rows.length > 0;
   }
-
-  async assetSite(client: PoolClient, tenantId: string, assetId: string): Promise<string | null> {
-    const { rows } = await client.query<{ site_id: string }>(
-      'select site_id from assets where tenant_id = $1 and id = $2',
-      [tenantId, assetId],
-    );
-    return rows[0]?.site_id ?? null;
-  }
 }
 
 const toVisit = (row: {

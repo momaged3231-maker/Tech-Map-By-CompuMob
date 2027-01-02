@@ -3,7 +3,7 @@
 import Link from 'next/link';
 
 import { useEffect, useRef, useState } from 'react';
-import { DIAGRAM_SHAPES, EDGE_KINDS, type DiagramShape, type EdgeKind } from '@techmap/contracts';
+import { DIAGRAM_SHAPES, type DiagramShape, type EdgeKind } from '@techmap/contracts';
 import { apiFetch } from '@/lib/session-client';
 import { readApiError, usePagedApi } from '@/lib/use-api';
 import { EntityPicker, useEntityPicker } from '@/components/entity-picker';
@@ -130,10 +130,6 @@ export default function DiagramsPage() {
   const [nodeAssetId, setNodeAssetId] = useState('');
   const [nodeX, setNodeX] = useState('40');
   const [nodeY, setNodeY] = useState('40');
-  const [fromNodeId, setFromNodeId] = useState('');
-  const [toNodeId, setToNodeId] = useState('');
-  const [edgeLabel, setEdgeLabel] = useState('');
-  const [edgeKind, setEdgeKind] = useState<EdgeKind>('physical');
   const [message, setMessage] = useState('');
 
   // Positions the person has moved on screen but the API has not confirmed yet.
@@ -290,7 +286,7 @@ export default function DiagramsPage() {
     <>
       <PageHeader
         title="Diagrams"
-        subtitle="A drawn topology of one site: nodes for the equipment, lines for what connects them."
+        subtitle="A drawn topology of one site: you place the equipment, and the lines are the connections recorded on it."
       />
 
       {message ? (
@@ -573,77 +569,28 @@ export default function DiagramsPage() {
             </Card>
 
             <Card>
-              <CardHead title="Connect two nodes" />
+              <CardHead
+                title="Where the lines come from"
+                sub="The connections recorded on this site, drawn here."
+              />
               <CardBody>
-                <form
-                  className="form-grid"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!fromNodeId || !toNodeId || !diagramId) return;
-                    void send(
-                      '/api/v1/diagram-edges',
-                      { diagramId, fromNodeId, toNodeId, label: edgeLabel.trim() || null, kind: edgeKind },
-                      () => {
-                        setEdgeLabel('');
-                        edges.reload();
-                      },
-                    );
-                  }}
-                >
-                  <Field label="From" htmlFor="from">
-                    <Combobox
-                      id="from"
-                      label="From node"
-                      value={fromNodeId}
-                      onChange={setFromNodeId}
-                      options={nodeList.map((node) => ({ id: node.id, label: node.label }))}
-                      placeholder="From…"
-                    />
-                  </Field>
-                  <Field label="To" htmlFor="to">
-                    <Combobox
-                      id="to"
-                      label="To node"
-                      value={toNodeId}
-                      onChange={setToNodeId}
-                      options={nodeList.map((node) => ({ id: node.id, label: node.label }))}
-                      placeholder="To…"
-                    />
-                  </Field>
-                  <Field label="Label" htmlFor="edge-label">
-                    <input
-                      id="edge-label"
-                      className="input"
-                      value={edgeLabel}
-                      onChange={(event) => setEdgeLabel(event.target.value)}
-                      maxLength={200}
-                      placeholder="Optional"
-                    />
-                  </Field>
-                  <Field label="Kind" htmlFor="edge-kind">
-                    <select
-                      id="edge-kind"
-                      className="select"
-                      value={edgeKind}
-                      onChange={(event) => setEdgeKind(event.target.value as EdgeKind)}
-                    >
-                      {EDGE_KINDS.map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  <button type="submit" className="btn btn--primary" disabled={!fromNodeId || !toNodeId}>
-                    Add connection
-                  </button>
-                </form>
+                <p className="small muted" style={{ marginTop: 0 }}>
+                  A line is not drawn on this screen any more. Record the cable on the site (Connections), then place
+                  both of its devices here as asset nodes: the line appears between them and says exactly what the
+                  Connections screen says. A connection whose two ends are not both placed stays off the drawing.
+                </p>
+                <Link className="btn btn--sm" href="/connections">
+                  Open Connections
+                </Link>
               </CardBody>
             </Card>
           </div>
 
           <Card>
-            <CardHead title="Nodes and connections" sub={`${nodeList.length} nodes · ${edgeList.length} connections`} />
+            <CardHead
+              title="Nodes and connections"
+              sub={`${nodeList.length} nodes · ${edgeList.length} connections read from the Connections screen`}
+            />
             {nodeList.length === 0 ? (
               <EmptyState title="No nodes yet">
                 Add the first node above; the canvas draws it where X and Y say.
@@ -704,7 +651,12 @@ export default function DiagramsPage() {
                   </tbody>
                 </table>
               </div>
-            ) : null}
+            ) : (
+              <p className="small muted" style={{ padding: '0 16px 16px' }}>
+                No recorded connection has both of its devices placed on this diagram yet. Record it on
+                Connections, place both devices here, and the line is there.
+              </p>
+            )}
           </Card>
         </>
       ) : null}

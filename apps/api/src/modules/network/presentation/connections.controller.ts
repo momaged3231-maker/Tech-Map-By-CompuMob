@@ -52,7 +52,6 @@ export class ConnectionsController {
       data: await this.network.createConnection(context, {
         kind: body.kind ?? 'physical',
         label: body.label?.trim() || null,
-        notes: body.notes?.trim() || null,
         endpoints: body.endpoints.map((endpoint) => ({
           interfaceId: endpoint.interfaceId ?? null,
           assetId: endpoint.assetId ?? null,
@@ -62,17 +61,16 @@ export class ConnectionsController {
   }
 
   @Put(':connectionId')
-  @ApiOperation({ summary: 'Change a connection kind, label or notes' })
+  @ApiOperation({ summary: 'Change a connection kind or label' })
   async update(
     @Req() request: AuthenticatedRequest,
     @Param('connectionId', new ParseUUIDPipe()) connectionId: string,
     @Body() body: UpdateConnectionDto,
   ): Promise<{ data: ConnectionSummary }> {
     const context = await this.context(request);
-    const changes: { kind?: ConnectionKind; label?: string | null; notes?: string | null } = {};
+    const changes: { kind?: ConnectionKind; label?: string | null } = {};
     if (body.kind !== undefined) changes.kind = body.kind;
     if (body.label !== undefined) changes.label = body.label?.trim() || null;
-    if (body.notes !== undefined) changes.notes = body.notes?.trim() || null;
     return { data: await this.network.updateConnection(context, connectionId, changes) };
   }
   @Get(':connectionId')

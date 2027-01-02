@@ -121,7 +121,6 @@ export interface ProjectSummary {
   id: string;
   customerId: string;
   name: string;
-  description: string | null;
   createdAt: string;
   /** Set when the record is archived: hidden from lists, never deleted. */
   archivedAt: string | null;
@@ -525,7 +524,6 @@ export interface ConnectionSummary {
   id: string;
   kind: ConnectionKind;
   label: string | null;
-  notes: string | null;
   provenance: Provenance;
   endpoints: ConnectionEndpointSummary[];
   /** Set when the record is archived: hidden from lists, never deleted. */
@@ -643,7 +641,7 @@ export interface PagedData<T> {
  * matched, and where the record sits.
  * ------------------------------------------------------------------------- */
 
-export type SearchEntityType = 'asset' | 'site' | 'customer' | 'network' | 'document';
+export type SearchEntityType = 'asset' | 'site' | 'customer' | 'network' | 'document' | 'connection';
 
 export const SEARCH_ENTITY_TYPES: readonly SearchEntityType[] = [
   'asset',
@@ -651,6 +649,7 @@ export const SEARCH_ENTITY_TYPES: readonly SearchEntityType[] = [
   'customer',
   'network',
   'document',
+  'connection',
 ];
 
 /** The field the search term matched, so a result can say why it is here. */
@@ -662,7 +661,9 @@ export type SearchMatchField =
   | 'macAddress'
   | 'cidr'
   | 'title'
-  | 'filename';
+  | 'filename'
+  | 'label'
+  | 'device';
 
 export interface SearchHit {
   type: SearchEntityType;

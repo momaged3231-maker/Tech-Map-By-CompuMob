@@ -91,7 +91,6 @@ describe('Query and path validation (e2e, no database)', () => {
       `/api/v1/documents/${id}`,
       `/api/v1/diagrams/${id}`,
       `/api/v1/diagram-nodes/${id}`,
-      `/api/v1/diagram-edges/${id}`,
       `/api/v1/networks/${id}`,
       `/api/v1/vlans/${id}`,
       `/api/v1/network-segments/${id}`,

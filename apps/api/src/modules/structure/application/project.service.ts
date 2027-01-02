@@ -44,7 +44,7 @@ export class ProjectService {
 
   async create(
     context: RequestContext,
-    input: { customerId: string; name: string; description: string | null },
+    input: { customerId: string; name: string },
   ): Promise<ProjectSummary> {
     assertCan(context.role, 'project', 'create');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
@@ -54,7 +54,6 @@ export class ProjectService {
           tenantId: context.tenantId,
           customerId: input.customerId,
           name: input.name,
-          description: input.description,
           createdBy: context.userId,
         });
       } catch (error) {
@@ -77,7 +76,7 @@ export class ProjectService {
   async update(
     context: RequestContext,
     projectId: string,
-    changes: { name?: string; description?: string | null },
+    changes: { name?: string },
   ): Promise<ProjectSummary> {
     assertCan(context.role, 'project', 'update');
     return this.db.withTenantContext(claimsFor(context), async (client) => {
@@ -87,7 +86,6 @@ export class ProjectService {
         tenantId: context.tenantId,
         projectId,
         name: changes.name ?? current.name,
-        description: changes.description === undefined ? current.description : changes.description,
       });
       if (!updated) throw new NotFoundException('Project not found');
       await this.audit.record(client, {

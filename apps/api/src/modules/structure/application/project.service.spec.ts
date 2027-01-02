@@ -20,7 +20,6 @@ const project = {
   id: 'project-1',
   customerId: 'customer-1',
   name: 'Rollout',
-  description: null,
   createdAt: '2026-12-23T00:00:00.000Z',
 };
 
@@ -65,7 +64,7 @@ describe('ProjectService (unit)', () => {
   it('refuses a viewer create before touching the database', async () => {
     const { service, statements, repository } = harness();
     await expect(
-      service.create({ ...context, role: 'viewer' }, { customerId: 'customer-1', name: 'Rollout', description: null }),
+      service.create({ ...context, role: 'viewer' }, { customerId: 'customer-1', name: 'Rollout' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(statements).toHaveLength(0);
     expect(repository.insertProject).not.toHaveBeenCalled();
@@ -77,13 +76,13 @@ describe('ProjectService (unit)', () => {
     expect(listed.data).toHaveLength(1);
     expect(listed.page.total).toBe(1);
     await expect(
-      service.create({ ...context, role: 'technician' }, { customerId: 'customer-1', name: 'x', description: null }),
+      service.create({ ...context, role: 'technician' }, { customerId: 'customer-1', name: 'x' }),
     ).rejects.toBeInstanceOf(ForbiddenException);
   });
 
   it('records project.created through the mutation client', async () => {
     const { service, client, auditCalls } = harness();
-    const created = await service.create(context, { customerId: 'customer-1', name: 'Rollout', description: null });
+    const created = await service.create(context, { customerId: 'customer-1', name: 'Rollout' });
     expect(created.id).toBe('project-1');
     expect(auditCalls).toHaveLength(1);
     expect(auditCalls[0]?.client).toBe(client);
@@ -104,15 +103,14 @@ describe('ProjectService (unit)', () => {
     await expect(service.update(context, 'missing', { name: 'New' })).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('keeps the existing description when only the name changes', async () => {
+  it('renames a project without touching anything else about it', async () => {
     const { service, repository } = harness();
-    repository.findProject.mockResolvedValueOnce({ ...project, description: 'keep me' } as never);
+    repository.findProject.mockResolvedValueOnce({ ...project } as never);
     await service.update(context, 'project-1', { name: 'Renamed' });
     expect(repository.updateProject).toHaveBeenCalledWith(expect.anything(), {
       tenantId: 'tenant-1',
       projectId: 'project-1',
       name: 'Renamed',
-      description: 'keep me',
     });
   });
 
@@ -157,7 +155,7 @@ describe('ProjectService (unit)', () => {
     const { service, repository } = harness();
     repository.insertProject.mockRejectedValueOnce(Object.assign(new Error('fk'), { code: '23503' }) as never);
     await expect(
-      service.create(context, { customerId: 'customer-other', name: 'Rollout', description: null }),
+      service.create(context, { customerId: 'customer-other', name: 'Rollout' }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

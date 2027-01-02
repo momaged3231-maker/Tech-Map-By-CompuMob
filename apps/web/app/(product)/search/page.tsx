@@ -33,6 +33,8 @@ const MATCH_LABEL: Readonly<Record<SearchMatchField, string>> = {
   cidr: 'CIDR',
   title: 'title',
   filename: 'filename',
+  label: 'label',
+  device: 'device at one end',
 };
 
 const TYPE_LABEL: Readonly<Record<string, string>> = {
@@ -41,6 +43,7 @@ const TYPE_LABEL: Readonly<Record<string, string>> = {
   customer: 'Customer',
   network: 'Network',
   document: 'Document',
+  connection: 'Connection',
 };
 
 function SearchView() {
@@ -61,7 +64,7 @@ function SearchView() {
         title="Search"
         subtitle={
           term.length >= 2
-            ? `Results for “${term}” across assets, sites, customers, networks and documents.`
+            ? `Results for “${term}” across assets, sites, customers, networks, connections and documents.`
             : 'Type at least two characters in the search box above: an asset tag, a serial, an IP, a MAC, a site or a customer.'
         }
       />

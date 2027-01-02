@@ -79,9 +79,6 @@ export default function SiteDetailPage() {
         }
         actions={
           <>
-            <a className="btn" href={`/sites/${siteId}/report`} target="_blank" rel="noreferrer">
-              Site report
-            </a>
             <a className="btn" href={`/sites/${siteId}/report.pdf`}>
               Site report (PDF)
             </a>

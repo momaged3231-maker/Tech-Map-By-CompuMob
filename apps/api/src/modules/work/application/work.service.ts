@@ -96,64 +96,6 @@ export class WorkService {
     );
   }
 
-  async openFault(
-    context: RequestContext,
-    input: {
-      siteId?: string | undefined;
-      assetId?: string | undefined;
-      projectId?: string | undefined;
-      symptom: string;
-    },
-  ): Promise<FaultRow> {
-    assertCan(context.role, 'asset', 'update');
-    const symptom = input.symptom.trim();
-    if (symptom === '') throw new BadRequestException('A fault needs a symptom');
-
-    return this.db.withTenantContext(claimsFor(context), async (client) => {
-      // The asset decides the site when both are given: a fault about a device belongs to
-      // the site the device is on, and letting the two disagree would put the work on the
-      // wrong visit list.
-      let siteId = input.siteId ?? null;
-      if (input.assetId) {
-        const assetSite = await this.repository.assetSite(client, context.tenantId, input.assetId);
-        if (!assetSite) throw new NotFoundException('Asset not found');
-        siteId = assetSite;
-      }
-      if (!siteId) throw new BadRequestException('A fault needs an asset or a site');
-      if (!(await this.repository.siteExists(client, context.tenantId, siteId))) {
-        throw new NotFoundException('Site not found');
-      }
-
-      // Same rule as a visit: the project has to be one this site is already linked to.
-      if (input.projectId && !(await this.repository.projectLinkedToSite(client, context.tenantId, input.projectId, siteId))) {
-        throw new BadRequestException('That project is not linked to this site');
-      }
-
-      const fault = await this.repository.insertFault(client, {
-        tenantId: context.tenantId,
-        siteId,
-        projectId: input.projectId ?? null,
-        assetId: input.assetId ?? null,
-        symptom,
-        openedAt: new Date().toISOString(),
-        openedBy: context.userId,
-        alertId: null,
-      });
-
-      await this.audit.record(client, {
-        tenantId: context.tenantId,
-        actorUserId: context.userId,
-        action: 'fault.opened',
-        targetType: 'fault',
-        targetId: fault.id,
-        requestId: context.requestId,
-        metadata: { siteId: fault.siteId, projectId: fault.projectId, assetId: fault.assetId, symptom },
-      });
-
-      return fault;
-    });
-  }
-
   /**
    * One press: the alert becomes a fault.
    *

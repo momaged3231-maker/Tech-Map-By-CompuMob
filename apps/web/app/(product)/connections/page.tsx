@@ -46,7 +46,6 @@ interface Connection {
   id: string;
   kind: ConnectionKind;
   label: string | null;
-  notes: string | null;
   provenance: string;
   endpoints: Endpoint[];
   archivedAt: string | null;

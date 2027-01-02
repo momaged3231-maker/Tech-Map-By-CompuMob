@@ -33,7 +33,6 @@ interface Project {
   id: string;
   customerId: string;
   name: string;
-  description: string | null;
   createdAt: string;
   archivedAt: string | null;
 }
@@ -83,7 +82,6 @@ export default function ProjectsPage() {
   const [customerId, setCustomerId] = useState('');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
   const [message, setMessage] = useState('');
 
   const [selected, setSelected] = useState<Project | null>(null);
@@ -128,12 +126,10 @@ export default function ProjectsPage() {
         body: JSON.stringify({
           customerId,
           name: trimmed,
-          description: description.trim() || null,
         }),
       });
       if (response.status === 201) {
         setName('');
-        setDescription('');
         setCreating(false);
         setMessage(`Added ${trimmed}.`);
         projects.reload();
@@ -249,15 +245,6 @@ export default function ProjectsPage() {
                   placeholder="e.g. CCTV upgrade, phase 2"
                 />
               </Field>
-              <Field label="Description" htmlFor="project-description" hint="Optional.">
-                <input
-                  id="project-description"
-                  className="input"
-                  value={description}
-                  onChange={(event) => setDescription(event.target.value)}
-                  maxLength={2000}
-                />
-              </Field>
               <div className="row">
                 <button type="submit" className="btn btn--primary">
                   Add project
@@ -342,11 +329,6 @@ export default function ProjectsPage() {
                       <tr key={project.id} aria-selected={selected?.id === project.id}>
                         <th scope="row" data-label="Project">
                           {project.name}
-                          {project.description ? (
-                            <span className="small muted" style={{ display: 'block', fontWeight: 400 }}>
-                              {project.description}
-                            </span>
-                          ) : null}
                         </th>
                         <td data-label="Customer" className="muted">
                           {customerName(project.customerId)}

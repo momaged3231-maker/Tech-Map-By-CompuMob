@@ -28,6 +28,10 @@ function hrefFor(row: SearchRow): string {
       return `/networks/${row.id}`;
     case 'document':
       return `/documents/${row.id}`;
+    case 'connection':
+      // A connection has no page of its own: the list is where it is read and where the
+      // term is typed again, so the hit opens the list it belongs to.
+      return '/connections';
   }
 }
 
@@ -120,6 +124,48 @@ with hits as (
     join networks n on n.id = sg.network_id and n.tenant_id = sg.tenant_id
     left join sites st on st.id = n.site_id and st.tenant_id = n.tenant_id
    where sg.tenant_id = $2 and (sg.name ilike $1 or sg.cidr::text ilike $1)
+
+  union all
+  select 'connection', c.id,
+         coalesce(c.label, c.kind || ' connection'),
+         (select string_agg(coalesce(a2.asset_tag, a2.name, 'unknown end'), ' ↔ ' order by ce.position)
+            from connection_endpoints ce
+            left join network_interfaces i2
+              on i2.id = ce.interface_id and i2.tenant_id = ce.tenant_id
+            left join assets a2
+              on a2.id = coalesce(ce.asset_id, i2.asset_id) and a2.tenant_id = ce.tenant_id
+           where ce.connection_id = c.id and ce.tenant_id = c.tenant_id),
+         case when c.label ilike $1 then 'label' else 'device' end,
+         (select min(a3.site_id)
+            from connection_endpoints ce3
+            left join network_interfaces i3
+              on i3.id = ce3.interface_id and i3.tenant_id = ce3.tenant_id
+            join assets a3
+              on a3.id = coalesce(ce3.asset_id, i3.asset_id) and a3.tenant_id = ce3.tenant_id
+           where ce3.connection_id = c.id and ce3.tenant_id = c.tenant_id),
+         (select st2.customer_id
+            from connection_endpoints ce4
+            left join network_interfaces i4
+              on i4.id = ce4.interface_id and i4.tenant_id = ce4.tenant_id
+            join assets a4
+              on a4.id = coalesce(ce4.asset_id, i4.asset_id) and a4.tenant_id = ce4.tenant_id
+            join sites st2 on st2.id = a4.site_id and st2.tenant_id = a4.tenant_id
+           where ce4.connection_id = c.id and ce4.tenant_id = c.tenant_id
+           limit 1),
+         case when lower(coalesce(c.label, '')) = lower($3) then 0
+              when coalesce(c.label, '') ilike $4 then 1
+              else 2 end
+    from connections c
+   where c.tenant_id = $2 and c.archived_at is null
+     and (c.label ilike $1
+          or exists (select 1
+                       from connection_endpoints ce5
+                       left join network_interfaces i5
+                         on i5.id = ce5.interface_id and i5.tenant_id = ce5.tenant_id
+                       join assets a5
+                         on a5.id = coalesce(ce5.asset_id, i5.asset_id) and a5.tenant_id = ce5.tenant_id
+                      where ce5.connection_id = c.id and ce5.tenant_id = c.tenant_id
+                        and (a5.asset_tag ilike $1 or a5.name ilike $1)))
 
   union all
   select 'document', d.id, d.title, d.original_filename,

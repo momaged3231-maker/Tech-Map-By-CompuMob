@@ -36,7 +36,6 @@ function harness() {
     findVisit: jest.fn(async () => ({ id: 'visit-1', siteId: alert.siteId, performedOn: '2026-12-27', siteName: 'Beach Annex' })),
     closeFault: jest.fn(async () => ({ id: 'fault-1', closedAt: '2026-12-27T12:00:00.000Z' })),
     siteExists: jest.fn(async () => true),
-    assetSite: jest.fn(async () => alert.siteId),
     projectLinkedToSite: jest.fn(async () => true),
     insertVisit: jest.fn(async () => ({ id: 'visit-1', siteId: alert.siteId, performedOn: '2026-12-27' })),
   };

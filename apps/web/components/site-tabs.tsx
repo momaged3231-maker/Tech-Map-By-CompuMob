@@ -22,9 +22,10 @@ export type SiteTab =
   | 'connections'
   | 'documents'
   | 'projects'
+  | 'work'
+  | 'report'
   | 'router'
-  | 'connector'
-  | 'discovery';
+  | 'connector';
 
 const TABS: { key: SiteTab; label: string }[] = [
   { key: 'overview', label: 'Overview' },
@@ -34,9 +35,10 @@ const TABS: { key: SiteTab; label: string }[] = [
   { key: 'connections', label: 'Connections' },
   { key: 'documents', label: 'Documents' },
   { key: 'projects', label: 'Projects' },
+  { key: 'work', label: 'Work' },
+  { key: 'report', label: 'Report' },
   { key: 'router', label: 'Router' },
-  { key: 'connector', label: 'Connector' },
-  { key: 'discovery', label: 'Found by a scan' },
+  { key: 'connector', label: 'Connector machine' },
 ];
 
 function hrefFor(siteId: string, tab: SiteTab): string {
@@ -55,12 +57,14 @@ function hrefFor(siteId: string, tab: SiteTab): string {
       return `/documents?siteId=${siteId}`;
     case 'projects':
       return `/projects?siteId=${siteId}`;
+    case 'work':
+      return `/work?siteId=${siteId}`;
+    case 'report':
+      return `/sites/${siteId}/report`;
     case 'router':
       return `/sites/${siteId}/router`;
     case 'connector':
       return `/sites/${siteId}/connector`;
-    case 'discovery':
-      return `/sites/${siteId}/discovery`;
   }
 }
 

@@ -60,11 +60,18 @@ const today = () => new Date().toISOString().slice(0, 10);
  * customer asks that a documentation tool cannot answer.
  */
 export default function WorkPage() {
+  // The site's own Work tab opens this screen with the site in the address, so the site is
+  // known before a word is typed: same screen, one fewer question. Without it the screen is
+  // the whole company's work, which is what the sidebar entry is for. The address is read in
+  // an effect rather than with useSearchParams so the page stays statically renderable.
+  const [scopedSiteId, setScopedSiteId] = useState('');
+
   useBreadcrumbs([{ label: 'Work' }]);
 
   const [status, setStatus] = useState<'open' | 'all'>('open');
-  const faults = useApi<Fault[]>(`/api/v1/faults?status=${status === 'open' ? 'open' : 'all'}`);
-  const visits = useApi<Visit[]>('/api/v1/visits');
+  const scope = scopedSiteId ? `&siteId=${scopedSiteId}` : '';
+  const faults = useApi<Fault[]>(`/api/v1/faults?status=${status === 'open' ? 'open' : 'all'}${scope}`);
+  const visits = useApi<Visit[]>(scopedSiteId ? `/api/v1/visits?siteId=${scopedSiteId}` : '/api/v1/visits');
   const sites = useApi<SiteSummary[]>('/api/v1/sites');
 
   const [siteId, setSiteId] = useState('');
@@ -83,6 +90,15 @@ export default function WorkPage() {
   useEffect(() => {
     setProjectId('');
   }, [siteId]);
+
+  // The address decides the site once, on arrival: opening the tab for another site is a new
+  // arrival, so there is nothing to keep in step afterwards.
+  useEffect(() => {
+    const fromAddress = new URLSearchParams(window.location.search).get('siteId') ?? '';
+    if (!fromAddress) return;
+    setScopedSiteId(fromAddress);
+    setSiteId(fromAddress);
+  }, []);
 
   const faultRows = faults.data ?? [];
   const visitRows = visits.data ?? [];
@@ -143,7 +159,11 @@ export default function WorkPage() {
     <>
       <PageHeader
         title="Work"
-        subtitle="What is still broken, and what has been done about it. A fault is closed by the visit that fixed it, not by changing a status."
+        subtitle={
+          scopedSiteId
+            ? 'What is still broken at this site, and what has been done about it. A fault is closed by the visit that fixed it, not by changing a status.'
+            : 'What is still broken, and what has been done about it. A fault is closed by the visit that fixed it, not by changing a status.'
+        }
       />
 
       {message ? (
@@ -260,14 +280,23 @@ export default function WorkPage() {
         <CardBody>
           <div className="grid grid--2">
             <Field label="Site" htmlFor="visit-site">
-              <select id="visit-site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-                <option value="">Choose a site…</option>
-                {siteRows.map((site) => (
-                  <option key={site.id} value={site.id}>
-                    {site.name}
-                  </option>
-                ))}
-              </select>
+              {scopedSiteId ? (
+                <input
+                  id="visit-site"
+                  className="input"
+                  value={siteRows.find((site) => site.id === scopedSiteId)?.name ?? 'This site'}
+                  readOnly
+                />
+              ) : (
+                <select id="visit-site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
+                  <option value="">Choose a site…</option>
+                  {siteRows.map((site) => (
+                    <option key={site.id} value={site.id}>
+                      {site.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </Field>
             <Field label="Day of the visit" htmlFor="visit-date">
               <input
